@@ -70,9 +70,9 @@ module.exports = async (req, res) => {
   if(req.method === 'OPTIONS') return res.status(200).end();
   if(req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Método no permitido' });
 
-  const { mensaje, initData, accion, tipo } = req.body || {};
+  const { accion, initData } = req.body || {};
 
-  /* ------------ ACCIÓN: RECORDATORIO AUTOMÁTICO (cron) ------------ */
+  /* ------------ RECORDATORIO AUTOMÁTICO (cron) ------------ */
   if(accion === 'recordatorio'){
     const recordatorio =
       '💧 <b>¡Recuerda regar tu Flor del Dinero!</b>\n\n' +
@@ -82,12 +82,11 @@ module.exports = async (req, res) => {
     return res.status(200).json(await tgSend(TG_CANAL, recordatorio));
   }
 
-  /* ------------ ACCIÓN: AVISO MANUAL DEL JUGADOR ------------ */
+  /* ------------ AVISO MANUAL DEL JUGADOR ------------ */
   if(accion === 'notificar'){
     const user = verifyTelegramInitData(initData);
     if(!user || !user.id) return res.status(401).json({ ok: false, error: 'Identidad no verificada' });
 
-    /* Comprobar cooldown de 6 horas */
     const can = await sbRpc('tg_can_notify', { p_telegram_id: user.id, p_tipo: 'flor' });
     if(!can.ok){
       return res.status(200).json({
@@ -97,7 +96,6 @@ module.exports = async (req, res) => {
       });
     }
 
-    /* Obtener estado actual */
     const users = await sbGet(`flor_users?telegram_id=eq.${user.id}&select=riegos,racha`);
     if(!Array.isArray(users) || users.length === 0){
       return res.status(200).json({ ok: false, error: 'no_registered' });
@@ -109,10 +107,10 @@ module.exports = async (req, res) => {
     const usuario = user.username ? '@' + user.username : 'sin usuario';
 
     const texto =
-      `👤 <b>${nombre}</b> (${usuario})\n\n` +
-      `💧 Riego número: <b>${riegos}</b>\n` +
-      `⭐️ Nivel actual: <b>${nivel}</b>\n` +
-      `🔥 Racha: <b>${racha} día${racha===1?'':'s'}</b>\n\n` +
+      `👤 <b>${nombre}</b> (${usuario})\n` +
+      `🏆 Nivel: <b>${nivel}</b>\n` +
+      `💧 Riegos totales: <b>${riegos}</b>\n` +
+      `🔥 Racha: <b>${racha} día${racha === 1 ? '' : 's'}</b>\n\n` +
       `¿Ya regaste tu flor hoy? 🌱`;
 
     const result = await tgSend(TG_CANAL, texto);
@@ -121,41 +119,5 @@ module.exports = async (req, res) => {
     return res.status(200).json({ ok: true, result });
   }
 
-  /* ------------ ACCIÓN POR DEFECTO: enviar mensaje del juego ------------ */
-  const user = verifyTelegramInitData(initData);
-  if(!user || !user.id) return res.status(401).json({ ok: false, error: 'Identidad no verificada' });
-
-  if(!mensaje || typeof mensaje !== 'string' || mensaje.length > 1000){
-    return res.status(400).json({ ok: false, error: 'Mensaje inválido' });
-  }
-
-  const users = await sbGet(`flor_users?telegram_id=eq.${user.id}&select=riegos,racha`);
-  let cabecera = '';
-  if(Array.isArray(users) && users.length){
-    const { riegos, racha } = users[0];
-    const nivel = Math.floor(riegos / 5) + 1;
-    const countR = await fetch(
-      `${SUPABASE_URL}/rest/v1/flor_users?riegos=gt.${riegos}&select=count`,
-      {
-        headers: {
-          'apikey': SUPABASE_SERVICE_KEY,
-          'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
-          'Prefer': 'count=exact'
-        }
-      }
-    );
-    const countHeader = countR.headers.get('content-range') || '';
-    const ranking = parseInt((countHeader.split('/')[1] || '0'), 10) + 1;
-    const nombre = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Usuario';
-    const usuario = user.username ? '@' + user.username : 'sin usuario';
-
-    cabecera =
-      `👤 <b>${nombre}</b> (${usuario})\n` +
-      `🏆 Nivel: <b>${nivel}</b>\n` +
-      `💧 Riegos totales: <b>${riegos}</b>\n` +
-      `🔥 Racha: <b>${racha} día${racha===1?'':'s'}</b>\n` +;
-  }
-
-  const result = await tgSend(TG_CANAL, cabecera + mensaje);
-  return res.status(200).json(result);
+  return res.status(400).json({ ok: false, error: 'Acción desconocida' });
 };

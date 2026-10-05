@@ -1,8 +1,10 @@
-// api/mascota.js — Endpoint de la Mascota (con datos de puntos y ranking)
+// api/mascota.js — Endpoint de la Mascota
 
 const crypto = require('crypto');
 const TG_TOKEN = process.env.TG_TOKEN;
 const TG_GROUP = process.env.TG_GROUP;
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
 function verifyTelegramInitData(initData){
   if(!initData) return null;
@@ -25,9 +27,31 @@ function verifyTelegramInitData(initData){
     if(!userStr) return null;
     return JSON.parse(userStr);
   }catch(e){
-    console.error('Error verificando initData:', e);
     return null;
   }
+}
+
+async function sbGet(path){
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    headers: {
+      'apikey': SUPABASE_SERVICE_KEY,
+      'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`
+    }
+  });
+  return r.json();
+}
+
+async function sbRpc(fn, params){
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: {
+      'apikey': SUPABASE_SERVICE_KEY,
+      'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(params)
+  });
+  return r.json();
 }
 
 async function tgSend(chat_id, text){
@@ -59,6 +83,20 @@ async function esMiembro(user_id){
   }catch(e){ return false; }
 }
 
+/* Ranking top 5 formateado */
+async function top5Mascota(){
+  const users = await sbGet('pet_users?points=gt.0&select=first_name,username,points&order=points.desc&limit=5');
+  if(!Array.isArray(users) || users.length === 0){
+    return '🐣 <i>Nadie ha participado todavía.</i>\n¡Sé el primero!';
+  }
+  const medallas = ['🥇','🥈','🥉','4️⃣','5️⃣'];
+  return users.map((u, i) => {
+    const nombre = (u.first_name || u.username || 'Anónimo').trim();
+    const usuario = u.username ? ` (@${u.username})` : '';
+    return `${medallas[i]} <b>${nombre}</b>${usuario} — <b>${u.points}</b> pts`;
+  }).join('\n');
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -66,32 +104,88 @@ module.exports = async (req, res) => {
   if(req.method === 'OPTIONS') return res.status(200).end();
   if(req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Método no permitido' });
 
-  const { accion, initData, imagen, puntos, clasificacion, accionTexto, puntosAccion } = req.body || {};
+  const { accion, initData, imagen, puntos, clasificacion, accionTexto, puntosAccion, tipo } = req.body || {};
 
-  /* Verificar identidad */
-  const user = verifyTelegramInitData(initData);
-  if(!user || !user.id){
-    return res.status(401).json({ ok: false, error: 'Identidad no verificada' });
+  /* ------------ RECORDATORIO AUTOMÁTICO: TOP 5 ------------ */
+  if(accion === 'recordatorio'){
+    const top = await top5Mascota();
+    const totalRow = await sbGet('pet_total?id=eq.1&select=total_points');
+    const total = Array.isArray(totalRow) && totalRow.length ? totalRow[0].total_points : 0;
+
+    const texto =
+      '🐉 <b>Clasificación de la Mascota del Grupo</b>\n\n' +
+      top + '\n\n' +
+      `💠 Total del grupo: <b>${total} puntos</b>\n\n` +
+      '👉 Abre el bot y sigue sumando puntos';
+    return res.status(200).json(await tgSend(TG_GROUP, texto));
   }
+
+  /* ------------ AVISO MANUAL DEL JUGADOR ------------ */
+  if(accion === 'notificar'){
+    const user = verifyTelegramInitData(initData);
+    if(!user || !user.id) return res.status(401).json({ ok: false, error: 'Identidad no verificada' });
+
+    const can = await sbRpc('tg_can_notify', { p_telegram_id: user.id, p_tipo: 'mascota' });
+    if(!can.ok){
+      return res.status(200).json({
+        ok: false,
+        reason: 'cooldown',
+        next_ms: can.next_ms
+      });
+    }
+
+    const users = await sbGet(`pet_users?telegram_id=eq.${user.id}&select=points`);
+    if(!Array.isArray(users) || users.length === 0){
+      return res.status(200).json({ ok: false, error: 'no_registered' });
+    }
+    const miPuntos = users[0].points || 0;
+
+    const countR = await fetch(
+      `${SUPABASE_URL}/rest/v1/pet_users?points=gt.${miPuntos}&select=count`,
+      {
+        headers: {
+          'apikey': SUPABASE_SERVICE_KEY,
+          'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
+          'Prefer': 'count=exact'
+        }
+      }
+    );
+    const countHeader = countR.headers.get('content-range') || '';
+    const ranking = parseInt((countHeader.split('/')[1] || '0'), 10) + 1;
+
+    const nombre = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Usuario';
+    const usuario = user.username ? '@' + user.username : 'sin usuario';
+
+    const texto =
+      `👤 <b>${nombre}</b> (${usuario})\n` +
+      `🏆 Puntos totales: <b>${miPuntos}</b>\n` +
+      `📊 Ranking actual: <b>#${ranking}</b>\n\n` +
+      `🐉 ¡Sigue haciendo crecer al dragón!`;
+
+    const result = await tgSend(TG_GROUP, texto);
+    await sbRpc('tg_mark_notified', { p_telegram_id: user.id, p_tipo: 'mascota' });
+
+    return res.status(200).json({ ok: true, result });
+  }
+
+  /* ------------ ACCIONES NORMALES ------------ */
+  const user = verifyTelegramInitData(initData);
+  if(!user || !user.id) return res.status(401).json({ ok: false, error: 'Identidad no verificada' });
 
   const telegram_id = user.id;
   const nombreCompleto = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Usuario';
   const usuario = user.username ? '@' + user.username : 'sin usuario';
 
   try{
-    /* Verificar que está en el grupo (excepto para el comando 'verificar') */
     if(accion !== 'verificar'){
       const enGrupo = await esMiembro(telegram_id);
       if(!enGrupo) return res.status(200).json({ ok: false, error: 'no_en_grupo' });
     }
 
-    /* ============ ACCIONES ============ */
-
     if(accion === 'verificar'){
       return res.json({ ok: true, enGrupo: true });
     }
 
-    /* Mensaje genérico de acción (checkin, alimentar, entrenar, mimar, quiz, gift, etc) */
     if(accion === 'accion'){
       const emojiAccion = accionTexto?.emoji || '✨';
       const nombreAccion = accionTexto?.nombre || 'Acción';
@@ -110,7 +204,7 @@ module.exports = async (req, res) => {
         `📸 <b>Captura del Dragón</b>\n\n` +
         `👤 <b>${nombreCompleto}</b> (${usuario})\n` +
         `🏆 Puntos: <b>${puntos || 0}</b> · Ranking <b>#${clasificacion || '?'}</b>\n\n` +
-        `🐉 ¡Sigue participando para hacer crecer al dragón!`;
+        `🐉 ¡Sigue participando!`;
       if(imagen && imagen.startsWith('data:image')){
         return res.json(await tgSendPhoto(TG_GROUP, imagen, caption));
       }

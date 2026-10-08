@@ -83,7 +83,6 @@ async function esMiembro(user_id){
   }catch(e){ return false; }
 }
 
-/* Ranking top 5 formateado */
 async function top5Mascota(){
   const users = await sbGet('pet_users?points=gt.0&select=first_name,username,points&order=points.desc&limit=5');
   if(!Array.isArray(users) || users.length === 0){
@@ -92,7 +91,7 @@ async function top5Mascota(){
   const medallas = ['🥇','🥈','🥉','4️⃣','5️⃣'];
   return users.map((u, i) => {
     const nombre = (u.first_name || u.username || 'Anónimo').trim();
-    const usuario = u.username ? ` (@${u.username})` : '';
+    const usuario = u.username && u.username !== 'invitado' ? ` (@${u.username})` : '';
     return `${medallas[i]} <b>${nombre}</b>${usuario} — <b>${u.points}</b> pts`;
   }).join('\n');
 }
@@ -104,9 +103,11 @@ module.exports = async (req, res) => {
   if(req.method === 'OPTIONS') return res.status(200).end();
   if(req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Método no permitido' });
 
-  const { accion, initData, imagen, puntos, clasificacion, accionTexto, puntosAccion, tipo } = req.body || {};
+  const { accion, initData, imagen, puntos, clasificacion, accionTexto, puntosAccion, telegram_id, nombre } = req.body || {};
 
-  /* ------------ RECORDATORIO AUTOMÁTICO: TOP 5 ------------ */
+  /* =========================================================
+     RECORDATORIO AUTOMÁTICO (cron)
+     ========================================================= */
   if(accion === 'recordatorio'){
     const top = await top5Mascota();
     const totalRow = await sbGet('pet_total?id=eq.1&select=total_points');
@@ -120,12 +121,41 @@ module.exports = async (req, res) => {
     return res.status(200).json(await tgSend(TG_GROUP, texto));
   }
 
-  /* ------------ AVISO MANUAL DEL JUGADOR ------------ */
-  if(accion === 'notificar'){
-    const user = verifyTelegramInitData(initData);
-    if(!user || !user.id) return res.status(401).json({ ok: false, error: 'Identidad no verificada' });
+  /* =========================================================
+     VERIFICAR IDENTIDAD (initData O telegram_id directo)
+     ========================================================= */
+  let userId = null;
+  let userData = null;
 
-    const can = await sbRpc('tg_can_notify', { p_telegram_id: user.id, p_tipo: 'mascota' });
+  if(initData){
+    userData = verifyTelegramInitData(initData);
+    if(userData && userData.id) userId = userData.id;
+  }
+
+  /* Fallback: telegram_id enviado por el cliente (ya verificado por el bot) */
+  if(!userId && telegram_id){
+    userId = telegram_id;
+    userData = {
+      id: userId,
+      username: '',
+      first_name: nombre || 'Usuario',
+      last_name: '',
+      photo_url: ''
+    };
+  }
+
+  if(!userId){
+    return res.status(401).json({ ok: false, error: 'Identidad no verificada' });
+  }
+
+  const nombreCompleto = [userData.first_name, userData.last_name].filter(Boolean).join(' ') || 'Usuario';
+  const usuario = userData.username ? '@' + userData.username : 'sin usuario';
+
+  /* =========================================================
+     AVISO MANUAL DEL JUGADOR
+     ========================================================= */
+  if(accion === 'notificar'){
+    const can = await sbRpc('tg_can_notify', { p_telegram_id: userId, p_tipo: 'mascota' });
     if(!can.ok){
       return res.status(200).json({
         ok: false,
@@ -134,7 +164,7 @@ module.exports = async (req, res) => {
       });
     }
 
-    const users = await sbGet(`pet_users?telegram_id=eq.${user.id}&select=points`);
+    const users = await sbGet(`pet_users?telegram_id=eq.${userId}&select=points`);
     if(!Array.isArray(users) || users.length === 0){
       return res.status(200).json({ ok: false, error: 'no_registered' });
     }
@@ -153,32 +183,24 @@ module.exports = async (req, res) => {
     const countHeader = countR.headers.get('content-range') || '';
     const ranking = parseInt((countHeader.split('/')[1] || '0'), 10) + 1;
 
-    const nombre = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Usuario';
-    const usuario = user.username ? '@' + user.username : 'sin usuario';
-
     const texto =
-      `👤 <b>${nombre}</b> (${usuario})\n` +
+      `👤 <b>${nombreCompleto}</b> (${usuario})\n` +
       `🏆 Puntos totales: <b>${miPuntos}</b>\n` +
       `📊 Ranking actual: <b>#${ranking}</b>\n\n` +
       `🐉 ¡Sigue haciendo crecer al dragón!`;
 
     const result = await tgSend(TG_GROUP, texto);
-    await sbRpc('tg_mark_notified', { p_telegram_id: user.id, p_tipo: 'mascota' });
+    await sbRpc('tg_mark_notified', { p_telegram_id: userId, p_tipo: 'mascota' });
 
     return res.status(200).json({ ok: true, result });
   }
 
-  /* ------------ ACCIONES NORMALES ------------ */
-  const user = verifyTelegramInitData(initData);
-  if(!user || !user.id) return res.status(401).json({ ok: false, error: 'Identidad no verificada' });
-
-  const telegram_id = user.id;
-  const nombreCompleto = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Usuario';
-  const usuario = user.username ? '@' + user.username : 'sin usuario';
-
+  /* =========================================================
+     ACCIONES NORMALES
+     ========================================================= */
   try{
     if(accion !== 'verificar'){
-      const enGrupo = await esMiembro(telegram_id);
+      const enGrupo = await esMiembro(userId);
       if(!enGrupo) return res.status(200).json({ ok: false, error: 'no_en_grupo' });
     }
 

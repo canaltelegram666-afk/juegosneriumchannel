@@ -78,7 +78,7 @@ async function tgSend(chat_id, text){
 module.exports = async (req, res) => {
 
   /* =========================================================
-     ✅ PRIMERO: CORS + OPTIONS (ANTES DE TODO)
+     ✅ PRIMERO: CORS + OPTIONS
      ========================================================= */
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -96,11 +96,11 @@ module.exports = async (req, res) => {
   }
 
   /* =========================================================
-     ✅ DESPUÉS: TODO EL RESTO (dentro de try/catch)
+     ✅ DESPUÉS: RESTO
      ========================================================= */
   try{
     const body = req.body || {};
-    const { accion, initData, mensaje, telegram_id, nombre } = body;
+    const { accion, initData, mensaje, telegram_id, nombre, username } = body;
 
     /* --------- RECORDATORIO AUTOMÁTICO (cron) --------- */
     if(accion === 'recordatorio'){
@@ -112,7 +112,7 @@ module.exports = async (req, res) => {
       return res.status(200).json(await tgSend(TG_CANAL, recordatorio));
     }
 
-    /* --------- IDENTIDAD (initData o telegram_id) --------- */
+    /* --------- IDENTIDAD --------- */
     let userId = null;
     let userData = null;
 
@@ -125,7 +125,7 @@ module.exports = async (req, res) => {
       userId = telegram_id;
       userData = {
         id: userId,
-        username: '',
+        username: username || '',           /* ✅ ahora sí, con username */
         first_name: nombre || 'Usuario',
         last_name: '',
         photo_url: ''

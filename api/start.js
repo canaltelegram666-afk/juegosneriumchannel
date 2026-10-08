@@ -1,4 +1,4 @@
-// api/start.js — Responde a /start con verificación web
+// api/start.js
 
 const TG_TOKEN = process.env.TG_TOKEN;
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -26,7 +26,7 @@ module.exports = async (req, res) => {
   }
 
   /* =========================================================
-     CASO 1: CALLBACK QUERY (usuario pulsa "Verificar")
+     CALLBACK QUERIES (pulsar "Verificar mi identidad")
      ========================================================= */
   if(update.callback_query){
     const cq = update.callback_query;
@@ -38,8 +38,7 @@ module.exports = async (req, res) => {
     if(data.startsWith('verify_')){
       const code = data.replace('verify_', '');
 
-      /* Guardar en Supabase */
-      const r = await sbRpc('tg_create_weblogin', {
+      await sbRpc('tg_create_weblogin', {
         p_code: code,
         p_telegram_id: user.id,
         p_username: user.username || '',
@@ -48,7 +47,6 @@ module.exports = async (req, res) => {
         p_photo_url: user.photo_url || ''
       });
 
-      /* Editar el mensaje original */
       await fetch(`https://api.telegram.org/bot${TG_TOKEN}/editMessageText`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -62,7 +60,6 @@ module.exports = async (req, res) => {
         })
       });
 
-      /* Confirmar callback para quitar el "loading" del botón */
       await fetch(`https://api.telegram.org/bot${TG_TOKEN}/answerCallbackQuery`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -77,24 +74,24 @@ module.exports = async (req, res) => {
   }
 
   /* =========================================================
-     CASO 2: MENSAJE (comando /start)
+     MENSAJES DE TEXTO
      ========================================================= */
   const msg = update.message;
   const chatId = msg.chat.id;
   const texto = (msg.text || '').trim();
+  const baseUrl = 'https://juegosneriumchannel.netlify.app';
 
-  if(texto.startsWith('/start')){
-    /* Detectar si viene de un flujo web (start=web_XXXX) */
+  /* --------- /verificar CODIGO --------- */
+  if(texto.startsWith('/verificar')){
     const parts = texto.split(' ');
     let webCode = null;
 
-    /* Deep link: /start web_ABCD1234 */
     if(parts.length >= 2 && parts[1].startsWith('web_')){
       webCode = parts[1].replace('web_', '');
     }
 
     if(webCode){
-      /* Enviar mensaje con botón de verificación */
+      /* Verificación con código */
       await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -112,26 +109,66 @@ module.exports = async (req, res) => {
         })
       });
     } else {
-      /* Flujo normal: botones de los juegos */
-      const baseUrl = 'https://juegosneriumchannel.netlify.app';
+      /* Sin código: explicar el uso */
       await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
           text:
-            '🎮 <b>Juegos del Canal</b>\n\n' +
-            'Elige tu aventura:',
+            '🔐 <b>Verificación de identidad</b>\n\n' +
+            'Este comando se usa para verificar tu cuenta desde el navegador.\n\n' +
+            '👉 Ve a <b>juegosneriumchannel.netlify.app</b>, pulsa "Jugar con Telegram" y sigue las instrucciones.',
           parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [{ text: '🌱 Jugar Flor del Dinero', web_app: { url: `${baseUrl}/flor/` } }],
-              [{ text: '🐉 Jugar Mascota del Grupo', web_app: { url: `${baseUrl}/mascota/` } }]
-            ]
-          }
+          disable_web_page_preview: true
         })
       });
     }
+    return res.status(200).send('OK');
+  }
+
+  /* --------- /juegos --------- */
+  if(texto === '/juegos' || texto.startsWith('/juegos ')){
+    await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text:
+          '🎮 <b>Juegos del Canal</b>\n\n' +
+          'Elige tu aventura y empieza a jugar.',
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [[
+            { text: '🎮 Abrir menú de juegos', web_app: { url: baseUrl } }
+          ]]
+        }
+      })
+    });
+    return res.status(200).send('OK');
+  }
+
+  /* --------- /start (bienvenida normal) --------- */
+  if(texto.startsWith('/start')){
+    await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text:
+          '🎮 <b>Bienvenido a los Juegos del Canal</b>\n\n' +
+          'Aquí puedes jugar a <b>La Flor del Dinero</b> y a <b>La Mascota del Grupo</b>.\n\n' +
+          'Pulsa el botón para abrir el menú y elegir tu aventura.\n\n' +
+          '💡 También puedes escribir /juegos cuando quieras.',
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [[
+            { text: '🎮 Abrir menú de juegos', web_app: { url: baseUrl } }
+          ]]
+        }
+      })
+    });
+    return res.status(200).send('OK');
   }
 
   res.status(200).send('OK');

@@ -86,8 +86,15 @@ module.exports = async (req, res) => {
     const parts = texto.split(' ');
     let webCode = null;
 
-    if(parts.length >= 2 && parts[1].startsWith('web_')){
-      webCode = parts[1].replace('web_', '');
+    /* Acepta "verificar_web_XXX" o "web_XXX" */
+    if(parts.length >= 2){
+      let param = parts[1];
+      if(param.startsWith('verificar_web_')){
+        param = param.replace('verificar_web_', '');
+      } else if(param.startsWith('web_')){
+        param = param.replace('web_', '');
+      }
+      webCode = param;
     }
 
     if(webCode){

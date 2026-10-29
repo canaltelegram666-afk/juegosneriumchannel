@@ -3,6 +3,7 @@
 const TG_TOKEN = process.env.TG_TOKEN;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+const { procesarComandoEnlaces } = require('./enlaces-comandos');
 
 async function sbRpc(fn, params){
   const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
@@ -80,6 +81,13 @@ module.exports = async (req, res) => {
   const chatId = msg.chat.id;
   const texto = (msg.text || '').trim();
   const baseUrl = 'https://juegosneriumchannel.netlify.app';
+  if (await procesarComandoEnlaces({
+  texto,
+  chatId,
+  token: TG_TOKEN
+})) {
+  return res.status(200).send('OK');
+}
 
   /* --------- /verificar CODIGO --------- */
   if(texto.startsWith('/verificar')){

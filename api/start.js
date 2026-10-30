@@ -5,6 +5,9 @@ const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
 const GAMSGO_VIEW_ID = process.env.GAMSGO_VIEW_ID;
 const GAMSGO_SUBSCRIPTION_ID = process.env.GAMSGO_SUBSCRIPTION_ID;
+const GAMSGO_TOPIC_ID = process.env.GAMSGO_TOPIC_ID
+  ? Number(process.env.GAMSGO_TOPIC_ID)
+  : null;
 
 const { procesarComandoEnlaces } = require('./enlaces-comandos');
 
@@ -27,7 +30,20 @@ async function sbRpc(fn, params) {
     body: JSON.stringify(params)
   });
 
-  return r.json();
+  const raw = await r.text();
+  let data;
+
+  try {
+    data = raw ? JSON.parse(raw) : null;
+  } catch {
+    throw new Error('Respuesta inválida de Supabase');
+  }
+
+  if (!r.ok) {
+    throw new Error(data?.message || 'Error de Supabase');
+  }
+
+  return data;
 }
 
 async function sbRest(path, options = {}) {
@@ -45,8 +61,7 @@ async function sbRest(path, options = {}) {
   );
 
   const raw = await r.text();
-
-  let data = null;
+  let data;
 
   try {
     data = raw ? JSON.parse(raw) : null;
@@ -84,12 +99,12 @@ async function saveGamsgoRow(data) {
 }
 
 // =========================================================
-// GAMSGO API
+// GAMSGO
 // =========================================================
 
 function validateGamsgoConfig() {
   if (!GAMSGO_VIEW_ID || !GAMSGO_SUBSCRIPTION_ID) {
-    throw new Error('Falta configurar GamsGo en Vercel');
+    throw new Error('Faltan las variables de GamsGo en Vercel');
   }
 
   if (!/^[0-9A-HJKMNP-TV-Z]{20}$/i.test(GAMSGO_VIEW_ID)) {
@@ -97,19 +112,19 @@ function validateGamsgoConfig() {
   }
 
   if (!/^[0-9a-zA-Z]{10}$/.test(GAMSGO_SUBSCRIPTION_ID)) {
-    throw new Error('Identificador de suscripción inválido');
+    throw new Error('ID de suscripción inválido');
   }
 }
 
 async function gamsgoRequest(path, options = {}) {
-  const referer =
-    `${GAMSGO_BASE}/v/${GAMSGO_VIEW_ID}?lang=es`;
+  const url = `${GAMSGO_BASE}${path}`;
 
-  const r = await fetch(`${GAMSGO_BASE}${path}`, {
+  const r = await fetch(url, {
     ...options,
     headers: {
       'Accept': 'application/json',
-      'Referer': referer,
+      'Referer':
+        `${GAMSGO_BASE}/v/${GAMSGO_VIEW_ID}?lang=es`,
       ...(options.headers || {})
     }
   });
@@ -124,7 +139,7 @@ async function gamsgoRequest(path, options = {}) {
 
   if (!r.ok || Number(json.code) !== 200) {
     const error = new Error(
-      json.message || 'Error al solicitar información a GamsGo'
+      json.message || `Error HTTP ${r.status} de GamsGo`
     );
 
     error.gamsgoType = json.type || '';
@@ -136,7 +151,7 @@ async function gamsgoRequest(path, options = {}) {
 }
 
 // =========================================================
-// AUTORIZACIÓN COMPARTIDA GAMSGO
+// AUTORIZACIÓN COMPARTIDA
 // =========================================================
 
 async function getGamsgoAuth(force = false) {
@@ -184,7 +199,7 @@ async function getGamsgoAuth(force = false) {
 }
 
 // =========================================================
-// OBTENER TOTP
+// SOLICITAR CÓDIGO TOTP
 // =========================================================
 
 async function requestGamsgoTotp(token) {
@@ -202,7 +217,7 @@ async function requestGamsgoTotp(token) {
 async function getGamsgoTotp() {
   const cached = await getGamsgoRow();
 
-  // Reutilizar el código mientras siga siendo válido.
+  // Reutilizar código mientras esté vigente.
   if (
     cached?.totp_code &&
     Number(cached.totp_expires_at) > Date.now() + 3000
@@ -219,7 +234,6 @@ async function getGamsgoTotp() {
   try {
     data = await requestGamsgoTotp(auth.token);
   } catch (error) {
-    // Renovar autorización si GamsGo la ha invalidado.
     if (error.gamsgoType !== 'verify_required') {
       throw error;
     }
@@ -232,8 +246,12 @@ async function getGamsgoTotp() {
   let expiresIn = Number(data.expires_in);
   let code = data.code;
 
+  if (!Number.isFinite(expiresIn)) {
+    expiresIn = period;
+  }
+
   // Evitar entregar un código a punto de caducar.
-  if (Number.isFinite(expiresIn) && expiresIn <= 5) {
+  if (expiresIn <= 3) {
     if (data.next_code) {
       await sleep((Math.max(0, expiresIn) + 1) * 1000);
 
@@ -247,8 +265,6 @@ async function getGamsgoTotp() {
       code = data.code;
       expiresIn = Number(data.expires_in) || period;
     }
-  } else if (!Number.isFinite(expiresIn)) {
-    expiresIn = period;
   }
 
   code = String(code || '').replace(/\s/g, '');
@@ -259,7 +275,6 @@ async function getGamsgoTotp() {
 
   const expiresAt = Date.now() + expiresIn * 1000;
 
-  // Guardar el código temporal para todos los usuarios.
   await saveGamsgoRow({
     order_verify_token: auth.token,
     expires_at: auth.expiresAt,
@@ -278,6 +293,13 @@ async function getGamsgoTotp() {
 // =========================================================
 
 async function sendTelegram(chatId, text, extra = {}) {
+  const payload = {
+    chat_id: chatId,
+    text,
+    parse_mode: 'HTML',
+    ...extra
+  };
+
   const r = await fetch(
     `https://api.telegram.org/bot${TG_TOKEN}/sendMessage`,
     {
@@ -285,38 +307,35 @@ async function sendTelegram(chatId, text, extra = {}) {
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: 'HTML',
-        ...extra
-      })
+      body: JSON.stringify(payload)
     }
   );
 
-  return r.json();
+  const result = await r.json();
+
+  if (!r.ok || !result.ok) {
+    throw new Error(result.description || 'Error enviando mensaje Telegram');
+  }
+
+  return result;
+}
+
+function threadOptions(threadId) {
+  return threadId
+    ? { message_thread_id: threadId }
+    : {};
 }
 
 function getGamsgoError(error) {
-  switch (error.gamsgoType) {
-    case 'order_sn_mismatch':
-      return 'El ID de suscripción no coincide con la entrega de GamsGo.';
-
-    case 'rate_limit':
-      return 'GamsGo ha limitado temporalmente las solicitudes. Inténtalo más tarde.';
-
-    case 'service_expired':
-      return 'La suscripción de GamsGo ha caducado.';
-
-    case 'totp_secret_missing':
-      return 'Esta suscripción no tiene configurado el código de autenticación.';
-
-    case 'verify_required':
-      return 'GamsGo requiere una nueva verificación de la suscripción.';
-
-    default:
-      return 'No se ha podido obtener el código. Inténtalo de nuevo más tarde.';
+  if (error.gamsgoType === 'verify_required') {
+    return 'GamsGo requiere verificar nuevamente la suscripción.';
   }
+
+  if (error.gamsgoType) {
+    return error.message || 'GamsGo no pudo completar la operación.';
+  }
+
+  return 'No se pudo obtener el código. Inténtalo de nuevo más tarde.';
 }
 
 // =========================================================
@@ -391,7 +410,7 @@ module.exports = async (req, res) => {
   }
 
   // =======================================================
-  // MENSAJES DE TEXTO
+  // MENSAJES
   // =======================================================
 
   const msg = update.message;
@@ -408,19 +427,53 @@ module.exports = async (req, res) => {
     return res.status(200).send('OK');
   }
 
+  const command = texto
+    .split(/\s+/)[0]
+    .split('@')[0]
+    .toLowerCase();
+
   // =======================================================
   // /codigo GAMSGO
   // =======================================================
 
-  const command = texto.split(/\s+/)[0].split('@')[0].toLowerCase();
-
   if (command === '/codigo') {
 
-    // Nunca enviar códigos de autenticación a grupos.
-    if (msg.chat.type !== 'private') {
+    const threadId = msg.message_thread_id || null;
+
+    // Solo permitir el comando dentro de un tema de grupo.
+    if (
+      msg.chat.type !== 'supergroup' ||
+      !threadId
+    ) {
       await sendTelegram(
         chatId,
-        '🔐 Por seguridad, utiliza /codigo en el chat privado del bot.'
+        '🧵 Utiliza /codigo dentro del tema <b>SOLICITUDES DE CODIGOS</b>.'
+      );
+
+      return res.status(200).send('OK');
+    }
+
+    // Primera ejecución: descubrir el ID del tema.
+    if (!GAMSGO_TOPIC_ID) {
+      await sendTelegram(
+        chatId,
+        '⚙️ <b>Configuración del tema</b>\n\n' +
+        'El ID de este tema es:\n' +
+        '<code>' + threadId + '</code>\n\n' +
+        'Añade este valor a Vercel como variable:\n' +
+        '<code>GAMSGO_TOPIC_ID</code>\n\n' +
+        'Después realiza un nuevo despliegue.'
+      , threadOptions(threadId));
+
+      return res.status(200).send('OK');
+    }
+
+    // No permitir códigos en otros temas.
+    if (Number(threadId) !== GAMSGO_TOPIC_ID) {
+      await sendTelegram(
+        chatId,
+        '⛔ Este comando solo está disponible en el tema <b>SOLICITUDES DE CODIGOS</b>.',
+        threadOptions(threadId)
       );
 
       return res.status(200).send('OK');
@@ -438,7 +491,8 @@ module.exports = async (req, res) => {
       if (allowed !== true) {
         await sendTelegram(
           chatId,
-          '⏳ Espera unos segundos antes de volver a solicitar el código.'
+          '⏳ Espera unos segundos antes de volver a solicitar el código.',
+          threadOptions(threadId)
         );
 
         return res.status(200).send('OK');
@@ -446,7 +500,8 @@ module.exports = async (req, res) => {
 
       await sendTelegram(
         chatId,
-        '🔐 <b>Solicitando código de autenticación...</b>'
+        '🔐 <b>Solicitando código de autenticación...</b>',
+        threadOptions(threadId)
       );
 
       const result = await getGamsgoTotp();
@@ -462,7 +517,8 @@ module.exports = async (req, res) => {
         '<code>' + result.code + '</code>\n\n' +
         '⏱ Válido durante aproximadamente ' +
         remaining + ' segundos.\n\n' +
-        'Si caduca, escribe /codigo nuevamente.'
+        'Si caduca, escribe /codigo nuevamente.',
+        threadOptions(threadId)
       );
 
     } catch (error) {
@@ -474,7 +530,8 @@ module.exports = async (req, res) => {
 
       await sendTelegram(
         chatId,
-        '⚠️ ' + getGamsgoError(error)
+        '⚠️ ' + getGamsgoError(error),
+        threadOptions(threadId)
       );
     }
 
@@ -482,7 +539,7 @@ module.exports = async (req, res) => {
   }
 
   // =======================================================
-  // /verificar CODIGO
+  // /verificar
   // =======================================================
 
   if (texto.startsWith('/verificar')) {
@@ -519,6 +576,7 @@ module.exports = async (req, res) => {
           }
         }
       );
+
     } else {
       await sendTelegram(
         chatId,
@@ -596,6 +654,7 @@ module.exports = async (req, res) => {
           }
         }
       );
+
     } else {
       await sendTelegram(
         chatId,
@@ -603,7 +662,7 @@ module.exports = async (req, res) => {
         'Aquí puedes jugar a <b>La Flor del Dinero</b> y a <b>La Mascota del Grupo</b>.\n\n' +
         'Pulsa el botón para abrir el menú y elegir tu aventura.\n\n' +
         '💡 También puedes escribir /juegos cuando quieras.\n' +
-        '🔐 Para obtener el código de autenticación, escribe /codigo.',
+        '🔐 Para obtener el código de autenticación, escribe /codigo en SOLICITUDES DE CODIGOS.',
         {
           reply_markup: {
             inline_keyboard: [[

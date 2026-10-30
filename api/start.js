@@ -5,9 +5,7 @@ const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
 const GAMSGO_VIEW_ID = process.env.GAMSGO_VIEW_ID;
 const GAMSGO_SUBSCRIPTION_ID = process.env.GAMSGO_SUBSCRIPTION_ID;
-const GAMSGO_TOPIC_ID = process.env.GAMSGO_TOPIC_ID
-  ? Number(process.env.GAMSGO_TOPIC_ID)
-  : null;
+const GAMSGO_TOPIC_ID = 9324;
 
 const { procesarComandoEnlaces } = require('./enlaces-comandos');
 

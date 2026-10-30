@@ -11,11 +11,11 @@ const { procesarComandoEnlaces } = require('./enlaces-comandos');
 
 const GAMSGO_BASE = 'https://delivery.gamsgo.pro/delivery_account';
 
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 // =========================================================
 // UTILIDADES
 // =========================================================
-
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -29,11 +29,15 @@ function escapeHtml(value) {
 
 function truncate(value, max = 300) {
   const text = String(value || '').trim();
-  return text.length > max ? text.slice(0, max - 3) + '...' : text;
+  return text.length > max
+    ? text.slice(0, max - 3) + '...'
+    : text;
 }
 
 function threadOptions(threadId) {
-  return threadId ? { message_thread_id: threadId } : {};
+  return threadId
+    ? { message_thread_id: threadId }
+    : {};
 }
 
 // =========================================================
@@ -41,15 +45,18 @@ function threadOptions(threadId) {
 // =========================================================
 
 async function sbRpc(fn, params) {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
-    method: 'POST',
-    headers: {
-      'apikey': SUPABASE_SERVICE_KEY,
-      'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(params)
-  });
+  const r = await fetch(
+    `${SUPABASE_URL}/rest/v1/rpc/${fn}`,
+    {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_SERVICE_KEY,
+        'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(params)
+    }
+  );
 
   const raw = await r.text();
   let data;
@@ -61,7 +68,15 @@ async function sbRpc(fn, params) {
   }
 
   if (!r.ok) {
-    throw new Error(data?.message || 'Error de Supabase');
+    const error = new Error(
+      data?.message || `Error Supabase HTTP ${r.status}`
+    );
+
+    error.code = data?.code;
+    error.details = data?.details;
+    error.hint = data?.hint;
+
+    throw error;
   }
 
   return data;
@@ -91,14 +106,22 @@ async function sbRest(path, options = {}) {
   }
 
   if (!r.ok) {
-    throw new Error(data?.message || 'Error de Supabase');
+    const error = new Error(
+      data?.message || `Error Supabase HTTP ${r.status}`
+    );
+
+    error.code = data?.code;
+    error.details = data?.details;
+    error.hint = data?.hint;
+
+    throw error;
   }
 
   return data;
 }
 
 // =========================================================
-// BUSCADOR: ENLACES Y ARCHIVOS
+// BUSCADOR: EXTRAER ENLACES
 // =========================================================
 
 function extractUrls(msg) {
@@ -131,15 +154,22 @@ function extractUrls(msg) {
       }
     }
 
-    const matches = item.text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+    const matches =
+      item.text.match(/https?:\/\/[^\s<>"']+/gi) || [];
 
     for (const url of matches) {
       urls.add(url.replace(/[),.!?;:]+$/, ''));
     }
   }
 
-  return [...urls].filter(url => /^https?:\/\//i.test(url));
+  return [...urls].filter(url =>
+    /^https?:\/\//i.test(url)
+  );
 }
+
+// =========================================================
+// BUSCADOR: EXTRAER ARCHIVOS
+// =========================================================
 
 function getMediaInfo(msg) {
   if (msg.document) {
@@ -193,7 +223,7 @@ function getMediaInfo(msg) {
 }
 
 // =========================================================
-// ENLACE DIRECTO AL MENSAJE ORIGINAL
+// ENLACE AL MENSAJE ORIGINAL
 // =========================================================
 
 function buildMessageLink(chat, messageId) {
@@ -205,6 +235,7 @@ function buildMessageLink(chat, messageId) {
 
   if (chatId.startsWith('-100')) {
     const internalId = chatId.slice(4);
+
     return `https://t.me/c/${internalId}/${messageId}`;
   }
 
@@ -212,44 +243,68 @@ function buildMessageLink(chat, messageId) {
 }
 
 // =========================================================
-// GUARDAR MENSAJES NUEVOS Y EDITADOS
+// INDEXACIÓN AUTOMÁTICA
 // =========================================================
 
 async function indexGroupMessage(msg) {
   try {
-    if (!msg?.chat) return false;
+    console.log('[BUSCADOR] Comprobando mensaje', {
+      chatId: msg?.chat?.id,
+      messageId: msg?.message_id,
+      threadId: msg?.message_thread_id || null,
+      hasText: Boolean(msg?.text),
+      hasCaption: Boolean(msg?.caption),
+      hasDocument: Boolean(msg?.document),
+      hasPhoto: Boolean(msg?.photo?.length)
+    });
 
-    // Solo grupos y supergrupos.
-    if (!['group', 'supergroup'].includes(msg.chat.type)) {
+    if (!msg?.chat) {
+      console.log('[BUSCADOR] Sin chat');
       return false;
     }
 
-    // No indexar mensajes enviados por bots.
-    if (msg.from?.is_bot) return false;
+    // Solo grupos y supergrupos.
+    if (!['group', 'supergroup'].includes(msg.chat.type)) {
+      console.log('[BUSCADOR] Mensaje fuera de un grupo');
+      return false;
+    }
+
+    // No guardar mensajes de otros bots.
+    if (msg.from?.is_bot) {
+      console.log('[BUSCADOR] Mensaje de otro bot');
+      return false;
+    }
 
     const threadId = msg.message_thread_id || null;
 
-    // Excluir completamente el tema de códigos GamsGo.
+    // Excluir el tema de códigos GamsGo.
     if (Number(threadId) === GAMSGO_TOPIC_ID) {
+      console.log('[BUSCADOR] Tema de códigos excluido');
       return false;
     }
 
     const textContent = msg.text || null;
     const caption = msg.caption || null;
+
     const media = getMediaInfo(msg);
     const urls = extractUrls(msg);
 
-    // No indexar comandos ni búsquedas.
-    const searchableText = `${textContent || ''} ${caption || ''}`.trim();
+    const searchableText =
+      `${textContent || ''} ${caption || ''}`.trim();
 
-    if (
-      /^\/\w+/.test(searchableText) ||
-      /^#busco\b/i.test(searchableText)
-    ) {
+    // No indexar comandos.
+    if (/^\/\w+/.test(searchableText)) {
+      console.log('[BUSCADOR] Comando excluido');
       return false;
     }
 
-    // No guardar mensajes sin contenido útil.
+    // No indexar búsquedas.
+    if (/^#busco\b/i.test(searchableText)) {
+      console.log('[BUSCADOR] Búsqueda excluida');
+      return false;
+    }
+
+    // Ignorar mensajes vacíos.
     if (
       !textContent &&
       !caption &&
@@ -257,6 +312,7 @@ async function indexGroupMessage(msg) {
       !media.file_name &&
       urls.length === 0
     ) {
+      console.log('[BUSCADOR] Mensaje sin contenido');
       return false;
     }
 
@@ -288,6 +344,8 @@ async function indexGroupMessage(msg) {
       message_link: messageLink
     };
 
+    console.log('[BUSCADOR] Enviando registro a Supabase');
+
     await sbRest(
       'tg_group_messages?on_conflict=chat_id,message_id',
       {
@@ -299,16 +357,21 @@ async function indexGroupMessage(msg) {
       }
     );
 
-    console.log(
-      '[BUSCADOR] Mensaje indexado:',
-      msg.chat.id,
-      msg.message_id
-    );
+    console.log('[BUSCADOR] Mensaje indexado correctamente', {
+      chatId: msg.chat.id,
+      messageId: msg.message_id
+    });
 
     return true;
 
   } catch (error) {
-    console.error('[BUSCADOR INDEX]', error.message);
+    console.error('[BUSCADOR INDEX] ERROR', {
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint
+    });
+
     return false;
   }
 }
@@ -318,15 +381,22 @@ async function indexGroupMessage(msg) {
 // =========================================================
 
 async function searchGroupMessage(chatId, query) {
-  const rows = await sbRpc('tg_search_group_messages', {
-    p_chat_id: chatId,
-    p_query: query
-  });
+  const rows = await sbRpc(
+    'tg_search_group_messages',
+    {
+      p_chat_id: chatId,
+      p_query: query
+    }
+  );
 
   return Array.isArray(rows) && rows.length
     ? rows[0]
     : null;
 }
+
+// =========================================================
+// COMANDO #BUSCO
+// =========================================================
 
 async function handleBusco(msg, query) {
   const chatId = msg.chat.id;
@@ -335,8 +405,7 @@ async function handleBusco(msg, query) {
   if (!['group', 'supergroup'].includes(msg.chat.type)) {
     await sendTelegram(
       chatId,
-      '🔎 Utiliza #busco dentro de NERIUM GROUP.',
-      threadOptions(threadId)
+      '🔎 Utiliza #busco dentro de NERIUM GROUP.'
     );
 
     return;
@@ -388,7 +457,9 @@ async function handleBusco(msg, query) {
       300
     );
 
-    const dateValue = result.edited_at || result.message_date;
+    const dateValue =
+      result.edited_at || result.message_date;
+
     const date = dateValue
       ? new Date(dateValue)
       : null;
@@ -406,7 +477,9 @@ async function handleBusco(msg, query) {
 
     const resourceUrl =
       Array.isArray(result.urls)
-        ? result.urls.find(url => /^https?:\/\//i.test(url))
+        ? result.urls.find(url =>
+            /^https?:\/\//i.test(url)
+          )
         : null;
 
     let response =
@@ -414,17 +487,21 @@ async function handleBusco(msg, query) {
       '<b>' + escapeHtml(truncate(title, 150)) + '</b>\n\n';
 
     if (description) {
-      response += escapeHtml(description) + '\n\n';
+      response +=
+        escapeHtml(description) + '\n\n';
     }
 
     if (dateLabel) {
-      response += '🕒 Publicado/actualizado: ' +
+      response +=
+        '🕒 Publicado/actualizado: ' +
         escapeHtml(dateLabel) + '\n';
     }
 
     if (result.thread_id) {
-      response += '🧵 Tema: <code>' +
-        escapeHtml(result.thread_id) + '</code>\n';
+      response +=
+        '🧵 ID del tema: <code>' +
+        escapeHtml(result.thread_id) +
+        '</code>\n';
     }
 
     response += '\n';
@@ -465,7 +542,7 @@ async function handleBusco(msg, query) {
 }
 
 // =========================================================
-// GAMSGO: AUTORIZACIÓN Y CÓDIGOS
+// GAMSGO
 // =========================================================
 
 async function getGamsgoRow() {
@@ -477,17 +554,20 @@ async function getGamsgoRow() {
 }
 
 async function saveGamsgoRow(data) {
-  return sbRest('gamsgo_auth?on_conflict=id', {
-    method: 'POST',
-    headers: {
-      'Prefer': 'resolution=merge-duplicates,return=minimal'
-    },
-    body: JSON.stringify({
-      id: 'main',
-      ...data,
-      updated_at: new Date().toISOString()
-    })
-  });
+  return sbRest(
+    'gamsgo_auth?on_conflict=id',
+    {
+      method: 'POST',
+      headers: {
+        'Prefer': 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify({
+        id: 'main',
+        ...data,
+        updated_at: new Date().toISOString()
+      })
+    }
+  );
 }
 
 function validateGamsgoConfig() {
@@ -505,15 +585,18 @@ function validateGamsgoConfig() {
 }
 
 async function gamsgoRequest(path, options = {}) {
-  const r = await fetch(`${GAMSGO_BASE}${path}`, {
-    ...options,
-    headers: {
-      'Accept': 'application/json',
-      'Referer':
-        `${GAMSGO_BASE}/v/${GAMSGO_VIEW_ID}?lang=es`,
-      ...(options.headers || {})
+  const r = await fetch(
+    `${GAMSGO_BASE}${path}`,
+    {
+      ...options,
+      headers: {
+        'Accept': 'application/json',
+        'Referer':
+          `${GAMSGO_BASE}/v/${GAMSGO_VIEW_ID}?lang=es`,
+        ...(options.headers || {})
+      }
     }
-  });
+  );
 
   let json;
 
@@ -525,10 +608,11 @@ async function gamsgoRequest(path, options = {}) {
 
   if (!r.ok || Number(json.code) !== 200) {
     const error = new Error(
-      json.message || 'Error de GamsGo'
+      json.message || `Error HTTP ${r.status} de GamsGo`
     );
 
     error.gamsgoType = json.type || '';
+
     throw error;
   }
 
@@ -563,7 +647,9 @@ async function getGamsgoAuth(force = false) {
   );
 
   if (!data.order_verify_token || !data.expires_at) {
-    throw new Error('GamsGo no devolvió una autorización válida');
+    throw new Error(
+      'GamsGo no devolvió una autorización válida'
+    );
   }
 
   await saveGamsgoRow({
@@ -619,6 +705,7 @@ async function getGamsgoTotp() {
   }
 
   const period = Number(data.period) || 30;
+
   let expiresIn = Number(data.expires_in);
   let code = data.code;
 
@@ -715,8 +802,12 @@ module.exports = async (req, res) => {
 
   const update = req.body;
 
-  if (!update.message && !update.edited_message &&
-      !update.callback_query) {
+  if (
+    !update.message &&
+    !update.edited_message &&
+    !update.callback_query
+  ) {
+    console.log('[WEBHOOK] Actualización sin mensaje procesable');
     return res.status(200).send('OK');
   }
 
@@ -747,7 +838,9 @@ module.exports = async (req, res) => {
         `https://api.telegram.org/bot${TG_TOKEN}/editMessageText`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json'
+          },
           body: JSON.stringify({
             chat_id: chatId,
             message_id: messageId,
@@ -763,7 +856,9 @@ module.exports = async (req, res) => {
         `https://api.telegram.org/bot${TG_TOKEN}/answerCallbackQuery`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json'
+          },
           body: JSON.stringify({
             callback_query_id: cq.id,
             text: '✅ Verificado'
@@ -775,15 +870,32 @@ module.exports = async (req, res) => {
     return res.status(200).send('OK');
   }
 
+  // =======================================================
+  // MENSAJE RECIBIDO
+  // =======================================================
+
   const msg = update.message || update.edited_message;
   const isEdited = Boolean(update.edited_message);
 
+  console.log('[WEBHOOK] Mensaje recibido', {
+    tipo: isEdited ? 'edited_message' : 'message',
+    chatType: msg.chat?.type,
+    chatId: msg.chat?.id,
+    messageId: msg.message_id,
+    threadId: msg.message_thread_id || null,
+    hasText: Boolean(msg.text),
+    hasCaption: Boolean(msg.caption)
+  });
+
   // =======================================================
-  // REGISTRAR MENSAJES EDITADOS
+  // INDEXAR ANTES DE PROCESAR OTROS COMANDOS
   // =======================================================
 
+  await indexGroupMessage(msg);
+
+  // Los mensajes editados solo actualizan el índice.
   if (isEdited) {
-    await indexGroupMessage(msg);
+    console.log('[WEBHOOK] Edición procesada');
     return res.status(200).send('OK');
   }
 
@@ -802,7 +914,11 @@ module.exports = async (req, res) => {
   );
 
   if (buscoMatch) {
-    await handleBusco(msg, buscoMatch[1] || '');
+    await handleBusco(
+      msg,
+      buscoMatch[1] || ''
+    );
+
     return res.status(200).send('OK');
   }
 
@@ -854,10 +970,13 @@ module.exports = async (req, res) => {
     try {
       validateGamsgoConfig();
 
-      const allowed = await sbRpc('tg_gamsgo_claim_request', {
-        p_telegram_id: msg.from.id,
-        p_cooldown_seconds: 15
-      });
+      const allowed = await sbRpc(
+        'tg_gamsgo_claim_request',
+        {
+          p_telegram_id: msg.from.id,
+          p_cooldown_seconds: 15
+        }
+      );
 
       if (allowed !== true) {
         await sendTelegram(
@@ -943,6 +1062,7 @@ module.exports = async (req, res) => {
           }
         }
       );
+
     } else {
       await sendTelegram(
         chatId,
@@ -1020,6 +1140,7 @@ module.exports = async (req, res) => {
           }
         }
       );
+
     } else {
       await sendTelegram(
         chatId,
@@ -1044,12 +1165,6 @@ module.exports = async (req, res) => {
 
     return res.status(200).send('OK');
   }
-
-  // =======================================================
-  // INDEXAR MENSAJES NUEVOS
-  // =======================================================
-
-  await indexGroupMessage(msg);
 
   return res.status(200).send('OK');
 };

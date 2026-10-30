@@ -1,7 +1,12 @@
-
 const TG_TOKEN = process.env.TG_TOKEN;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+
+// Reenvío automático NERIUM CHANNEL -> NERIUM GROUP
+const TG_GROUP = Number(process.env.TG_GROUP || 0);
+const TG_SOURCE_CHANNEL = Number(process.env.TG_SOURCE_CHANNEL || 0);
+const TG_FORWARD_ENABLED =
+  String(process.env.TG_FORWARD_ENABLED || 'false').toLowerCase() === 'true';
 
 const GAMSGO_VIEW_ID = process.env.GAMSGO_VIEW_ID;
 const GAMSGO_SUBSCRIPTION_ID = process.env.GAMSGO_SUBSCRIPTION_ID;
@@ -242,6 +247,338 @@ function buildMessageLink(chat, messageId) {
 }
 
 // =========================================================
+// CLASIFICACIÓN AUTOMÁTICA DE PUBLICACIONES DEL CANAL
+// =========================================================
+
+const CHANNEL_TOPIC_IDS = {
+  apps: 8764,
+  books: 8767,
+  informatics: 8769,
+  news: 8777,
+  orders: 8780,
+  dynamics: 8783,
+  multimedia: 8785,
+  notices: 9201,
+  contributions: 9509
+};
+
+const CHANNEL_CATEGORY_RULES = [
+  {
+    key: 'apps',
+    hashtags: ['#apps', '#aplicaciones', '#software'],
+    terms: [
+      'aplicacion', 'aplicaciones', 'software', 'programa',
+      'programas', 'instalador', 'portable', 'photoshop',
+      'premiere', 'after effects', 'capcut', 'adobe',
+      'microsoft office', 'office', 'corel', 'autocad',
+      'apk', 'licencia de software'
+    ]
+  },
+  {
+    key: 'books',
+    hashtags: ['#libros', '#libro', '#ebooks', '#ebook', '#lectura'],
+    terms: [
+      'libro', 'libros', 'ebook', 'ebooks', 'epub', 'mobi',
+      'kindle', 'novela', 'novelas', 'autor', 'lectura',
+      'literatura', 'manga', 'comic', 'comics',
+      'biblioteca digital', 'libro digital'
+    ]
+  },
+  {
+    key: 'informatics',
+    hashtags: ['#informatica', '#tecnologia', '#pc'],
+    terms: [
+      'informatica', 'windows', 'linux', 'macos', 'driver',
+      'drivers', 'controlador', 'hardware', 'ordenador',
+      'ciberseguridad', 'redes informaticas', 'servidor',
+      'bios', 'router', 'sistema operativo', 'android',
+      'ios', 'tecnologia', 'inteligencia artificial',
+      'manual tecnico', 'guia tecnica', 'tutorial informatico',
+      'programacion', 'codigo fuente', 'componentes de pc'
+    ]
+  },
+  {
+    key: 'news',
+    hashtags: ['#noticias', '#actualidad', '#curiosidades'],
+    terms: [
+      'noticia', 'noticias', 'actualidad', 'curiosidad',
+      'curiosidades', 'ultima hora', 'articulo de prensa',
+      'investigacion', 'descubrimiento', 'reportaje'
+    ]
+  },
+  {
+    key: 'orders',
+    hashtags: ['#pedido', '#pedidos', '#solicitud', '#solicitudes'],
+    terms: [
+      'pedido', 'pedidos', 'solicito', 'solicitud',
+      'solicitudes', 'se busca', 'busco', 'necesito',
+      'alguien tiene', 'alguien puede conseguir', 'encargo'
+    ]
+  },
+  {
+    key: 'dynamics',
+    hashtags: ['#dinamica', '#dinamicas', '#reto', '#sorteo'],
+    terms: [
+      'dinamica', 'dinamicas', 'reto', 'retos', 'sorteo',
+      'concurso', 'encuesta', 'trivia', 'participa',
+      'actividad grupal'
+    ]
+  },
+  {
+    key: 'multimedia',
+    hashtags: [
+      '#multimedia', '#peliculas', '#series', '#musica',
+      '#documentales', '#videos'
+    ],
+    terms: [
+      'pelicula', 'peliculas', 'serie', 'series', 'temporada',
+      'capitulo', 'documental', 'trailer', 'video', 'videos',
+      'musica', 'album', 'netflix', 'spotify', 'disney',
+      'prime video', 'youtube', 'concierto', 'videoclip',
+      'anime', 'banda sonora'
+    ]
+  },
+  {
+    key: 'notices',
+    hashtags: ['#avisos', '#aviso', '#comunicado'],
+    terms: [
+      'aviso oficial', 'comunicado', 'comunicados',
+      'anuncio oficial', 'normas del grupo',
+      'mantenimiento del grupo', 'actualizacion del grupo',
+      'informacion importante', 'cambio de normas',
+      'cambio de funcionamiento'
+    ]
+  },
+  {
+    key: 'contributions',
+    hashtags: ['#aportes', '#aporte', '#comparto'],
+    terms: [
+      'aporte', 'aportes', 'comparto', 'compartimos',
+      'contribucion', 'recurso gratuito', 'material compartido'
+    ]
+  }
+];
+
+function normalizeChannelText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9#.+_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function classifyChannelPost(msg) {
+  const media = getMediaInfo(msg);
+  const fileName = media.file_name || '';
+  const content = [
+    msg.text || '',
+    msg.caption || '',
+    fileName
+  ].join(' ');
+
+  const normalized = ` ${normalizeChannelText(content)} `;
+  const scores = Object.fromEntries(
+    CHANNEL_CATEGORY_RULES.map(rule => [rule.key, 0])
+  );
+
+  for (const rule of CHANNEL_CATEGORY_RULES) {
+    for (const hashtag of rule.hashtags) {
+      if (normalized.includes(` ${normalizeChannelText(hashtag)} `)) {
+        scores[rule.key] += 10;
+      }
+    }
+
+    for (const term of rule.terms) {
+      const normalizedTerm = normalizeChannelText(term);
+      if (normalized.includes(` ${normalizedTerm} `)) {
+        scores[rule.key] += 2;
+      }
+    }
+  }
+
+  const extension = String(fileName).toLowerCase().match(/\.[a-z0-9]{2,6}$/)?.[0] || '';
+
+  if (['.epub', '.mobi', '.azw', '.azw3'].includes(extension)) {
+    scores.books += 8;
+  }
+
+  if (['.apk', '.exe', '.msi', '.dmg', '.deb', '.rpm'].includes(extension)) {
+    scores.apps += 7;
+  }
+
+  if (['.mp4', '.mkv', '.avi', '.mov', '.mp3', '.m4a', '.flac'].includes(extension)) {
+    scores.multimedia += 7;
+  }
+
+  if (extension === '.pdf') {
+    scores.books += 2;
+  }
+
+  if (media.media_type === 'video' || media.media_type === 'animation') {
+    scores.multimedia += 5;
+  } else if (media.media_type === 'audio' || media.media_type === 'voice') {
+    scores.multimedia += 4;
+  }
+
+  const ranked = Object.entries(scores)
+    .sort((a, b) => b[1] - a[1]);
+
+  const [bestKey, bestScore] = ranked[0];
+  const secondScore = ranked[1]?.[1] || 0;
+
+  if (bestScore < 2 || bestScore === secondScore) {
+    return {
+      topicId: null,
+      category: 'CHAT GENERAL',
+      scores
+    };
+  }
+
+  return {
+    topicId: CHANNEL_TOPIC_IDS[bestKey],
+    category: bestKey,
+    scores
+  };
+}
+
+// =========================================================
+// RESERVA DE DUPLICADOS Y REENVÍO
+// =========================================================
+
+async function reserveChannelPost(msg) {
+  const media = getMediaInfo(msg);
+  const record = {
+    chat_id: TG_SOURCE_CHANNEL,
+    message_id: msg.message_id,
+    thread_id: null,
+    message_date: msg.date
+      ? new Date(msg.date * 1000).toISOString()
+      : null,
+    edited_at: msg.edit_date
+      ? new Date(msg.edit_date * 1000).toISOString()
+      : null,
+    text_content: msg.text || null,
+    caption: msg.caption || null,
+    file_name: media.file_name,
+    media_type: media.media_type,
+    file_id: media.file_id,
+    urls: extractUrls(msg),
+    message_link: buildMessageLink(msg.chat, msg.message_id)
+  };
+
+  const inserted = await sbRest(
+    'tg_group_messages?on_conflict=chat_id,message_id',
+    {
+      method: 'POST',
+      headers: {
+        Prefer: 'resolution=ignore-duplicates,return=representation'
+      },
+      body: JSON.stringify(record)
+    }
+  );
+
+  return Array.isArray(inserted) && inserted.length > 0;
+}
+
+async function releaseChannelPostReservation(messageId) {
+  await sbRest(
+    `tg_group_messages?chat_id=eq.${encodeURIComponent(TG_SOURCE_CHANNEL)}` +
+    `&message_id=eq.${encodeURIComponent(messageId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Prefer: 'return=minimal'
+      }
+    }
+  );
+}
+
+async function forwardChannelPost(msg) {
+  if (!TG_TOKEN || !SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
+    throw new Error('Faltan variables de Telegram o Supabase.');
+  }
+
+  if (!Number.isSafeInteger(TG_SOURCE_CHANNEL) ||
+      !Number.isSafeInteger(TG_GROUP)) {
+    throw new Error('TG_SOURCE_CHANNEL o TG_GROUP no contiene un ID numérico válido.');
+  }
+
+  if (TG_SOURCE_CHANNEL === TG_GROUP) {
+    throw new Error('El canal de origen y el grupo de destino tienen el mismo ID. Reenvío cancelado.');
+  }
+
+  if (Number(msg.chat.id) !== TG_SOURCE_CHANNEL) {
+    console.log('[REENVIO] Publicación ignorada: no pertenece al canal configurado.');
+    return;
+  }
+
+  if (msg.is_automatic_forward) {
+    console.log('[REENVIO] Publicación automática de un canal vinculado; se omite para evitar bucles.');
+    return;
+  }
+
+  const classification = classifyChannelPost(msg);
+  const topicId = classification.topicId;
+
+  const isNew = await reserveChannelPost(msg);
+
+  if (!isNew) {
+    console.log('[REENVIO] Publicación ya procesada; duplicado evitado:', msg.message_id);
+    return;
+  }
+
+  const payload = {
+    chat_id: TG_GROUP,
+    from_chat_id: TG_SOURCE_CHANNEL,
+    message_id: msg.message_id
+  };
+
+  if (topicId) {
+    payload.message_thread_id = topicId;
+  }
+
+  try {
+    const response = await fetch(
+      `https://api.telegram.org/bot${TG_TOKEN}/forwardMessage`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.ok) {
+      throw new Error(
+        result.description || `Telegram HTTP ${response.status}`
+      );
+    }
+
+    console.log('[REENVIO] Publicación enviada', {
+      sourceMessageId: msg.message_id,
+      destinationGroup: TG_GROUP,
+      destinationTopic: topicId || 'CHAT GENERAL',
+      category: classification.category,
+      destinationMessageId: result.result?.message_id
+    });
+
+  } catch (error) {
+    try {
+      await releaseChannelPostReservation(msg.message_id);
+    } catch (releaseError) {
+      console.error('[REENVIO] No se pudo liberar la reserva:', releaseError.message);
+    }
+
+    throw error;
+  }
+}
+
+// =========================================================
 // INDEXACIÓN AUTOMÁTICA
 // =========================================================
 
@@ -253,11 +590,9 @@ async function indexGroupMessage(msg) {
       return false;
     }
 
-    // Aceptar administradores anónimos del propio grupo.
     const anonymousGroupAdmin =
       msg.sender_chat?.id === msg.chat.id;
 
-    // Excluir otros bots, pero no administradores anónimos.
     if (msg.from?.is_bot && !anonymousGroupAdmin) {
       console.log('[BUSCADOR] Mensaje de otro bot excluido');
       return false;
@@ -265,7 +600,6 @@ async function indexGroupMessage(msg) {
 
     const threadId = msg.message_thread_id || null;
 
-    // Excluir el tema de solicitudes de códigos.
     if (Number(threadId) === GAMSGO_TOPIC_ID) {
       console.log('[BUSCADOR] Tema GamsGo excluido');
       return false;
@@ -280,12 +614,10 @@ async function indexGroupMessage(msg) {
     const searchableText =
       `${textContent || ''} ${caption || ''}`.trim();
 
-    // No indexar comandos.
     if (/^\/\w+/.test(searchableText)) {
       return false;
     }
 
-    // No indexar búsquedas.
     if (/^#busco\b/i.test(searchableText)) {
       return false;
     }
@@ -775,6 +1107,8 @@ module.exports = async (req, res) => {
   if (
     !update.message &&
     !update.edited_message &&
+    !update.channel_post &&
+    !update.edited_channel_post &&
     !update.callback_query
   ) {
     return res.status(200).send('OK');
@@ -835,6 +1169,45 @@ module.exports = async (req, res) => {
         }
       );
     }
+
+    return res.status(200).send('OK');
+  }
+
+  // =======================================================
+  // PUBLICACIONES DEL CANAL NERIUM CHANNEL
+  // =======================================================
+
+  if (update.channel_post) {
+    const channelPost = update.channel_post;
+
+    if (!TG_FORWARD_ENABLED) {
+      console.log('[REENVIO] Desactivado por TG_FORWARD_ENABLED=false');
+      return res.status(200).send('OK');
+    }
+
+    if (!TG_SOURCE_CHANNEL || Number(channelPost.chat?.id) !== TG_SOURCE_CHANNEL) {
+      console.log('[REENVIO] channel_post recibido de un canal no configurado:', channelPost.chat?.id);
+      return res.status(200).send('OK');
+    }
+
+    try {
+      await forwardChannelPost(channelPost);
+      return res.status(200).send('OK');
+    } catch (error) {
+      console.error('[REENVIO ERROR]', {
+        message: error.message,
+        sourceMessageId: channelPost.message_id
+      });
+
+      return res.status(500).send('Error reenviando publicación');
+    }
+  }
+
+  if (update.edited_channel_post) {
+    console.log(
+      '[REENVIO] Edición de publicación de canal ignorada; no se reenvía como un mensaje nuevo.',
+      update.edited_channel_post.message_id
+    );
 
     return res.status(200).send('OK');
   }

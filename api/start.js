@@ -5,13 +5,36 @@ const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
 const GAMSGO_VIEW_ID = process.env.GAMSGO_VIEW_ID;
 const GAMSGO_SUBSCRIPTION_ID = process.env.GAMSGO_SUBSCRIPTION_ID;
-const GAMSGO_TOPIC_ID = 9324;
+const GAMSGO_TOPIC_ID = Number(process.env.GAMSGO_TOPIC_ID || 9324);
 
 const { procesarComandoEnlaces } = require('./enlaces-comandos');
 
 const GAMSGO_BASE = 'https://delivery.gamsgo.pro/delivery_account';
 
+// =========================================================
+// UTILIDADES
+// =========================================================
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[char]);
+}
+
+function truncate(value, max = 300) {
+  const text = String(value || '').trim();
+  return text.length > max ? text.slice(0, max - 3) + '...' : text;
+}
+
+function threadOptions(threadId) {
+  return threadId ? { message_thread_id: threadId } : {};
+}
 
 // =========================================================
 // SUPABASE
@@ -74,6 +97,377 @@ async function sbRest(path, options = {}) {
   return data;
 }
 
+// =========================================================
+// BUSCADOR: ENLACES Y ARCHIVOS
+// =========================================================
+
+function extractUrls(msg) {
+  const urls = new Set();
+
+  const contents = [
+    {
+      text: msg.text || '',
+      entities: msg.entities || []
+    },
+    {
+      text: msg.caption || '',
+      entities: msg.caption_entities || []
+    }
+  ];
+
+  for (const item of contents) {
+    for (const entity of item.entities) {
+      if (entity.type === 'text_link' && entity.url) {
+        urls.add(entity.url);
+      }
+
+      if (entity.type === 'url') {
+        const url = item.text.slice(
+          entity.offset,
+          entity.offset + entity.length
+        );
+
+        if (url) urls.add(url);
+      }
+    }
+
+    const matches = item.text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+
+    for (const url of matches) {
+      urls.add(url.replace(/[),.!?;:]+$/, ''));
+    }
+  }
+
+  return [...urls].filter(url => /^https?:\/\//i.test(url));
+}
+
+function getMediaInfo(msg) {
+  if (msg.document) {
+    return {
+      media_type: 'document',
+      file_id: msg.document.file_id,
+      file_name: msg.document.file_name || null
+    };
+  }
+
+  if (msg.photo?.length) {
+    const photo = msg.photo[msg.photo.length - 1];
+
+    return {
+      media_type: 'photo',
+      file_id: photo.file_id,
+      file_name: null
+    };
+  }
+
+  const mediaTypes = [
+    'video',
+    'audio',
+    'animation',
+    'voice',
+    'video_note',
+    'sticker'
+  ];
+
+  for (const type of mediaTypes) {
+    if (msg[type]) {
+      const media = msg[type];
+
+      return {
+        media_type: type,
+        file_id: media.file_id,
+        file_name:
+          media.file_name ||
+          media.title ||
+          media.emoji ||
+          null
+      };
+    }
+  }
+
+  return {
+    media_type: null,
+    file_id: null,
+    file_name: null
+  };
+}
+
+// =========================================================
+// ENLACE DIRECTO AL MENSAJE ORIGINAL
+// =========================================================
+
+function buildMessageLink(chat, messageId) {
+  if (chat.username) {
+    return `https://t.me/${chat.username}/${messageId}`;
+  }
+
+  const chatId = String(chat.id);
+
+  if (chatId.startsWith('-100')) {
+    const internalId = chatId.slice(4);
+    return `https://t.me/c/${internalId}/${messageId}`;
+  }
+
+  return null;
+}
+
+// =========================================================
+// GUARDAR MENSAJES NUEVOS Y EDITADOS
+// =========================================================
+
+async function indexGroupMessage(msg) {
+  try {
+    if (!msg?.chat) return false;
+
+    // Solo grupos y supergrupos.
+    if (!['group', 'supergroup'].includes(msg.chat.type)) {
+      return false;
+    }
+
+    // No indexar mensajes enviados por bots.
+    if (msg.from?.is_bot) return false;
+
+    const threadId = msg.message_thread_id || null;
+
+    // Excluir completamente el tema de códigos GamsGo.
+    if (Number(threadId) === GAMSGO_TOPIC_ID) {
+      return false;
+    }
+
+    const textContent = msg.text || null;
+    const caption = msg.caption || null;
+    const media = getMediaInfo(msg);
+    const urls = extractUrls(msg);
+
+    // No indexar comandos ni búsquedas.
+    const searchableText = `${textContent || ''} ${caption || ''}`.trim();
+
+    if (
+      /^\/\w+/.test(searchableText) ||
+      /^#busco\b/i.test(searchableText)
+    ) {
+      return false;
+    }
+
+    // No guardar mensajes sin contenido útil.
+    if (
+      !textContent &&
+      !caption &&
+      !media.file_id &&
+      !media.file_name &&
+      urls.length === 0
+    ) {
+      return false;
+    }
+
+    const messageDate = msg.date
+      ? new Date(msg.date * 1000).toISOString()
+      : null;
+
+    const editedAt = msg.edit_date
+      ? new Date(msg.edit_date * 1000).toISOString()
+      : null;
+
+    const messageLink = buildMessageLink(
+      msg.chat,
+      msg.message_id
+    );
+
+    const record = {
+      chat_id: msg.chat.id,
+      message_id: msg.message_id,
+      thread_id: threadId,
+      message_date: messageDate,
+      edited_at: editedAt,
+      text_content: textContent,
+      caption,
+      file_name: media.file_name,
+      media_type: media.media_type,
+      file_id: media.file_id,
+      urls,
+      message_link: messageLink
+    };
+
+    await sbRest(
+      'tg_group_messages?on_conflict=chat_id,message_id',
+      {
+        method: 'POST',
+        headers: {
+          'Prefer': 'resolution=merge-duplicates,return=minimal'
+        },
+        body: JSON.stringify(record)
+      }
+    );
+
+    console.log(
+      '[BUSCADOR] Mensaje indexado:',
+      msg.chat.id,
+      msg.message_id
+    );
+
+    return true;
+
+  } catch (error) {
+    console.error('[BUSCADOR INDEX]', error.message);
+    return false;
+  }
+}
+
+// =========================================================
+// BUSCAR LA COINCIDENCIA MÁS RECIENTE
+// =========================================================
+
+async function searchGroupMessage(chatId, query) {
+  const rows = await sbRpc('tg_search_group_messages', {
+    p_chat_id: chatId,
+    p_query: query
+  });
+
+  return Array.isArray(rows) && rows.length
+    ? rows[0]
+    : null;
+}
+
+async function handleBusco(msg, query) {
+  const chatId = msg.chat.id;
+  const threadId = msg.message_thread_id || null;
+
+  if (!['group', 'supergroup'].includes(msg.chat.type)) {
+    await sendTelegram(
+      chatId,
+      '🔎 Utiliza #busco dentro de NERIUM GROUP.',
+      threadOptions(threadId)
+    );
+
+    return;
+  }
+
+  if (!query || query.trim().length < 2) {
+    await sendTelegram(
+      chatId,
+      '🔎 <b>Buscador de NERIUM GROUP</b>\n\n' +
+      'Escribe lo que buscas después de #busco.\n\n' +
+      'Ejemplo:\n' +
+      '<code>#busco Hades, el dios menos malo de Pol Gise</code>',
+      threadOptions(threadId)
+    );
+
+    return;
+  }
+
+  try {
+    await sendTelegram(
+      chatId,
+      '🔍 Buscando en todos los temas de NERIUM GROUP...',
+      threadOptions(threadId)
+    );
+
+    const result = await searchGroupMessage(
+      chatId,
+      query.trim()
+    );
+
+    if (!result) {
+      await sendTelegram(
+        chatId,
+        '❌ <b>No he encontrado coincidencias.</b>\n\n' +
+        'Prueba con otro título, autor o palabra clave.',
+        threadOptions(threadId)
+      );
+
+      return;
+    }
+
+    const title =
+      result.file_name ||
+      (result.text_content || result.caption || 'Recurso compartido')
+        .split('\n')[0];
+
+    const description = truncate(
+      result.caption || result.text_content || '',
+      300
+    );
+
+    const dateValue = result.edited_at || result.message_date;
+    const date = dateValue
+      ? new Date(dateValue)
+      : null;
+
+    const dateLabel =
+      date && !Number.isNaN(date.getTime())
+        ? date.toLocaleString('es-ES', {
+            timeZone: 'Europe/Madrid'
+          })
+        : null;
+
+    const messageLink =
+      result.message_link ||
+      buildMessageLink(msg.chat, result.message_id);
+
+    const resourceUrl =
+      Array.isArray(result.urls)
+        ? result.urls.find(url => /^https?:\/\//i.test(url))
+        : null;
+
+    let response =
+      '📚 <b>Última coincidencia encontrada</b>\n\n' +
+      '<b>' + escapeHtml(truncate(title, 150)) + '</b>\n\n';
+
+    if (description) {
+      response += escapeHtml(description) + '\n\n';
+    }
+
+    if (dateLabel) {
+      response += '🕒 Publicado/actualizado: ' +
+        escapeHtml(dateLabel) + '\n';
+    }
+
+    if (result.thread_id) {
+      response += '🧵 Tema: <code>' +
+        escapeHtml(result.thread_id) + '</code>\n';
+    }
+
+    response += '\n';
+
+    if (messageLink) {
+      response +=
+        '<a href="' + escapeHtml(messageLink) +
+        '">📎 Abrir publicación original</a>';
+    } else {
+      response +=
+        'No se pudo generar un enlace directo a esta publicación.';
+    }
+
+    if (resourceUrl && resourceUrl !== messageLink) {
+      response +=
+        '\n\n<a href="' + escapeHtml(resourceUrl) +
+        '">🌐 Abrir enlace del recurso</a>';
+    }
+
+    await sendTelegram(
+      chatId,
+      response,
+      {
+        ...threadOptions(threadId),
+        disable_web_page_preview: true
+      }
+    );
+
+  } catch (error) {
+    console.error('[BUSCADOR SEARCH]', error.message);
+
+    await sendTelegram(
+      chatId,
+      '⚠️ Ha ocurrido un error al realizar la búsqueda. Inténtalo de nuevo.',
+      threadOptions(threadId)
+    );
+  }
+}
+
+// =========================================================
+// GAMSGO: AUTORIZACIÓN Y CÓDIGOS
+// =========================================================
+
 async function getGamsgoRow() {
   const rows = await sbRest(
     'gamsgo_auth?id=eq.main&select=*&limit=1'
@@ -96,10 +490,6 @@ async function saveGamsgoRow(data) {
   });
 }
 
-// =========================================================
-// GAMSGO
-// =========================================================
-
 function validateGamsgoConfig() {
   if (!GAMSGO_VIEW_ID || !GAMSGO_SUBSCRIPTION_ID) {
     throw new Error('Faltan las variables de GamsGo en Vercel');
@@ -115,9 +505,7 @@ function validateGamsgoConfig() {
 }
 
 async function gamsgoRequest(path, options = {}) {
-  const url = `${GAMSGO_BASE}${path}`;
-
-  const r = await fetch(url, {
+  const r = await fetch(`${GAMSGO_BASE}${path}`, {
     ...options,
     headers: {
       'Accept': 'application/json',
@@ -137,20 +525,15 @@ async function gamsgoRequest(path, options = {}) {
 
   if (!r.ok || Number(json.code) !== 200) {
     const error = new Error(
-      json.message || `Error HTTP ${r.status} de GamsGo`
+      json.message || 'Error de GamsGo'
     );
 
     error.gamsgoType = json.type || '';
-
     throw error;
   }
 
   return json.data || {};
 }
-
-// =========================================================
-// AUTORIZACIÓN COMPARTIDA
-// =========================================================
 
 async function getGamsgoAuth(force = false) {
   const row = await getGamsgoRow();
@@ -196,10 +579,6 @@ async function getGamsgoAuth(force = false) {
   };
 }
 
-// =========================================================
-// SOLICITAR CÓDIGO TOTP
-// =========================================================
-
 async function requestGamsgoTotp(token) {
   return gamsgoRequest(
     `/api/view/${GAMSGO_VIEW_ID}/totp?field=account&lang=es`,
@@ -215,7 +594,6 @@ async function requestGamsgoTotp(token) {
 async function getGamsgoTotp() {
   const cached = await getGamsgoRow();
 
-  // Reutilizar código mientras esté vigente.
   if (
     cached?.totp_code &&
     Number(cached.totp_expires_at) > Date.now() + 3000
@@ -248,7 +626,6 @@ async function getGamsgoTotp() {
     expiresIn = period;
   }
 
-  // Evitar entregar un código a punto de caducar.
   if (expiresIn <= 3) {
     if (data.next_code) {
       await sleep((Math.max(0, expiresIn) + 1) * 1000);
@@ -286,18 +663,19 @@ async function getGamsgoTotp() {
   };
 }
 
+function getGamsgoError(error) {
+  if (error.gamsgoType === 'verify_required') {
+    return 'GamsGo requiere verificar nuevamente la suscripción.';
+  }
+
+  return 'No se pudo obtener el código. Inténtalo de nuevo más tarde.';
+}
+
 // =========================================================
 // TELEGRAM
 // =========================================================
 
 async function sendTelegram(chatId, text, extra = {}) {
-  const payload = {
-    chat_id: chatId,
-    text,
-    parse_mode: 'HTML',
-    ...extra
-  };
-
   const r = await fetch(
     `https://api.telegram.org/bot${TG_TOKEN}/sendMessage`,
     {
@@ -305,35 +683,24 @@ async function sendTelegram(chatId, text, extra = {}) {
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        parse_mode: 'HTML',
+        ...extra
+      })
     }
   );
 
   const result = await r.json();
 
   if (!r.ok || !result.ok) {
-    throw new Error(result.description || 'Error enviando mensaje Telegram');
+    throw new Error(
+      result.description || 'Error enviando mensaje Telegram'
+    );
   }
 
   return result;
-}
-
-function threadOptions(threadId) {
-  return threadId
-    ? { message_thread_id: threadId }
-    : {};
-}
-
-function getGamsgoError(error) {
-  if (error.gamsgoType === 'verify_required') {
-    return 'GamsGo requiere verificar nuevamente la suscripción.';
-  }
-
-  if (error.gamsgoType) {
-    return error.message || 'GamsGo no pudo completar la operación.';
-  }
-
-  return 'No se pudo obtener el código. Inténtalo de nuevo más tarde.';
 }
 
 // =========================================================
@@ -348,7 +715,8 @@ module.exports = async (req, res) => {
 
   const update = req.body;
 
-  if (!update.message && !update.callback_query) {
+  if (!update.message && !update.edited_message &&
+      !update.callback_query) {
     return res.status(200).send('OK');
   }
 
@@ -407,15 +775,40 @@ module.exports = async (req, res) => {
     return res.status(200).send('OK');
   }
 
+  const msg = update.message || update.edited_message;
+  const isEdited = Boolean(update.edited_message);
+
   // =======================================================
-  // MENSAJES
+  // REGISTRAR MENSAJES EDITADOS
   // =======================================================
 
-  const msg = update.message;
+  if (isEdited) {
+    await indexGroupMessage(msg);
+    return res.status(200).send('OK');
+  }
+
   const chatId = msg.chat.id;
   const texto = (msg.text || '').trim();
+  const threadId = msg.message_thread_id || null;
 
   const baseUrl = 'https://juegosneriumchannel.netlify.app';
+
+  // =======================================================
+  // #BUSCO
+  // =======================================================
+
+  const buscoMatch = texto.match(
+    /^#busco(?:@\w+)?(?:\s+([\s\S]+))?$/i
+  );
+
+  if (buscoMatch) {
+    await handleBusco(msg, buscoMatch[1] || '');
+    return res.status(200).send('OK');
+  }
+
+  // =======================================================
+  // COMANDOS DE ENLACES EXISTENTES
+  // =======================================================
 
   if (await procesarComandoEnlaces({
     texto,
@@ -436,9 +829,6 @@ module.exports = async (req, res) => {
 
   if (command === '/codigo') {
 
-    const threadId = msg.message_thread_id || null;
-
-    // Solo permitir el comando dentro de un tema de grupo.
     if (
       msg.chat.type !== 'supergroup' ||
       !threadId
@@ -451,22 +841,6 @@ module.exports = async (req, res) => {
       return res.status(200).send('OK');
     }
 
-    // Primera ejecución: descubrir el ID del tema.
-    if (!GAMSGO_TOPIC_ID) {
-      await sendTelegram(
-        chatId,
-        '⚙️ <b>Configuración del tema</b>\n\n' +
-        'El ID de este tema es:\n' +
-        '<code>' + threadId + '</code>\n\n' +
-        'Añade este valor a Vercel como variable:\n' +
-        '<code>GAMSGO_TOPIC_ID</code>\n\n' +
-        'Después realiza un nuevo despliegue.'
-      , threadOptions(threadId));
-
-      return res.status(200).send('OK');
-    }
-
-    // No permitir códigos en otros temas.
     if (Number(threadId) !== GAMSGO_TOPIC_ID) {
       await sendTelegram(
         chatId,
@@ -480,7 +854,6 @@ module.exports = async (req, res) => {
     try {
       validateGamsgoConfig();
 
-      // Límite de una solicitud cada 15 segundos por usuario.
       const allowed = await sbRpc('tg_gamsgo_claim_request', {
         p_telegram_id: msg.from.id,
         p_cooldown_seconds: 15
@@ -512,7 +885,7 @@ module.exports = async (req, res) => {
       await sendTelegram(
         chatId,
         '✅ <b>Código de autenticación</b>\n\n' +
-        '<code>' + result.code + '</code>\n\n' +
+        '<code>' + escapeHtml(result.code) + '</code>\n\n' +
         '⏱ Válido durante aproximadamente ' +
         remaining + ' segundos.\n\n' +
         'Si caduca, escribe /codigo nuevamente.',
@@ -520,15 +893,11 @@ module.exports = async (req, res) => {
       );
 
     } catch (error) {
-      console.error(
-        '[GAMSGO]',
-        error.message,
-        error.gamsgoType || ''
-      );
+      console.error('[GAMSGO]', error.message);
 
       await sendTelegram(
         chatId,
-        '⚠️ ' + getGamsgoError(error),
+        '⚠️ ' + escapeHtml(getGamsgoError(error)),
         threadOptions(threadId)
       );
     }
@@ -540,8 +909,8 @@ module.exports = async (req, res) => {
   // /verificar
   // =======================================================
 
-  if (texto.startsWith('/verificar')) {
-    const parts = texto.split(' ');
+  if (command === '/verificar') {
+    const parts = texto.split(/\s+/);
     let webCode = null;
 
     if (parts.length >= 2) {
@@ -574,7 +943,6 @@ module.exports = async (req, res) => {
           }
         }
       );
-
     } else {
       await sendTelegram(
         chatId,
@@ -594,7 +962,7 @@ module.exports = async (req, res) => {
   // /juegos
   // =======================================================
 
-  if (texto === '/juegos' || texto.startsWith('/juegos ')) {
+  if (command === '/juegos') {
     await sendTelegram(
       chatId,
       '🎮 <b>Juegos del Canal</b>\n\n' +
@@ -618,8 +986,8 @@ module.exports = async (req, res) => {
   // /start
   // =======================================================
 
-  if (texto.startsWith('/start')) {
-    const parts = texto.split(' ');
+  if (command === '/start') {
+    const parts = texto.split(/\s+/);
     let webCode = null;
 
     if (parts.length >= 2) {
@@ -652,7 +1020,6 @@ module.exports = async (req, res) => {
           }
         }
       );
-
     } else {
       await sendTelegram(
         chatId,
@@ -660,7 +1027,8 @@ module.exports = async (req, res) => {
         'Aquí puedes jugar a <b>La Flor del Dinero</b> y a <b>La Mascota del Grupo</b>.\n\n' +
         'Pulsa el botón para abrir el menú y elegir tu aventura.\n\n' +
         '💡 También puedes escribir /juegos cuando quieras.\n' +
-        '🔐 Para obtener el código de autenticación, escribe /codigo en SOLICITUDES DE CODIGOS.',
+        '🔐 Para obtener el código, escribe /codigo en SOLICITUDES DE CODIGOS.\n' +
+        '🔎 Para buscar recursos, utiliza #busco seguido del título o autor.',
         {
           reply_markup: {
             inline_keyboard: [[
@@ -676,6 +1044,12 @@ module.exports = async (req, res) => {
 
     return res.status(200).send('OK');
   }
+
+  // =======================================================
+  // INDEXAR MENSAJES NUEVOS
+  // =======================================================
+
+  await indexGroupMessage(msg);
 
   return res.status(200).send('OK');
 };

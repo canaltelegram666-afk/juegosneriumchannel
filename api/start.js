@@ -50,8 +50,8 @@ async function sbRpc(fn, params) {
     {
       method: 'POST',
       headers: {
-        'apikey': SUPABASE_SERVICE_KEY,
-        'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
+        apikey: SUPABASE_SERVICE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(params)
@@ -88,8 +88,8 @@ async function sbRest(path, options = {}) {
     {
       ...options,
       headers: {
-        'apikey': SUPABASE_SERVICE_KEY,
-        'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
+        apikey: SUPABASE_SERVICE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
         'Content-Type': 'application/json',
         ...(options.headers || {})
       }
@@ -121,7 +121,7 @@ async function sbRest(path, options = {}) {
 }
 
 // =========================================================
-// BUSCADOR: EXTRAER ENLACES
+// EXTRAER ENLACES
 // =========================================================
 
 function extractUrls(msg) {
@@ -168,7 +168,7 @@ function extractUrls(msg) {
 }
 
 // =========================================================
-// BUSCADOR: EXTRAER ARCHIVOS
+// EXTRAER ARCHIVOS
 // =========================================================
 
 function getMediaInfo(msg) {
@@ -235,7 +235,6 @@ function buildMessageLink(chat, messageId) {
 
   if (chatId.startsWith('-100')) {
     const internalId = chatId.slice(4);
-
     return `https://t.me/c/${internalId}/${messageId}`;
   }
 
@@ -248,38 +247,27 @@ function buildMessageLink(chat, messageId) {
 
 async function indexGroupMessage(msg) {
   try {
-    console.log('[BUSCADOR] Comprobando mensaje', {
-      chatId: msg?.chat?.id,
-      messageId: msg?.message_id,
-      threadId: msg?.message_thread_id || null,
-      hasText: Boolean(msg?.text),
-      hasCaption: Boolean(msg?.caption),
-      hasDocument: Boolean(msg?.document),
-      hasPhoto: Boolean(msg?.photo?.length)
-    });
+    if (!msg?.chat) return false;
 
-    if (!msg?.chat) {
-      console.log('[BUSCADOR] Sin chat');
-      return false;
-    }
-
-    // Solo grupos y supergrupos.
     if (!['group', 'supergroup'].includes(msg.chat.type)) {
-      console.log('[BUSCADOR] Mensaje fuera de un grupo');
       return false;
     }
 
-    // No guardar mensajes de otros bots.
-    if (msg.from?.is_bot) {
-      console.log('[BUSCADOR] Mensaje de otro bot');
+    // Aceptar administradores anónimos del propio grupo.
+    const anonymousGroupAdmin =
+      msg.sender_chat?.id === msg.chat.id;
+
+    // Excluir otros bots, pero no administradores anónimos.
+    if (msg.from?.is_bot && !anonymousGroupAdmin) {
+      console.log('[BUSCADOR] Mensaje de otro bot excluido');
       return false;
     }
 
     const threadId = msg.message_thread_id || null;
 
-    // Excluir el tema de códigos GamsGo.
+    // Excluir el tema de solicitudes de códigos.
     if (Number(threadId) === GAMSGO_TOPIC_ID) {
-      console.log('[BUSCADOR] Tema de códigos excluido');
+      console.log('[BUSCADOR] Tema GamsGo excluido');
       return false;
     }
 
@@ -294,17 +282,14 @@ async function indexGroupMessage(msg) {
 
     // No indexar comandos.
     if (/^\/\w+/.test(searchableText)) {
-      console.log('[BUSCADOR] Comando excluido');
       return false;
     }
 
     // No indexar búsquedas.
     if (/^#busco\b/i.test(searchableText)) {
-      console.log('[BUSCADOR] Búsqueda excluida');
       return false;
     }
 
-    // Ignorar mensajes vacíos.
     if (
       !textContent &&
       !caption &&
@@ -312,7 +297,6 @@ async function indexGroupMessage(msg) {
       !media.file_name &&
       urls.length === 0
     ) {
-      console.log('[BUSCADOR] Mensaje sin contenido');
       return false;
     }
 
@@ -344,28 +328,33 @@ async function indexGroupMessage(msg) {
       message_link: messageLink
     };
 
-    console.log('[BUSCADOR] Enviando registro a Supabase');
+    console.log('[BUSCADOR] Enviando registro a Supabase', {
+      chatId: msg.chat.id,
+      messageId: msg.message_id,
+      anonymous: anonymousGroupAdmin
+    });
 
     await sbRest(
       'tg_group_messages?on_conflict=chat_id,message_id',
       {
         method: 'POST',
         headers: {
-          'Prefer': 'resolution=merge-duplicates,return=minimal'
+          Prefer: 'resolution=merge-duplicates,return=minimal'
         },
         body: JSON.stringify(record)
       }
     );
 
-    console.log('[BUSCADOR] Mensaje indexado correctamente', {
-      chatId: msg.chat.id,
-      messageId: msg.message_id
-    });
+    console.log(
+      '[BUSCADOR] Mensaje indexado correctamente',
+      msg.chat.id,
+      msg.message_id
+    );
 
     return true;
 
   } catch (error) {
-    console.error('[BUSCADOR INDEX] ERROR', {
+    console.error('[BUSCADOR INDEX]', {
       message: error.message,
       code: error.code,
       details: error.details,
@@ -377,7 +366,7 @@ async function indexGroupMessage(msg) {
 }
 
 // =========================================================
-// BUSCAR LA COINCIDENCIA MÁS RECIENTE
+// BÚSQUEDA
 // =========================================================
 
 async function searchGroupMessage(chatId, query) {
@@ -394,10 +383,6 @@ async function searchGroupMessage(chatId, query) {
     : null;
 }
 
-// =========================================================
-// COMANDO #BUSCO
-// =========================================================
-
 async function handleBusco(msg, query) {
   const chatId = msg.chat.id;
   const threadId = msg.message_thread_id || null;
@@ -407,7 +392,6 @@ async function handleBusco(msg, query) {
       chatId,
       '🔎 Utiliza #busco dentro de NERIUM GROUP.'
     );
-
     return;
   }
 
@@ -420,7 +404,6 @@ async function handleBusco(msg, query) {
       '<code>#busco Hades, el dios menos malo de Pol Gise</code>',
       threadOptions(threadId)
     );
-
     return;
   }
 
@@ -443,7 +426,6 @@ async function handleBusco(msg, query) {
         'Prueba con otro título, autor o palabra clave.',
         threadOptions(threadId)
       );
-
       return;
     }
 
@@ -460,9 +442,7 @@ async function handleBusco(msg, query) {
     const dateValue =
       result.edited_at || result.message_date;
 
-    const date = dateValue
-      ? new Date(dateValue)
-      : null;
+    const date = dateValue ? new Date(dateValue) : null;
 
     const dateLabel =
       date && !Number.isNaN(date.getTime())
@@ -477,9 +457,7 @@ async function handleBusco(msg, query) {
 
     const resourceUrl =
       Array.isArray(result.urls)
-        ? result.urls.find(url =>
-            /^https?:\/\//i.test(url)
-          )
+        ? result.urls.find(url => /^https?:\/\//i.test(url))
         : null;
 
     let response =
@@ -487,8 +465,7 @@ async function handleBusco(msg, query) {
       '<b>' + escapeHtml(truncate(title, 150)) + '</b>\n\n';
 
     if (description) {
-      response +=
-        escapeHtml(description) + '\n\n';
+      response += escapeHtml(description) + '\n\n';
     }
 
     if (dateLabel) {
@@ -559,7 +536,7 @@ async function saveGamsgoRow(data) {
     {
       method: 'POST',
       headers: {
-        'Prefer': 'resolution=merge-duplicates,return=minimal'
+        Prefer: 'resolution=merge-duplicates,return=minimal'
       },
       body: JSON.stringify({
         id: 'main',
@@ -590,8 +567,8 @@ async function gamsgoRequest(path, options = {}) {
     {
       ...options,
       headers: {
-        'Accept': 'application/json',
-        'Referer':
+        Accept: 'application/json',
+        Referer:
           `${GAMSGO_BASE}/v/${GAMSGO_VIEW_ID}?lang=es`,
         ...(options.headers || {})
       }
@@ -612,7 +589,6 @@ async function gamsgoRequest(path, options = {}) {
     );
 
     error.gamsgoType = json.type || '';
-
     throw error;
   }
 
@@ -647,9 +623,7 @@ async function getGamsgoAuth(force = false) {
   );
 
   if (!data.order_verify_token || !data.expires_at) {
-    throw new Error(
-      'GamsGo no devolvió una autorización válida'
-    );
+    throw new Error('GamsGo no devolvió una autorización válida');
   }
 
   await saveGamsgoRow({
@@ -705,7 +679,6 @@ async function getGamsgoTotp() {
   }
 
   const period = Number(data.period) || 30;
-
   let expiresIn = Number(data.expires_in);
   let code = data.code;
 
@@ -716,14 +689,11 @@ async function getGamsgoTotp() {
   if (expiresIn <= 3) {
     if (data.next_code) {
       await sleep((Math.max(0, expiresIn) + 1) * 1000);
-
       code = data.next_code;
       expiresIn = Math.max(1, period - 1);
     } else {
       await sleep((Math.max(0, expiresIn) + 1) * 1000);
-
       data = await requestGamsgoTotp(auth.token);
-
       code = data.code;
       expiresIn = Number(data.expires_in) || period;
     }
@@ -807,7 +777,6 @@ module.exports = async (req, res) => {
     !update.edited_message &&
     !update.callback_query
   ) {
-    console.log('[WEBHOOK] Actualización sin mensaje procesable');
     return res.status(200).send('OK');
   }
 
@@ -883,17 +852,15 @@ module.exports = async (req, res) => {
     chatId: msg.chat?.id,
     messageId: msg.message_id,
     threadId: msg.message_thread_id || null,
-    hasText: Boolean(msg.text),
-    hasCaption: Boolean(msg.caption)
+    anonymous: msg.sender_chat?.id === msg.chat?.id
   });
 
   // =======================================================
-  // INDEXAR ANTES DE PROCESAR OTROS COMANDOS
+  // INDEXAR ANTES DE LOS COMANDOS
   // =======================================================
 
   await indexGroupMessage(msg);
 
-  // Los mensajes editados solo actualizan el índice.
   if (isEdited) {
     console.log('[WEBHOOK] Edición procesada');
     return res.status(200).send('OK');
@@ -914,16 +881,12 @@ module.exports = async (req, res) => {
   );
 
   if (buscoMatch) {
-    await handleBusco(
-      msg,
-      buscoMatch[1] || ''
-    );
-
+    await handleBusco(msg, buscoMatch[1] || '');
     return res.status(200).send('OK');
   }
 
   // =======================================================
-  // COMANDOS DE ENLACES EXISTENTES
+  // COMANDOS DE ENLACES
   // =======================================================
 
   if (await procesarComandoEnlaces({
@@ -1062,7 +1025,6 @@ module.exports = async (req, res) => {
           }
         }
       );
-
     } else {
       await sendTelegram(
         chatId,
@@ -1140,7 +1102,6 @@ module.exports = async (req, res) => {
           }
         }
       );
-
     } else {
       await sendTelegram(
         chatId,

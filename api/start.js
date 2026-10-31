@@ -835,6 +835,34 @@ async function repostChannelMessage(msg, topicId) {
 // =========================================================
 
 async function forwardChannelPost(msg) {
+
+  // ==========================================
+  // NORMALIZAR MENSAJES DE SERVICIO
+  // ==========================================
+
+  // Si Telegram envía un aviso de mensaje fijado,
+  // recuperamos la publicación original.
+
+    if (msg?.pinned_message) {
+
+    console.log('[REENVIO] Aviso de fijación detectado:', {
+      serviceMessageId: msg.message_id,
+      originalMessageId: msg.pinned_message.message_id,
+      channelId: msg.chat?.id
+    });
+
+    msg = msg.pinned_message;
+
+    console.log('[REENVIO] Procesando publicación original:', {
+      messageId: msg.message_id,
+      hasText: Boolean(msg.text),
+      hasCaption: Boolean(msg.caption),
+      hasPhoto: Boolean(msg.photo),
+      hasDocument: Boolean(msg.document),
+      hasVideo: Boolean(msg.video)
+    });
+  }
+
   if (!TG_TOKEN || !SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
     throw new Error('Faltan variables de Telegram o Supabase.');
   }

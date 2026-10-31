@@ -1,4 +1,3 @@
-
 const TG_TOKEN = process.env.TG_TOKEN;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -619,7 +618,7 @@ async function telegramApi(method, payload) {
 }
 
 // =========================================================
-// REENVIO AUTOMATICO CON DIAGNOSTICO
+// REENVIO AUTOMATICO CON ALTERNATIVA DE COPIA
 // =========================================================
 
 async function forwardChannelPost(msg) {
@@ -640,7 +639,7 @@ async function forwardChannelPost(msg) {
 
   if (TG_SOURCE_CHANNEL === TG_GROUP) {
     throw new Error(
-      'El canal de origen y el grupo de destino tienen el mismo ID.'
+      'El canal de origen y el grupo de destino tienen el mismo ID. Reenvío cancelado.'
     );
   }
 
@@ -739,7 +738,7 @@ async function forwardChannelPost(msg) {
     }
 
     // ==========================================
-    // PREPARAR REENVIO
+    // PREPARAR DESTINO Y TEMA
     // ==========================================
 
     const payload = {
@@ -753,40 +752,97 @@ async function forwardChannelPost(msg) {
     }
 
     // ==========================================
-    // REENVIAR AL TEMA CORRESPONDIENTE
+    // INTENTAR REENVIO ORIGINAL
+    // SI TELEGRAM LO RECHAZA, COPIAR MENSAJE
     // ==========================================
 
-    const forwarded = await telegramApi(
-      'forwardMessage',
-      payload
-    );
+    let deliveredMessage = null;
+    let deliveryMode = 'forward';
 
-    console.log('[REENVIO] Mensaje enviado a Telegram:', {
-      sourceMessageId: msg.message_id,
-      destinationChatId: TG_GROUP,
-      destinationMessageId: forwarded.message_id,
-      destinationThreadId:
-        forwarded.message_thread_id || null
-    });
+    try {
+      deliveredMessage = await telegramApi(
+        'forwardMessage',
+        payload
+      );
+
+      console.log('[REENVIO] Reenvío original realizado:', {
+        sourceMessageId: msg.message_id,
+        destinationMessageId: deliveredMessage.message_id
+      });
+
+    } catch (forwardError) {
+      const forwardErrorText = String(forwardError.message || '');
+
+      const canTryCopy =
+        /message can't be forwarded|message cannot be forwarded/i.test(
+          forwardErrorText
+        );
+
+      if (!canTryCopy) {
+        throw forwardError;
+      }
+
+      console.warn(
+        '[REENVIO] Telegram no permite reenviar esta publicación. Se probará copyMessage:',
+        {
+          sourceMessageId: msg.message_id,
+          error: forwardErrorText
+        }
+      );
+
+      // copyMessage devuelve MessageId, no el objeto Message completo.
+
+      const copied = await telegramApi(
+        'copyMessage',
+        payload
+      );
+
+      // Construimos el objeto mínimo que necesita indexGroupMessage.
+      // Se conserva el contenido original y se sustituyen los datos
+      // del chat y del mensaje por los del grupo de destino.
+
+      deliveredMessage = {
+        ...msg,
+
+        chat: {
+          id: TG_GROUP,
+          type: 'supergroup'
+        },
+
+        message_id: copied.message_id,
+
+        message_thread_id: classification.topicId || null,
+
+        from: null
+      };
+
+      deliveryMode = 'copy';
+
+      console.log('[REENVIO] Copia realizada correctamente:', {
+        sourceMessageId: msg.message_id,
+        destinationMessageId: copied.message_id,
+        destinationTopic: classification.topicId || null
+      });
+    }
 
     // ==========================================
     // INDEXAR EN SUPABASE PARA #BUSCO
     // ==========================================
 
-    const indexed = await indexGroupMessage(forwarded);
+    const indexed = await indexGroupMessage(deliveredMessage);
 
-    console.log('[REENVIO] Publicación reenviada correctamente:', {
+    console.log('[REENVIO] Publicación entregada correctamente:', {
+      deliveryMode,
       sourceMessageId: msg.message_id,
       destinationChatId: TG_GROUP,
-      destinationMessageId: forwarded.message_id,
+      destinationMessageId: deliveredMessage.message_id,
       destinationThreadId:
-        forwarded.message_thread_id || null,
+        deliveredMessage.message_thread_id || null,
       category: classification.category,
       indexedInSupabase: indexed
     });
 
   } catch (error) {
-
     try {
       await releaseChannelPostReservation(msg.message_id);
     } catch (releaseError) {
@@ -837,6 +893,7 @@ async function indexGroupMessage(msg) {
     );
 
     // Se permiten publicaciones reenviadas del canal.
+
     if (
       msg.from?.is_bot &&
       !anonymousGroupAdmin &&

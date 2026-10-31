@@ -1,10 +1,7 @@
+
 const TG_TOKEN = process.env.TG_TOKEN;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
-
-// =========================================================
-// REENVIO AUTOMATICO NERIUM CHANNEL -> NERIUM GROUP
-// =========================================================
 
 const TG_GROUP = Number(process.env.TG_GROUP || 0);
 const TG_SOURCE_CHANNEL = Number(process.env.TG_SOURCE_CHANNEL || 0);
@@ -21,10 +18,6 @@ const { procesarComandoEnlaces } = require('./enlaces-comandos');
 const GAMSGO_BASE = 'https://delivery.gamsgo.pro/delivery_account';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-// =========================================================
-// UTILIDADES
-// =========================================================
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -48,10 +41,6 @@ function threadOptions(threadId) {
     ? { message_thread_id: threadId }
     : {};
 }
-
-// =========================================================
-// SUPABASE
-// =========================================================
 
 async function sbRpc(fn, params) {
   const r = await fetch(
@@ -129,10 +118,6 @@ async function sbRest(path, options = {}) {
   return data;
 }
 
-// =========================================================
-// EXTRAER ENLACES
-// =========================================================
-
 function extractUrls(msg) {
   const urls = new Set();
 
@@ -175,10 +160,6 @@ function extractUrls(msg) {
     /^https?:\/\//i.test(url)
   );
 }
-
-// =========================================================
-// EXTRAER ARCHIVOS
-// =========================================================
 
 function getMediaInfo(msg) {
   if (msg.document) {
@@ -231,10 +212,6 @@ function getMediaInfo(msg) {
   };
 }
 
-// =========================================================
-// ENLACE AL MENSAJE ORIGINAL
-// =========================================================
-
 function buildMessageLink(chat, messageId) {
   if (chat.username) {
     return `https://t.me/${chat.username}/${messageId}`;
@@ -250,11 +227,7 @@ function buildMessageLink(chat, messageId) {
   return null;
 }
 
-// =========================================================
-// CLASIFICACION AUTOMATICA DEL CANAL
-// =========================================================
-
-const CHANNEL_TOPIC_IDS = {
+const CHANNEL_TOPIC_IDS = Object.freeze({
   applications: 8764,
   books: 8767,
   informatics: 8769,
@@ -262,7 +235,13 @@ const CHANNEL_TOPIC_IDS = {
   dynamics: 8783,
   multimedia: 8785,
   notices: 9201
-};
+});
+
+const CHANNEL_IGNORED_TOPIC_IDS = Object.freeze({
+  orders: 8780,
+  gamsgo: 9324,
+  contributions: 9509
+});
 
 function normalizeChannelText(value) {
   return String(value || '')
@@ -378,7 +357,7 @@ const CHANNEL_RULES = [
     key: 'notices',
     hashtags: ['#avisos', '#aviso', '#comunicado', '#comunicados'],
     terms: [
-      'aviso oficial', 'comunicado',
+      'aviso', 'avisos', 'aviso oficial', 'comunicado',
       'comunicados', 'anuncio oficial',
       'normas del grupo', 'mantenimiento del grupo',
       'actualizacion del grupo',
@@ -388,61 +367,39 @@ const CHANNEL_RULES = [
   }
 ];
 
-// =========================================================
-// CLASIFICADOR
-// =========================================================
-
 function classifyChannelPost(msg) {
   const { media, text } = getChannelPostContent(msg);
-
   const normalized = normalizeChannelText(text);
-
   const original = `${msg.text || ''} ${msg.caption || ''}`;
 
   const hashtags = (
     original.match(/#[\p{L}\p{N}_]+/gu) || []
   ).map(tag => normalizeChannelText(tag));
 
-  // EXCLUSIONES: PEDIDOS, APORTES Y CODIGOS.
-
   const ignoredTags = new Set([
-    '#pedido',
-    '#pedidos',
-    '#solicitud',
-    '#solicitudes',
-    '#busco',
-    '#aporte',
-    '#aportes',
-    '#gamsgo',
-    '#codigo',
-    '#codigos'
+    '#pedido', '#pedidos', '#solicitud', '#solicitudes',
+    '#busco', '#aporte', '#aportes', '#gamsgo',
+    '#codigo', '#codigos', '#solicitudescodigos'
   ]);
 
   if (hashtags.some(tag => ignoredTags.has(tag))) {
     return {
       ignored: true,
-      reason: 'Categoría excluida por hashtag'
+      reason: 'Tema excluido: Pedidos, Aportes, GamsGo o solicitudes de códigos'
     };
   }
 
-  const startsWithExcludedLabel = [
-    'pedido ',
-    'pedidos ',
-    'solicitud ',
-    'solicitudes ',
-    'solicito ',
-    'busco ',
-    'necesito ',
-    'se busca ',
-    'alguien tiene ',
-    'aporte ',
-    'aportes '
-  ].some(prefix => normalized.startsWith(prefix));
+  const ignoredPatterns = [
+    /^(pedido|pedidos|solicitud|solicitudes|solicito|busco|necesito|se busca|alguien tiene|aporte|aportes)\b/,
+    /\b(solicitud|solicitudes) de (un )?codigo(s)?\b/,
+    /\b(codigo|codigos) de gamsgo\b/,
+    /\bgamsgo\b/
+  ];
 
-  if (startsWithExcludedLabel) {
+  if (ignoredPatterns.some(pattern => pattern.test(normalized))) {
     return {
       ignored: true,
-      reason: 'Pedidos/Aportes excluidos'
+      reason: 'Contenido correspondiente a un tema excluido'
     };
   }
 
@@ -453,7 +410,7 @@ function classifyChannelPost(msg) {
   for (const rule of CHANNEL_RULES) {
     for (const hashtag of rule.hashtags) {
       if (hashtags.includes(normalizeChannelText(hashtag))) {
-        scores[rule.key] += 20;
+        scores[rule.key] += 100;
       }
     }
 
@@ -465,59 +422,62 @@ function classifyChannelPost(msg) {
   }
 
   const fileName = String(media.file_name || '').toLowerCase();
+  const extension = fileName.match(/\.[a-z0-9]{2,8}$/)?.[0] || '';
 
-  const extension =
-    fileName.match(/\.[a-z0-9]{2,8}$/)?.[0] || '';
-
-  if (['.epub', '.mobi', '.azw', '.azw3'].includes(extension)) {
-    scores.books += 15;
+  if ([
+    '.epub', '.mobi', '.azw', '.azw3', '.fb2',
+    '.djvu', '.cbz', '.cbr'
+  ].includes(extension)) {
+    scores.books += 30;
   }
 
   if ([
-    '.apk', '.xapk', '.ipa', '.exe',
-    '.msi', '.dmg', '.deb', '.rpm'
+    '.apk', '.xapk', '.ipa', '.exe', '.msi',
+    '.dmg', '.deb', '.rpm'
   ].includes(extension)) {
-    scores.applications += 15;
+    scores.applications += 30;
   }
 
   if ([
-    '.mp4', '.mkv', '.avi', '.mov',
-    '.mp3', '.m4a', '.flac', '.wav'
+    '.mp4', '.mkv', '.avi', '.mov', '.mp3',
+    '.m4a', '.flac', '.wav', '.aac', '.webm'
   ].includes(extension)) {
-    scores.multimedia += 15;
+    scores.multimedia += 25;
   }
 
   if (extension === '.pdf') {
-    scores.books += 3;
+    scores.books += 5;
   }
 
   if (
     media.media_type === 'video' ||
     media.media_type === 'animation' ||
-    media.media_type === 'video_note'
-  ) {
-    scores.multimedia += 8;
-  } else if (
+    media.media_type === 'video_note' ||
     media.media_type === 'audio' ||
     media.media_type === 'voice'
   ) {
-    scores.multimedia += 6;
+    scores.multimedia += 8;
   }
 
   const ranked = Object.entries(scores)
     .sort((a, b) => b[1] - a[1]);
 
   const [bestKey, bestScore] = ranked[0] || [];
-
   const secondScore = ranked[1]?.[1] || 0;
 
-  // Si no hay categoría clara, se envía a CHAT GENERAL.
+  if (!bestKey || bestScore < 2 || bestScore === secondScore) {
+    return {
+      ignored: false,
+      topicId: null,
+      category: 'CHAT GENERAL',
+      scores
+    };
+  }
 
-  if (
-    !bestKey ||
-    bestScore < 2 ||
-    bestScore === secondScore
-  ) {
+  const topicId = CHANNEL_TOPIC_IDS[bestKey];
+
+  if (!Number.isSafeInteger(topicId)) {
+    console.error('[REENVIO] Categoría sin tema configurado:', bestKey);
     return {
       ignored: false,
       topicId: null,
@@ -528,15 +488,11 @@ function classifyChannelPost(msg) {
 
   return {
     ignored: false,
-    topicId: CHANNEL_TOPIC_IDS[bestKey],
+    topicId,
     category: bestKey,
     scores
   };
 }
-
-// =========================================================
-// RESERVA Y CONTROL DE DUPLICADOS
-// =========================================================
 
 async function reserveChannelPost(msg) {
   const { media } = getChannelPostContent(msg);
@@ -589,10 +545,6 @@ async function releaseChannelPostReservation(messageId) {
   );
 }
 
-// =========================================================
-// API TELEGRAM
-// =========================================================
-
 async function telegramApi(method, payload) {
   const response = await fetch(
     `https://api.telegram.org/bot${TG_TOKEN}/${method}`,
@@ -605,21 +557,179 @@ async function telegramApi(method, payload) {
     }
   );
 
-  const result = await response.json();
+  let result;
+
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error(`Telegram ${method}: respuesta JSON inválida`);
+  }
 
   if (!response.ok || !result.ok) {
-    throw new Error(
-      result.description ||
-      `Telegram ${method}: HTTP ${response.status}`
+    const error = new Error(
+      result.description || `Telegram ${method}: HTTP ${response.status}`
     );
+
+    error.telegramMethod = method;
+    error.telegramErrorCode = result.error_code || response.status;
+    error.telegramParameters = result.parameters || null;
+    throw error;
   }
 
   return result.result;
 }
 
-// =========================================================
-// REENVIO AUTOMATICO CON ALTERNATIVA DE COPIA
-// =========================================================
+async function repostChannelMessage(msg, topicId) {
+  const destination = {
+    chat_id: TG_GROUP,
+    ...(topicId ? { message_thread_id: topicId } : {})
+  };
+
+  const captionOptions = {
+    ...(msg.caption ? { caption: msg.caption } : {}),
+    ...(msg.caption_entities?.length
+      ? { caption_entities: msg.caption_entities }
+      : {})
+  };
+
+  if (msg.text) {
+    return telegramApi('sendMessage', {
+      ...destination,
+      text: msg.text,
+      ...(msg.entities?.length ? { entities: msg.entities } : {}),
+      ...(msg.link_preview_options
+        ? { link_preview_options: msg.link_preview_options }
+        : {})
+    });
+  }
+
+  if (msg.document?.file_id) {
+    return telegramApi('sendDocument', {
+      ...destination,
+      document: msg.document.file_id,
+      ...captionOptions
+    });
+  }
+
+  if (msg.photo?.length) {
+    return telegramApi('sendPhoto', {
+      ...destination,
+      photo: msg.photo[msg.photo.length - 1].file_id,
+      ...captionOptions,
+      ...(msg.has_media_spoiler ? { has_spoiler: true } : {})
+    });
+  }
+
+  if (msg.video?.file_id) {
+    return telegramApi('sendVideo', {
+      ...destination,
+      video: msg.video.file_id,
+      ...captionOptions,
+      ...(msg.has_media_spoiler ? { has_spoiler: true } : {})
+    });
+  }
+
+  if (msg.animation?.file_id) {
+    return telegramApi('sendAnimation', {
+      ...destination,
+      animation: msg.animation.file_id,
+      ...captionOptions
+    });
+  }
+
+  if (msg.audio?.file_id) {
+    return telegramApi('sendAudio', {
+      ...destination,
+      audio: msg.audio.file_id,
+      ...captionOptions
+    });
+  }
+
+  if (msg.voice?.file_id) {
+    return telegramApi('sendVoice', {
+      ...destination,
+      voice: msg.voice.file_id,
+      ...captionOptions
+    });
+  }
+
+  if (msg.video_note?.file_id) {
+    return telegramApi('sendVideoNote', {
+      ...destination,
+      video_note: msg.video_note.file_id
+    });
+  }
+
+  if (msg.sticker?.file_id) {
+    return telegramApi('sendSticker', {
+      ...destination,
+      sticker: msg.sticker.file_id
+    });
+  }
+
+  if (msg.location) {
+    return telegramApi('sendLocation', {
+      ...destination,
+      latitude: msg.location.latitude,
+      longitude: msg.location.longitude
+    });
+  }
+
+  if (msg.venue) {
+    return telegramApi('sendVenue', {
+      ...destination,
+      latitude: msg.venue.location.latitude,
+      longitude: msg.venue.location.longitude,
+      title: msg.venue.title,
+      address: msg.venue.address,
+      ...(msg.venue.foursquare_id
+        ? { foursquare_id: msg.venue.foursquare_id }
+        : {})
+    });
+  }
+
+  if (msg.contact) {
+    return telegramApi('sendContact', {
+      ...destination,
+      phone_number: msg.contact.phone_number,
+      first_name: msg.contact.first_name,
+      ...(msg.contact.last_name
+        ? { last_name: msg.contact.last_name }
+        : {}),
+      ...(msg.contact.vcard ? { vcard: msg.contact.vcard } : {})
+    });
+  }
+
+  if (msg.poll) {
+    return telegramApi('sendPoll', {
+      ...destination,
+      question: msg.poll.question,
+      options: msg.poll.options.map(option => option.text),
+      is_anonymous: msg.poll.is_anonymous,
+      type: msg.poll.type,
+      allows_multiple_answers: msg.poll.allows_multiple_answers,
+      ...(Number.isInteger(msg.poll.correct_option_id)
+        ? { correct_option_id: msg.poll.correct_option_id }
+        : {}),
+      ...(msg.poll.explanation
+        ? { explanation: msg.poll.explanation }
+        : {}),
+      ...(msg.poll.explanation_entities?.length
+        ? { explanation_entities: msg.poll.explanation_entities }
+        : {})
+    });
+  }
+
+  throw new Error(
+    `No se puede republicar automáticamente el tipo de mensaje ${
+      Object.keys(msg).filter(key => [
+        'document', 'photo', 'video', 'animation', 'audio',
+        'voice', 'video_note', 'sticker', 'location',
+        'venue', 'contact', 'poll'
+      ].includes(key)).join(', ') || 'desconocido'
+    }`
+  );
+}
 
 async function forwardChannelPost(msg) {
   if (!TG_TOKEN || !SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
@@ -632,15 +742,11 @@ async function forwardChannelPost(msg) {
     !TG_SOURCE_CHANNEL ||
     !TG_GROUP
   ) {
-    throw new Error(
-      'TG_SOURCE_CHANNEL y TG_GROUP deben contener IDs numéricos válidos.'
-    );
+    throw new Error('TG_SOURCE_CHANNEL y TG_GROUP deben ser IDs numéricos válidos.');
   }
 
   if (TG_SOURCE_CHANNEL === TG_GROUP) {
-    throw new Error(
-      'El canal de origen y el grupo de destino tienen el mismo ID. Reenvío cancelado.'
-    );
+    throw new Error('El canal de origen y el grupo de destino tienen el mismo ID.');
   }
 
   if (Number(msg.chat?.id) !== TG_SOURCE_CHANNEL) {
@@ -649,10 +755,7 @@ async function forwardChannelPost(msg) {
   }
 
   if (msg.is_automatic_forward) {
-    console.log(
-      '[REENVIO] Publicación automática vinculada ignorada:',
-      msg.message_id
-    );
+    console.log('[REENVIO] Publicación automática vinculada ignorada:', msg.message_id);
     return;
   }
 
@@ -669,165 +772,188 @@ async function forwardChannelPost(msg) {
   const isNew = await reserveChannelPost(msg);
 
   if (!isNew) {
-    console.log(
-      '[REENVIO] Publicación duplicada; no se reenvía:',
-      msg.message_id
-    );
+    console.log('[REENVIO] Publicación duplicada; no se reenvía:', msg.message_id);
     return;
   }
 
   try {
-    // ==========================================
-    // DIAGNOSTICO DEL CANAL DE ORIGEN
-    // ==========================================
-
     let sourceChat = null;
+    let destinationChat = null;
+    let botInfo = null;
+    let sourceMembership = null;
+    let destinationMembership = null;
 
     try {
+      botInfo = await telegramApi('getMe', {});
       sourceChat = await telegramApi('getChat', {
         chat_id: TG_SOURCE_CHANNEL
       });
+      destinationChat = await telegramApi('getChat', {
+        chat_id: TG_GROUP
+      });
+
+      const memberResults = await Promise.allSettled([
+        telegramApi('getChatMember', {
+          chat_id: TG_SOURCE_CHANNEL,
+          user_id: botInfo.id
+        }),
+        telegramApi('getChatMember', {
+          chat_id: TG_GROUP,
+          user_id: botInfo.id
+        })
+      ]);
+
+      if (memberResults[0].status === 'fulfilled') {
+        sourceMembership = memberResults[0].value;
+      } else {
+        console.error('[REENVIO DIAGNOSTICO] No se pudo consultar la membresía del canal:',
+          memberResults[0].reason?.message);
+      }
+
+      if (memberResults[1].status === 'fulfilled') {
+        destinationMembership = memberResults[1].value;
+      } else {
+        console.error('[REENVIO DIAGNOSTICO] No se pudo consultar la membresía del grupo:',
+          memberResults[1].reason?.message);
+      }
     } catch (diagnosticError) {
-      console.error(
-        '[REENVIO DIAGNOSTICO] Error consultando el canal:',
-        diagnosticError.message
-      );
+      console.error('[REENVIO DIAGNOSTICO] Error consultando chats/permisos:',
+        diagnosticError.message);
     }
 
     console.log('[REENVIO DIAGNOSTICO]', {
-      channelId: sourceChat?.id ?? TG_SOURCE_CHANNEL,
-      channelType: sourceChat?.type ?? null,
-      channelTitle: sourceChat?.title ?? null,
-
-      hasProtectedContent:
-        sourceChat?.has_protected_content ?? null,
-
-      messageProtected:
-        msg.has_protected_content ?? null,
-
-      authorSignature:
-        msg.author_signature ?? null,
-
-      isAutomaticForward:
-        Boolean(msg.is_automatic_forward),
-
-      messageId: msg.message_id,
-
-      destinationGroup: TG_GROUP,
-
-      destinationTopic:
-        classification.topicId ?? null,
-
-      category: classification.category
+      botId: botInfo?.id ?? null,
+      botUsername: botInfo?.username ?? null,
+      sourceChannelId: sourceChat?.id ?? TG_SOURCE_CHANNEL,
+      sourceChannelTitle: sourceChat?.title ?? null,
+      sourceChannelProtected: sourceChat?.has_protected_content ?? null,
+      sourceBotStatus: sourceMembership?.status ?? null,
+      sourceBotCanPost: sourceMembership?.can_post_messages ?? null,
+      destinationGroupId: destinationChat?.id ?? TG_GROUP,
+      destinationGroupTitle: destinationChat?.title ?? null,
+      destinationIsForum: destinationChat?.is_forum ?? null,
+      destinationBotStatus: destinationMembership?.status ?? null,
+      destinationBotCanManageTopics: destinationMembership?.can_manage_topics ?? null,
+      destinationBotCanSendMessages: destinationMembership?.can_send_messages ?? null,
+      sourceMessageId: msg.message_id,
+      sourceMessageProtected: msg.has_protected_content ?? null,
+      authorSignature: msg.author_signature ?? null,
+      category: classification.category,
+      expectedTopicId: classification.topicId ?? null,
+      ignoredTopicIds: CHANNEL_IGNORED_TOPIC_IDS
     });
-
-    // ==========================================
-    // COMPROBAR PROTECCION DEL CONTENIDO
-    // ==========================================
 
     if (
       sourceChat?.has_protected_content === true ||
       msg.has_protected_content === true
     ) {
-      console.error(
-        '[REENVIO BLOQUEADO] Telegram indica que el contenido está protegido.'
-      );
-
+      console.error('[REENVIO BLOQUEADO] Telegram indica que el contenido está protegido.');
       await releaseChannelPostReservation(msg.message_id);
       return;
     }
 
-    // ==========================================
-    // PREPARAR DESTINO Y TEMA
-    // ==========================================
+    if (
+      sourceMembership &&
+      ['left', 'kicked'].includes(sourceMembership.status)
+    ) {
+      throw new Error('El bot no pertenece al canal de origen.');
+    }
+
+    if (
+      destinationMembership &&
+      ['left', 'kicked'].includes(destinationMembership.status)
+    ) {
+      throw new Error('El bot no pertenece al grupo de destino.');
+    }
+
+    if (
+      classification.topicId &&
+      destinationChat &&
+      destinationChat.is_forum !== true
+    ) {
+      throw new Error(
+        'El destino no aparece como supergrupo con temas (is_forum=true); no se enviará a un tema incorrecto.'
+      );
+    }
+
+    const topicId = classification.topicId || null;
+
+    if (
+      topicId &&
+      !Object.values(CHANNEL_TOPIC_IDS).includes(Number(topicId))
+    ) {
+      throw new Error(`El tema ${topicId} no está en el mapa de temas autorizado.`);
+    }
 
     const payload = {
       chat_id: TG_GROUP,
       from_chat_id: TG_SOURCE_CHANNEL,
-      message_id: msg.message_id
+      message_id: msg.message_id,
+      ...(topicId ? { message_thread_id: topicId } : {})
     };
 
-    if (classification.topicId) {
-      payload.message_thread_id = classification.topicId;
-    }
-
-    // ==========================================
-    // INTENTAR REENVIO ORIGINAL
-    // SI TELEGRAM LO RECHAZA, COPIAR MENSAJE
-    // ==========================================
-
     let deliveredMessage = null;
-    let deliveryMode = 'forward';
+    let deliveryMode = 'forwardMessage';
+    let forwardErrorText = null;
+    let copyErrorText = null;
 
     try {
-      deliveredMessage = await telegramApi(
-        'forwardMessage',
-        payload
-      );
-
-      console.log('[REENVIO] Reenvío original realizado:', {
-        sourceMessageId: msg.message_id,
-        destinationMessageId: deliveredMessage.message_id
-      });
-
-    } catch (forwardError) {
-      const forwardErrorText = String(forwardError.message || '');
-
-      const canTryCopy =
-        /message can't be forwarded|message cannot be forwarded/i.test(
-          forwardErrorText
-        );
-
-      if (!canTryCopy) {
-        throw forwardError;
-      }
-
-      console.warn(
-        '[REENVIO] Telegram no permite reenviar esta publicación. Se probará copyMessage:',
-        {
-          sourceMessageId: msg.message_id,
-          error: forwardErrorText
-        }
-      );
-
-      // copyMessage devuelve MessageId, no el objeto Message completo.
-
-      const copied = await telegramApi(
-        'copyMessage',
-        payload
-      );
-
-      // Construimos el objeto mínimo que necesita indexGroupMessage.
-      // Se conserva el contenido original y se sustituyen los datos
-      // del chat y del mensaje por los del grupo de destino.
-
-      deliveredMessage = {
-        ...msg,
-
-        chat: {
-          id: TG_GROUP,
-          type: 'supergroup'
-        },
-
-        message_id: copied.message_id,
-
-        message_thread_id: classification.topicId || null,
-
-        from: null
-      };
-
-      deliveryMode = 'copy';
-
-      console.log('[REENVIO] Copia realizada correctamente:', {
-        sourceMessageId: msg.message_id,
-        destinationMessageId: copied.message_id,
-        destinationTopic: classification.topicId || null
+      deliveredMessage = await telegramApi('forwardMessage', payload);
+    } catch (error) {
+      forwardErrorText = error.message;
+      console.warn('[REENVIO] forwardMessage rechazado:', {
+        messageId: msg.message_id,
+        error: forwardErrorText,
+        telegramCode: error.telegramErrorCode ?? null
       });
     }
 
-    // ==========================================
-    // INDEXAR EN SUPABASE PARA #BUSCO
-    // ==========================================
+    if (!deliveredMessage) {
+      try {
+        const copied = await telegramApi('copyMessage', payload);
+
+        deliveredMessage = {
+          ...msg,
+          chat: {
+            id: TG_GROUP,
+            type: destinationChat?.type || 'supergroup'
+          },
+          message_id: copied.message_id,
+          message_thread_id: topicId,
+          from: null,
+          __neriumRepost: true
+        };
+
+        deliveryMode = 'copyMessage';
+      } catch (error) {
+        copyErrorText = error.message;
+        console.warn('[REENVIO] copyMessage rechazado; se intentará republicar el contenido:', {
+          messageId: msg.message_id,
+          error: copyErrorText,
+          telegramCode: error.telegramErrorCode ?? null
+        });
+      }
+    }
+
+    if (!deliveredMessage) {
+      deliveredMessage = await repostChannelMessage(msg, topicId);
+      deliveredMessage.__neriumRepost = true;
+      deliveryMode = 'repost';
+    }
+
+    if (!deliveredMessage?.message_id || Number(deliveredMessage.chat?.id) !== TG_GROUP) {
+      throw new Error('Telegram no confirmó un mensaje válido en el grupo de destino.');
+    }
+
+    const actualThreadId = deliveredMessage.message_thread_id || null;
+
+    if (topicId && Number(actualThreadId) !== Number(topicId)) {
+      console.error('[REENVIO] Telegram no devolvió el tema esperado:', {
+        expectedTopicId: topicId,
+        actualTopicId: actualThreadId,
+        messageId: deliveredMessage.message_id
+      });
+    }
 
     const indexed = await indexGroupMessage(deliveredMessage);
 
@@ -836,9 +962,11 @@ async function forwardChannelPost(msg) {
       sourceMessageId: msg.message_id,
       destinationChatId: TG_GROUP,
       destinationMessageId: deliveredMessage.message_id,
-      destinationThreadId:
-        deliveredMessage.message_thread_id || null,
+      expectedTopicId: topicId,
+      actualTopicId: actualThreadId,
       category: classification.category,
+      forwardError: forwardErrorText,
+      copyError: copyErrorText,
       indexedInSupabase: indexed
     });
 
@@ -846,33 +974,26 @@ async function forwardChannelPost(msg) {
     try {
       await releaseChannelPostReservation(msg.message_id);
     } catch (releaseError) {
-      console.error(
-        '[REENVIO] No se pudo liberar la reserva:',
-        releaseError.message
-      );
+      console.error('[REENVIO] No se pudo liberar la reserva:', releaseError.message);
     }
 
     console.error('[REENVIO ERROR DETALLADO]', {
       message: error.message,
+      telegramMethod: error.telegramMethod ?? null,
+      telegramErrorCode: error.telegramErrorCode ?? null,
+      telegramParameters: error.telegramParameters ?? null,
       sourceChannel: TG_SOURCE_CHANNEL,
       destinationGroup: TG_GROUP,
       sourceMessageId: msg.message_id,
-      sourceProtected:
-        msg.has_protected_content ?? null,
-      authorSignature:
-        msg.author_signature ?? null,
       category: classification.category,
-      destinationTopic:
-        classification.topicId ?? null
+      expectedTopicId: classification.topicId ?? null,
+      sourceProtected: msg.has_protected_content ?? null,
+      authorSignature: msg.author_signature ?? null
     });
 
     throw error;
   }
 }
-
-// =========================================================
-// INDEXACION AUTOMATICA DEL GRUPO
-// =========================================================
 
 async function indexGroupMessage(msg) {
   try {
@@ -892,12 +1013,13 @@ async function indexGroupMessage(msg) {
       msg.forward_date
     );
 
-    // Se permiten publicaciones reenviadas del canal.
+    const neriumRepost = msg.__neriumRepost === true;
 
     if (
       msg.from?.is_bot &&
       !anonymousGroupAdmin &&
-      !forwardedMessage
+      !forwardedMessage &&
+      !neriumRepost
     ) {
       console.log('[BUSCADOR] Mensaje de otro bot excluido');
       return false;
@@ -1001,10 +1123,6 @@ async function indexGroupMessage(msg) {
     return false;
   }
 }
-
-// =========================================================
-// BUSQUEDA
-// =========================================================
 
 async function searchGroupMessage(chatId, query) {
   const rows = await sbRpc(
@@ -1157,10 +1275,6 @@ async function handleBusco(msg, query) {
     );
   }
 }
-
-// =========================================================
-// GAMSGO
-// =========================================================
 
 async function getGamsgoRow() {
   const rows = await sbRest(
@@ -1368,10 +1482,6 @@ function getGamsgoError(error) {
   return 'No se pudo obtener el código. Inténtalo de nuevo más tarde.';
 }
 
-// =========================================================
-// TELEGRAM
-// =========================================================
-
 async function sendTelegram(chatId, text, extra = {}) {
   const r = await fetch(
     `https://api.telegram.org/bot${TG_TOKEN}/sendMessage`,
@@ -1400,10 +1510,6 @@ async function sendTelegram(chatId, text, extra = {}) {
   return result;
 }
 
-// =========================================================
-// HANDLER PRINCIPAL
-// =========================================================
-
 module.exports = async (req, res) => {
 
   if (req.method !== 'POST') {
@@ -1421,10 +1527,6 @@ module.exports = async (req, res) => {
   ) {
     return res.status(200).send('OK');
   }
-
-  // =======================================================
-  // CALLBACK QUERIES
-  // =======================================================
 
   if (update.callback_query) {
     const cq = update.callback_query;
@@ -1481,10 +1583,6 @@ module.exports = async (req, res) => {
     return res.status(200).send('OK');
   }
 
-  // =======================================================
-  // PUBLICACIONES DEL CANAL
-  // =======================================================
-
   if (update.channel_post) {
     const channelPost = update.channel_post;
 
@@ -1530,10 +1628,6 @@ module.exports = async (req, res) => {
     return res.status(200).send('OK');
   }
 
-  // =======================================================
-  // MENSAJES NORMALES
-  // =======================================================
-
   const msg = update.message || update.edited_message;
   const isEdited = Boolean(update.edited_message);
 
@@ -1545,8 +1639,6 @@ module.exports = async (req, res) => {
     threadId: msg.message_thread_id || null,
     anonymous: msg.sender_chat?.id === msg.chat?.id
   });
-
-  // Indexar mensajes del grupo.
 
   await indexGroupMessage(msg);
 
@@ -1561,9 +1653,15 @@ module.exports = async (req, res) => {
 
   const baseUrl = 'https://juegosneriumchannel.netlify.app';
 
-  // =======================================================
-  // #BUSCO
-  // =======================================================
+  const gamesMenuButton = msg.chat.type === 'private'
+    ? {
+        text: '🎮 Abrir menú de juegos',
+        web_app: { url: baseUrl }
+      }
+    : {
+        text: '🎮 Abrir menú de juegos',
+        url: baseUrl
+      };
 
   const buscoMatch = texto.match(
     /^#busco(?:@\w+)?(?:\s+([\s\S]+))?$/i
@@ -1574,26 +1672,26 @@ module.exports = async (req, res) => {
     return res.status(200).send('OK');
   }
 
-  // =======================================================
-  // COMANDOS DE ENLACES
-  // =======================================================
+  const command = texto
+    .split(/\s+/)[0]
+    .split('@')[0]
+    .toLowerCase();
 
-  if (await procesarComandoEnlaces({
+  const isGroupChat =
+    msg.chat.type === 'group' ||
+    msg.chat.type === 'supergroup';
+
+  if (isGroupChat && command !== '/codigo') {
+    return res.status(200).send('OK');
+  }
+
+  if (!isGroupChat && await procesarComandoEnlaces({
     texto,
     chatId,
     token: TG_TOKEN
   })) {
     return res.status(200).send('OK');
   }
-
-  const command = texto
-    .split(/\s+/)[0]
-    .split('@')[0]
-    .toLowerCase();
-
-  // =======================================================
-  // /codigo GAMSGO
-  // =======================================================
 
   if (command === '/codigo') {
 
@@ -1676,10 +1774,6 @@ module.exports = async (req, res) => {
     return res.status(200).send('OK');
   }
 
-  // =======================================================
-  // /verificar
-  // =======================================================
-
   if (command === '/verificar') {
     const parts = texto.split(/\s+/);
     let webCode = null;
@@ -1730,10 +1824,6 @@ module.exports = async (req, res) => {
     return res.status(200).send('OK');
   }
 
-  // =======================================================
-  // /JUEGOS
-  // =======================================================
-
   if (command === '/juegos') {
     await sendTelegram(
       chatId,
@@ -1742,10 +1832,7 @@ module.exports = async (req, res) => {
       {
         reply_markup: {
           inline_keyboard: [[
-            {
-              text: '🎮 Abrir menú de juegos',
-              web_app: { url: baseUrl }
-            }
+            gamesMenuButton
           ]]
         }
       }
@@ -1753,10 +1840,6 @@ module.exports = async (req, res) => {
 
     return res.status(200).send('OK');
   }
-
-  // =======================================================
-  // /START
-  // =======================================================
 
   if (command === '/start') {
     const parts = texto.split(/\s+/);
@@ -1805,10 +1888,7 @@ module.exports = async (req, res) => {
         {
           reply_markup: {
             inline_keyboard: [[
-              {
-                text: '🎮 Abrir menú de juegos',
-                web_app: { url: baseUrl }
-              }
+              gamesMenuButton
             ]]
           }
         }

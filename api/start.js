@@ -226,6 +226,7 @@ function buildMessageLink(chat, messageId) {
   return null;
 }
 
+
 // =========================================================
 // TEMAS DE DESTINO
 // =========================================================
@@ -246,70 +247,10 @@ const CHANNEL_IGNORED_TOPIC_IDS = Object.freeze({
   contributions: 9509
 });
 
-// Encabezados explícitos que pueden incluirse en las publicaciones del canal.
-// El nombre se normaliza: admite mayúsculas, minúsculas y tildes.
-function classifyChannelPost(msg) {
+// =========================================================
+// SECCIONES QUE NO SE REENVÍAN
+// =========================================================
 
-  // La única fuente de clasificación es el encabezado SECCIÓN DE.
-  const explicitSection = getExplicitChannelSection(msg);
-
-  // Sin encabezado: CHAT GENERAL.
-  if (!explicitSection) {
-    return {
-      ignored: false,
-      topicId: null,
-      category: 'CHAT GENERAL',
-      routing: 'explicit-section-only'
-    };
-  }
-
-  const sectionName = normalizeChannelText(
-    explicitSection.rawSectionName
-  );
-
-  // Secciones que no deben reenviarse.
-  if (CHANNEL_IGNORED_SECTIONS.has(sectionName)) {
-    return {
-      ignored: true,
-      reason: `Sección excluida: ${explicitSection.rawSectionName}`,
-      routing: 'explicit-section-only'
-    };
-  }
-
-  // Buscar exclusivamente la sección indicada.
-  const destination = CHANNEL_SECTION_MAP[sectionName];
-
-  // Si no se reconoce, NO enviar a otro tema por aproximación.
-  if (!destination) {
-    console.error('[REENVIO] SECCIÓN NO RECONOCIDA:', {
-      messageId: msg.message_id,
-      section: explicitSection.rawSectionName
-    });
-
-    return {
-      ignored: true,
-      reason: `Sección no reconocida: ${explicitSection.rawSectionName}`,
-      routing: 'explicit-section-only'
-    };
-  }
-
-  console.log('[REENVIO] SECCIÓN IDENTIFICADA:', {
-    messageId: msg.message_id,
-    section: explicitSection.rawSectionName,
-    category: destination.category,
-    destinationTopic: destination.topicId
-  });
-
-  return {
-    ignored: false,
-    topicId: destination.topicId,
-    category: destination.category,
-    routing: 'explicit-section-only',
-    sectionName: explicitSection.rawSectionName
-  };
-}
-
-// Estas secciones no se reenvían al grupo.
 const CHANNEL_IGNORED_SECTIONS = new Set([
   'pedidos',
   'dinamicas',
@@ -318,6 +259,42 @@ const CHANNEL_IGNORED_SECTIONS = new Set([
   'solicitudes de codigos',
   'solicitud de codigos'
 ]);
+
+// =========================================================
+// MAPA EXCLUSIVO DE SECCIONES Y TEMAS
+// =========================================================
+
+// La clave es el nombre de la sección normalizado.
+// El valor corresponde a CHANNEL_TOPIC_IDS.
+//
+// IMPORTANTE:
+// Nunca se utiliza el tipo de archivo para elegir el tema.
+
+const CHANNEL_SECTION_MAP = Object.freeze({
+
+  'aplicaciones': 'applications',
+  'apps': 'applications',
+
+  'libros digitales': 'books',
+  'libros': 'books',
+
+  'informatica': 'informatics',
+  'tecnologia': 'informatics',
+
+  'noticias': 'news',
+  'actualidad': 'news',
+
+  'multimedia': 'multimedia',
+
+  'avisos': 'notices',
+  'aviso': 'notices',
+  'comunicados': 'notices'
+
+});
+
+// =========================================================
+// NORMALIZACIÓN DEL TEXTO
+// =========================================================
 
 function normalizeChannelText(value) {
   return String(value || '')
@@ -329,13 +306,9 @@ function normalizeChannelText(value) {
     .trim();
 }
 
-function containsPhrase(normalizedText, phrase) {
-  const normalizedPhrase = normalizeChannelText(phrase);
-
-  return normalizedPhrase
-    ? (` ${normalizedText} `).includes(` ${normalizedPhrase} `)
-    : false;
-}
+// =========================================================
+// INFORMACIÓN DEL CONTENIDO
+// =========================================================
 
 function getChannelPostContent(msg) {
   const media = getMediaInfo(msg);
@@ -350,283 +323,165 @@ function getChannelPostContent(msg) {
   };
 }
 
-// Busca un encabezado independiente como [SECCIÓN DE MULTIMEDIA]
-// en el texto o en el pie de foto de la publicación.
+// =========================================================
+// DETECTAR SECCIÓN EXPLÍCITA
+// =========================================================
+
 function getExplicitChannelSection(msg) {
-  const sourceText = [msg?.text || '', msg?.caption || ''].join('\n');
 
-  const match = sourceText.match(
-    /(?:^|\n)\s*\[?\s*SECCI[ÓO]N\s+DE\s+([^\]\r\n]+?)\s*\]?\s*(?=\r?\n|$)/i
-  );
+  // Telegram puede enviar el encabezado en text o caption.
+  // En documentos, fotografías y vídeos normalmente está
+  // dentro de caption.
 
-  if (!match) return null;
-
-  const rawSectionName = match[1].trim();
-  const sectionName = normalizeChannelText(rawSectionName);
-
-  if (!sectionName) return null;
-
-  return {
-    rawSectionName,
-    sectionName
-  };
-}
-
-const CHANNEL_RULES = [
-  {
-    key: 'applications',
-    hashtags: ['#apps', '#aplicaciones', '#software'],
-    terms: [
-      'aplicacion', 'aplicaciones', 'app', 'apps',
-      'software', 'programa', 'programas',
-      'instalador', 'portable', 'photoshop',
-      'premiere', 'after effects', 'capcut',
-      'adobe', 'microsoft office', 'office',
-      'corel', 'autocad', 'apk', 'xapk',
-      'ipa', 'licencia de software'
-    ]
-  },
-  {
-    key: 'books',
-    hashtags: ['#libros', '#libro', '#ebooks', '#ebook', '#lectura'],
-    terms: [
-      'libro', 'libros', 'ebook', 'ebooks',
-      'epub', 'mobi', 'azw', 'azw3',
-      'kindle', 'novela', 'novelas',
-      'lectura', 'literatura', 'manga',
-      'comic', 'comics', 'libro digital',
-      'biblioteca digital'
-    ]
-  },
-  {
-    key: 'informatics',
-    hashtags: ['#informatica', '#tecnologia', '#hardware', '#windows', '#linux'],
-    terms: [
-      'informatica', 'tecnologia', 'windows',
-      'linux', 'macos', 'driver', 'drivers',
-      'hardware', 'ordenador', 'computadora',
-      'ciberseguridad', 'redes informaticas',
-      'servidor', 'bios', 'router',
-      'sistema operativo', 'programacion',
-      'codigo fuente', 'componentes de pc',
-      'procesador', 'tarjeta grafica', 'gpu', 'cpu'
-    ]
-  },
-  {
-    key: 'news',
-    hashtags: ['#noticias', '#actualidad', '#curiosidades', '#curiosidad'],
-    terms: [
-      'noticia', 'noticias', 'actualidad',
-      'curiosidad', 'curiosidades',
-      'ultima hora', 'articulo de prensa',
-      'investigacion', 'descubrimiento',
-      'reportaje'
-    ]
-  },
-  {
-    key: 'multimedia',
-    hashtags: [
-      '#multimedia', '#peliculas', '#series',
-      '#musica', '#documentales', '#videos'
-    ],
-    terms: [
-      'pelicula', 'peliculas', 'serie', 'series',
-      'temporada', 'capitulo', 'documental',
-      'documentales', 'trailer', 'video', 'videos',
-      'musica', 'album', 'netflix', 'spotify',
-      'disney', 'prime video', 'youtube',
-      'concierto', 'videoclip', 'anime',
-      'banda sonora'
-    ]
-  },
-  {
-    key: 'notices',
-    hashtags: ['#avisos', '#aviso', '#comunicado', '#comunicados'],
-    terms: [
-      'aviso', 'avisos', 'aviso oficial', 'comunicado',
-      'comunicados', 'anuncio oficial',
-      'normas del grupo', 'mantenimiento del grupo',
-      'actualizacion del grupo',
-      'informacion importante',
-      'cambio de normas'
-    ]
-  }
-];
-
-function classifyChannelPost(msg) {
-  const { media, text } = getChannelPostContent(msg);
-  const normalized = normalizeChannelText(text);
-  const original = `${msg.text || ''} ${msg.caption || ''}`;
-
-  const hashtags = (
-    original.match(/#[\p{L}\p{N}_]+/gu) || []
-  ).map(tag => normalizeChannelText(tag));
-
-  // 1. Si el mensaje incluye una sección explícita, esta tiene prioridad
-  // sobre la clasificación automática por palabras, hashtags o archivos.
-  const explicitSection = getExplicitChannelSection(msg);
-
-  if (explicitSection) {
-    const { rawSectionName, sectionName } = explicitSection;
-
-    if (CHANNEL_IGNORED_SECTIONS.has(sectionName)) {
-      return {
-        ignored: true,
-        reason: `Sección excluida indicada explícitamente: ${rawSectionName}`,
-        routing: 'explicit-section',
-        sectionName: rawSectionName
-      };
-    }
-
-    if (Object.prototype.hasOwnProperty.call(CHANNEL_SECTION_MAP, sectionName)) {
-      const key = CHANNEL_SECTION_MAP[sectionName];
-      const topicId = key ? CHANNEL_TOPIC_IDS[key] : null;
-
-      if (key && !Number.isSafeInteger(topicId)) {
-        console.error('[REENVIO] Sección explícita sin ID de tema configurado:', {
-          sectionName: rawSectionName,
-          key
-        });
-
-        return {
-          ignored: true,
-          reason: `La sección ${rawSectionName} no tiene un tema de destino configurado`,
-          routing: 'explicit-section',
-          sectionName: rawSectionName
-        };
-      }
-
-      return {
-        ignored: false,
-        topicId,
-        category: key || 'CHAT GENERAL',
-        routing: 'explicit-section',
-        sectionName: rawSectionName
-      };
-    }
-
-    console.warn('[REENVIO] Encabezado de sección no reconocido; se usará clasificación automática:', {
-      sectionName: rawSectionName,
-      normalizedSectionName: sectionName
-    });
-  }
-
-  // 2. Si no hay un encabezado reconocido, continúa la clasificación automática.
-  const ignoredTags = new Set([
-    '#pedido', '#pedidos', '#solicitud', '#solicitudes',
-    '#busco', '#aporte', '#aportes', '#gamsgo',
-    '#codigo', '#codigos', '#solicitudescodigos'
-  ]);
-
-  if (hashtags.some(tag => ignoredTags.has(tag))) {
-    return {
-      ignored: true,
-      reason: 'Tema excluido: Pedidos, Aportes, GamsGo o solicitudes de códigos'
-    };
-  }
-
-  const ignoredPatterns = [
-    /^(pedido|pedidos|solicitud|solicitudes|solicito|busco|necesito|se busca|alguien tiene|aporte|aportes)\b/,
-    /\b(solicitud|solicitudes) de (un )?codigo(s)?\b/,
-    /\b(codigo|codigos) de gamsgo\b/,
-    /\bgamsgo\b/
+  const sources = [
+    msg?.caption || '',
+    msg?.text || ''
   ];
 
-  if (ignoredPatterns.some(pattern => pattern.test(normalized))) {
+  for (const sourceText of sources) {
+
+    if (!sourceText.trim()) continue;
+
+    // Primero buscamos el encabezado entre corchetes.
+    // Ejemplo: [SECCIÓN DE LIBROS DIGITALES]
+
+    let match = sourceText.match(
+      /\[\s*SECCI[ÓO]N\s+DE\s+([^\]\r\n]+?)\s*\]/i
+    );
+
+    // También admitimos el encabezado sin corchetes,
+    // siempre que esté en una línea independiente.
+
+    if (!match) {
+      match = sourceText.match(
+        /(?:^|\r?\n)\s*SECCI[ÓO]N\s+DE\s+([^\r\n]+?)\s*(?=\r?\n|$)/i
+      );
+    }
+
+    if (!match) continue;
+
+    const rawSectionName = match[1].trim();
+    const sectionName = normalizeChannelText(rawSectionName);
+
+    if (!sectionName) continue;
+
+    return {
+      rawSectionName,
+      sectionName
+    };
+  }
+
+  return null;
+}
+
+// =========================================================
+// CLASIFICACIÓN EXCLUSIVA POR SECCIÓN
+// =========================================================
+
+function classifyChannelPost(msg) {
+
+  const explicitSection = getExplicitChannelSection(msg);
+
+  // -------------------------------------------------------
+  // 1. SIN ENCABEZADO: CHAT GENERAL
+  // -------------------------------------------------------
+
+  if (!explicitSection) {
+
+    console.log('[REENVIO] Sin sección explícita:', {
+      messageId: msg.message_id,
+      destination: 'CHAT GENERAL'
+    });
+
+    return {
+      ignored: false,
+      topicId: null,
+      category: 'CHAT GENERAL',
+      routing: 'explicit-section-only'
+    };
+  }
+
+  const sectionName = explicitSection.sectionName;
+  const rawSectionName = explicitSection.rawSectionName;
+
+  // -------------------------------------------------------
+  // 2. SECCIONES EXCLUIDAS
+  // -------------------------------------------------------
+
+  if (CHANNEL_IGNORED_SECTIONS.has(sectionName)) {
+
+    console.log('[REENVIO] Sección excluida:', {
+      messageId: msg.message_id,
+      section: rawSectionName
+    });
+
     return {
       ignored: true,
-      reason: 'Contenido correspondiente a un tema excluido'
+      reason: `Sección excluida: ${rawSectionName}`
     };
   }
 
-  const scores = Object.fromEntries(
-    CHANNEL_RULES.map(rule => [rule.key, 0])
-  );
+  // -------------------------------------------------------
+  // 3. BUSCAR LA SECCIÓN EXACTA
+  // -------------------------------------------------------
 
-  for (const rule of CHANNEL_RULES) {
-    for (const hashtag of rule.hashtags) {
-      if (hashtags.includes(normalizeChannelText(hashtag))) {
-        scores[rule.key] += 100;
-      }
-    }
+  const topicKey = CHANNEL_SECTION_MAP[sectionName];
 
-    for (const term of rule.terms) {
-      if (containsPhrase(normalized, term)) {
-        scores[rule.key] += 2;
-      }
-    }
-  }
+  // Una sección desconocida nunca se envía a General.
+  // Tampoco se intenta clasificar por el archivo.
 
-  const fileName = String(media.file_name || '').toLowerCase();
-  const extension = fileName.match(/\.[a-z0-9]{2,8}$/)?.[0] || '';
+  if (!topicKey) {
 
-  if ([
-    '.epub', '.mobi', '.azw', '.azw3', '.fb2',
-    '.djvu', '.cbz', '.cbr'
-  ].includes(extension)) {
-    scores.books += 30;
-  }
+    console.error('[REENVIO] SECCIÓN NO RECONOCIDA:', {
+      messageId: msg.message_id,
+      section: rawSectionName,
+      normalizedSection: sectionName
+    });
 
-  if ([
-    '.apk', '.xapk', '.ipa', '.exe', '.msi',
-    '.dmg', '.deb', '.rpm'
-  ].includes(extension)) {
-    scores.applications += 30;
-  }
-
-  if ([
-    '.mp4', '.mkv', '.avi', '.mov', '.mp3',
-    '.m4a', '.flac', '.wav', '.aac', '.webm'
-  ].includes(extension)) {
-    scores.multimedia += 25;
-  }
-
-  if (extension === '.pdf') {
-    scores.books += 5;
-  }
-
-  if (
-    media.media_type === 'video' ||
-    media.media_type === 'animation' ||
-    media.media_type === 'video_note' ||
-    media.media_type === 'audio' ||
-    media.media_type === 'voice'
-  ) {
-    scores.multimedia += 8;
-  }
-
-  const ranked = Object.entries(scores)
-    .sort((a, b) => b[1] - a[1]);
-
-  const [bestKey, bestScore] = ranked[0] || [];
-  const secondScore = ranked[1]?.[1] || 0;
-
-  if (!bestKey || bestScore < 2 || bestScore === secondScore) {
     return {
-      ignored: false,
-      topicId: null,
-      category: 'CHAT GENERAL',
-      scores
+      ignored: true,
+      reason: `Sección no reconocida: ${rawSectionName}`
     };
   }
 
-  const topicId = CHANNEL_TOPIC_IDS[bestKey];
+  // -------------------------------------------------------
+  // 4. OBTENER EL ID DEL TEMA
+  // -------------------------------------------------------
 
-  if (!Number.isSafeInteger(topicId)) {
-    console.error('[REENVIO] Categoría sin tema configurado:', bestKey);
+  const topicId = CHANNEL_TOPIC_IDS[topicKey];
+
+  if (!Number.isSafeInteger(topicId) || topicId <= 0) {
+
+    console.error('[REENVIO] TEMA SIN ID VÁLIDO:', {
+      messageId: msg.message_id,
+      section: rawSectionName,
+      topicKey
+    });
+
     return {
-      ignored: false,
-      topicId: null,
-      category: 'CHAT GENERAL',
-      scores
+      ignored: true,
+      reason: `No existe un ID válido para ${rawSectionName}`
     };
   }
+
+  // -------------------------------------------------------
+  // 5. CONFIRMAR DESTINO
+  // -------------------------------------------------------
+
+  console.log('[REENVIO] SECCIÓN IDENTIFICADA:', {
+    messageId: msg.message_id,
+    section: rawSectionName,
+    category: topicKey,
+    destinationTopic: topicId,
+    routing: 'explicit-section-only'
+  });
 
   return {
     ignored: false,
     topicId,
-    category: bestKey,
-    scores
+    category: topicKey,
+    routing: 'explicit-section-only',
+    sectionName: rawSectionName
   };
 }
 

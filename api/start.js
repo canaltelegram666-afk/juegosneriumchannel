@@ -890,6 +890,32 @@ async function forwardChannelPost(msg) {
     return;
   }
 
+// ==========================================
+// DIAGNOSTICO TEMPORAL DE PUBLICACIONES RAR
+// ==========================================
+
+console.log('[REENVIO DEBUG TEXTO]', {
+  messageId: msg.message_id,
+
+  messageKeys: Object.keys(msg),
+
+  hasCaption: Boolean(msg.caption),
+  caption: msg.caption || null,
+
+  hasText: Boolean(msg.text),
+  text: msg.text || null,
+
+  document: msg.document ? {
+    fileName: msg.document.file_name || null,
+    mimeType: msg.document.mime_type || null
+  } : null,
+
+  captionEntities: msg.caption_entities || null,
+
+  chatId: msg.chat?.id,
+  chatType: msg.chat?.type
+});
+  
   const classification = classifyChannelPost(msg);
 
   if (classification.ignored) {

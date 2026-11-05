@@ -1,3 +1,1615 @@
+const TG_TOKEN = process.env.TG_TOKEN;
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+
+const TG_GROUP = Number(process.env.TG_GROUP || 0);
+const TG_SOURCE_CHANNEL = Number(process.env.TG_SOURCE_CHANNEL || 0);
+
+const TG_FORWARD_ENABLED =
+  String(process.env.TG_FORWARD_ENABLED || 'false').toLowerCase() === 'true';
+
+const GAMSGO_VIEW_ID = process.env.GAMSGO_VIEW_ID;
+const GAMSGO_SUBSCRIPTION_ID = process.env.GAMSGO_SUBSCRIPTION_ID;
+const GAMSGO_TOPIC_ID = Number(process.env.GAMSGO_TOPIC_ID || 9324);
+
+const { procesarComandoEnlaces } = require('./enlaces-comandos');
+
+const GAMSGO_BASE = 'https://delivery.gamsgo.pro/delivery_account';
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[char]);
+}
+
+function truncate(value, max = 300) {
+  const text = String(value || '').trim();
+  return text.length > max
+    ? text.slice(0, max - 3) + '...'
+    : text;
+}
+
+function threadOptions(threadId) {
+  return threadId
+    ? { message_thread_id: threadId }
+    : {};
+}
+
+async function sbRpc(fn, params) {
+  const r = await fetch(
+    `${SUPABASE_URL}/rest/v1/rpc/${fn}`,
+    {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_SERVICE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(params)
+    }
+  );
+
+  const raw = await r.text();
+  let data;
+
+  try {
+    data = raw ? JSON.parse(raw) : null;
+  } catch {
+    throw new Error('Respuesta inválida de Supabase');
+  }
+
+  if (!r.ok) {
+    const error = new Error(
+      data?.message || `Error Supabase HTTP ${r.status}`
+    );
+
+    error.code = data?.code;
+    error.details = data?.details;
+    error.hint = data?.hint;
+
+    throw error;
+  }
+
+  return data;
+}
+
+async function sbRest(path, options = {}) {
+  const r = await fetch(
+    `${SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/${path}`,
+    {
+      ...options,
+      headers: {
+        apikey: SUPABASE_SERVICE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+        'Content-Type': 'application/json',
+        ...(options.headers || {})
+      }
+    }
+  );
+
+  const raw = await r.text();
+  let data;
+
+  try {
+    data = raw ? JSON.parse(raw) : null;
+  } catch {
+    throw new Error('Respuesta inválida de Supabase');
+  }
+
+  if (!r.ok) {
+    const error = new Error(
+      data?.message || `Error Supabase HTTP ${r.status}`
+    );
+
+    error.code = data?.code;
+    error.details = data?.details;
+    error.hint = data?.hint;
+
+    throw error;
+  }
+
+  return data;
+}
+
+function extractUrls(msg) {
+  const urls = new Set();
+
+  const contents = [
+    {
+      text: msg.text || '',
+      entities: msg.entities || []
+    },
+    {
+      text: msg.caption || '',
+      entities: msg.caption_entities || []
+    }
+  ];
+
+  for (const item of contents) {
+    for (const entity of item.entities) {
+      if (entity.type === 'text_link' && entity.url) {
+        urls.add(entity.url);
+      }
+
+      if (entity.type === 'url') {
+        const url = item.text.slice(
+          entity.offset,
+          entity.offset + entity.length
+        );
+
+        if (url) urls.add(url);
+      }
+    }
+
+    const matches =
+      item.text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+
+    for (const url of matches) {
+      urls.add(url.replace(/[),.!?;:]+$/, ''));
+    }
+  }
+
+  return [...urls].filter(url =>
+    /^https?:\/\//i.test(url)
+  );
+}
+
+function getMediaInfo(msg) {
+  if (msg.document) {
+    return {
+      media_type: 'document',
+      file_id: msg.document.file_id,
+      file_name: msg.document.file_name || null
+    };
+  }
+
+  if (msg.photo?.length) {
+    const photo = msg.photo[msg.photo.length - 1];
+
+    return {
+      media_type: 'photo',
+      file_id: photo.file_id,
+      file_name: null
+    };
+  }
+
+  const mediaTypes = [
+    'video',
+    'audio',
+    'animation',
+    'voice',
+    'video_note',
+    'sticker'
+  ];
+
+  for (const type of mediaTypes) {
+    if (msg[type]) {
+      const media = msg[type];
+
+      return {
+        media_type: type,
+        file_id: media.file_id,
+        file_name:
+          media.file_name ||
+          media.title ||
+          media.emoji ||
+          null
+      };
+    }
+  }
+
+  return {
+    media_type: null,
+    file_id: null,
+    file_name: null
+  };
+}
+
+function buildMessageLink(chat, messageId) {
+  if (chat.username) {
+    return `https://t.me/${chat.username}/${messageId}`;
+  }
+
+  const chatId = String(chat.id);
+
+  if (chatId.startsWith('-100')) {
+    const internalId = chatId.slice(4);
+    return `https://t.me/c/${internalId}/${messageId}`;
+  }
+
+  return null;
+}
+
+// =========================================================
+// TEMAS DE DESTINO
+// =========================================================
+
+const CHANNEL_TOPIC_IDS = Object.freeze({
+  applications: 8764,
+  books: 8767,
+  informatics: 8769,
+  news: 8777,
+  multimedia: 8785,
+  notices: 9201
+});
+
+const CHANNEL_IGNORED_TOPIC_IDS = Object.freeze({
+  orders: 8780,
+  dynamics: 8783,
+  gamsgo: 9324,
+  contributions: 9509
+});
+
+// Encabezados explícitos que pueden incluirse en las publicaciones del canal.
+// El nombre se normaliza: admite mayúsculas, minúsculas y tildes.
+const CHANNEL_SECTION_MAP = Object.freeze({
+  'aplicaciones': 'applications',
+  'apps': 'applications',
+  'libros': 'books',
+  'informatica': 'informatics',
+  'noticias': 'news',
+  'multimedia': 'multimedia',
+  'avisos': 'notices',
+  'chat general': null
+});
+
+// Estas secciones no se reenvían al grupo.
+const CHANNEL_IGNORED_SECTIONS = new Set([
+  'pedidos',
+  'dinamicas',
+  'gamsgo',
+  'aportes',
+  'solicitudes de codigos',
+  'solicitud de codigos'
+]);
+
+function normalizeChannelText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9#]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function containsPhrase(normalizedText, phrase) {
+  const normalizedPhrase = normalizeChannelText(phrase);
+
+  return normalizedPhrase
+    ? (` ${normalizedText} `).includes(` ${normalizedPhrase} `)
+    : false;
+}
+
+function getChannelPostContent(msg) {
+  const media = getMediaInfo(msg);
+
+  return {
+    media,
+    text: [
+      msg.text || '',
+      msg.caption || '',
+      media.file_name || ''
+    ].join(' ').trim()
+  };
+}
+
+// Busca un encabezado independiente como [SECCIÓN DE MULTIMEDIA]
+// en el texto o en el pie de foto de la publicación.
+function getExplicitChannelSection(msg) {
+  const sourceText = [msg?.text || '', msg?.caption || ''].join('\n');
+
+  const match = sourceText.match(
+    /(?:^|\n)\s*\[?\s*SECCI[ÓO]N\s+DE\s+([^\]\r\n]+?)\s*\]?\s*(?=\r?\n|$)/i
+  );
+
+  if (!match) return null;
+
+  const rawSectionName = match[1].trim();
+  const sectionName = normalizeChannelText(rawSectionName);
+
+  if (!sectionName) return null;
+
+  return {
+    rawSectionName,
+    sectionName
+  };
+}
+
+const CHANNEL_RULES = [
+  {
+    key: 'applications',
+    hashtags: ['#apps', '#aplicaciones', '#software'],
+    terms: [
+      'aplicacion', 'aplicaciones', 'app', 'apps',
+      'software', 'programa', 'programas',
+      'instalador', 'portable', 'photoshop',
+      'premiere', 'after effects', 'capcut',
+      'adobe', 'microsoft office', 'office',
+      'corel', 'autocad', 'apk', 'xapk',
+      'ipa', 'licencia de software'
+    ]
+  },
+  {
+    key: 'books',
+    hashtags: ['#libros', '#libro', '#ebooks', '#ebook', '#lectura'],
+    terms: [
+      'libro', 'libros', 'ebook', 'ebooks',
+      'epub', 'mobi', 'azw', 'azw3',
+      'kindle', 'novela', 'novelas',
+      'lectura', 'literatura', 'manga',
+      'comic', 'comics', 'libro digital',
+      'biblioteca digital'
+    ]
+  },
+  {
+    key: 'informatics',
+    hashtags: ['#informatica', '#tecnologia', '#hardware', '#windows', '#linux'],
+    terms: [
+      'informatica', 'tecnologia', 'windows',
+      'linux', 'macos', 'driver', 'drivers',
+      'hardware', 'ordenador', 'computadora',
+      'ciberseguridad', 'redes informaticas',
+      'servidor', 'bios', 'router',
+      'sistema operativo', 'programacion',
+      'codigo fuente', 'componentes de pc',
+      'procesador', 'tarjeta grafica', 'gpu', 'cpu'
+    ]
+  },
+  {
+    key: 'news',
+    hashtags: ['#noticias', '#actualidad', '#curiosidades', '#curiosidad'],
+    terms: [
+      'noticia', 'noticias', 'actualidad',
+      'curiosidad', 'curiosidades',
+      'ultima hora', 'articulo de prensa',
+      'investigacion', 'descubrimiento',
+      'reportaje'
+    ]
+  },
+  {
+    key: 'multimedia',
+    hashtags: [
+      '#multimedia', '#peliculas', '#series',
+      '#musica', '#documentales', '#videos'
+    ],
+    terms: [
+      'pelicula', 'peliculas', 'serie', 'series',
+      'temporada', 'capitulo', 'documental',
+      'documentales', 'trailer', 'video', 'videos',
+      'musica', 'album', 'netflix', 'spotify',
+      'disney', 'prime video', 'youtube',
+      'concierto', 'videoclip', 'anime',
+      'banda sonora'
+    ]
+  },
+  {
+    key: 'notices',
+    hashtags: ['#avisos', '#aviso', '#comunicado', '#comunicados'],
+    terms: [
+      'aviso', 'avisos', 'aviso oficial', 'comunicado',
+      'comunicados', 'anuncio oficial',
+      'normas del grupo', 'mantenimiento del grupo',
+      'actualizacion del grupo',
+      'informacion importante',
+      'cambio de normas'
+    ]
+  }
+];
+
+function classifyChannelPost(msg) {
+  const { media, text } = getChannelPostContent(msg);
+  const normalized = normalizeChannelText(text);
+  const original = `${msg.text || ''} ${msg.caption || ''}`;
+
+  const hashtags = (
+    original.match(/#[\p{L}\p{N}_]+/gu) || []
+  ).map(tag => normalizeChannelText(tag));
+
+  // 1. Si el mensaje incluye una sección explícita, esta tiene prioridad
+  // sobre la clasificación automática por palabras, hashtags o archivos.
+  const explicitSection = getExplicitChannelSection(msg);
+
+  if (explicitSection) {
+    const { rawSectionName, sectionName } = explicitSection;
+
+    if (CHANNEL_IGNORED_SECTIONS.has(sectionName)) {
+      return {
+        ignored: true,
+        reason: `Sección excluida indicada explícitamente: ${rawSectionName}`,
+        routing: 'explicit-section',
+        sectionName: rawSectionName
+      };
+    }
+
+    if (Object.prototype.hasOwnProperty.call(CHANNEL_SECTION_MAP, sectionName)) {
+      const key = CHANNEL_SECTION_MAP[sectionName];
+      const topicId = key ? CHANNEL_TOPIC_IDS[key] : null;
+
+      if (key && !Number.isSafeInteger(topicId)) {
+        console.error('[REENVIO] Sección explícita sin ID de tema configurado:', {
+          sectionName: rawSectionName,
+          key
+        });
+
+        return {
+          ignored: true,
+          reason: `La sección ${rawSectionName} no tiene un tema de destino configurado`,
+          routing: 'explicit-section',
+          sectionName: rawSectionName
+        };
+      }
+
+      return {
+        ignored: false,
+        topicId,
+        category: key || 'CHAT GENERAL',
+        routing: 'explicit-section',
+        sectionName: rawSectionName
+      };
+    }
+
+    console.warn('[REENVIO] Encabezado de sección no reconocido; se usará clasificación automática:', {
+      sectionName: rawSectionName,
+      normalizedSectionName: sectionName
+    });
+  }
+
+  // 2. Si no hay un encabezado reconocido, continúa la clasificación automática.
+  const ignoredTags = new Set([
+    '#pedido', '#pedidos', '#solicitud', '#solicitudes',
+    '#busco', '#aporte', '#aportes', '#gamsgo',
+    '#codigo', '#codigos', '#solicitudescodigos'
+  ]);
+
+  if (hashtags.some(tag => ignoredTags.has(tag))) {
+    return {
+      ignored: true,
+      reason: 'Tema excluido: Pedidos, Aportes, GamsGo o solicitudes de códigos'
+    };
+  }
+
+  const ignoredPatterns = [
+    /^(pedido|pedidos|solicitud|solicitudes|solicito|busco|necesito|se busca|alguien tiene|aporte|aportes)\b/,
+    /\b(solicitud|solicitudes) de (un )?codigo(s)?\b/,
+    /\b(codigo|codigos) de gamsgo\b/,
+    /\bgamsgo\b/
+  ];
+
+  if (ignoredPatterns.some(pattern => pattern.test(normalized))) {
+    return {
+      ignored: true,
+      reason: 'Contenido correspondiente a un tema excluido'
+    };
+  }
+
+  const scores = Object.fromEntries(
+    CHANNEL_RULES.map(rule => [rule.key, 0])
+  );
+
+  for (const rule of CHANNEL_RULES) {
+    for (const hashtag of rule.hashtags) {
+      if (hashtags.includes(normalizeChannelText(hashtag))) {
+        scores[rule.key] += 100;
+      }
+    }
+
+    for (const term of rule.terms) {
+      if (containsPhrase(normalized, term)) {
+        scores[rule.key] += 2;
+      }
+    }
+  }
+
+  const fileName = String(media.file_name || '').toLowerCase();
+  const extension = fileName.match(/\.[a-z0-9]{2,8}$/)?.[0] || '';
+
+  if ([
+    '.epub', '.mobi', '.azw', '.azw3', '.fb2',
+    '.djvu', '.cbz', '.cbr'
+  ].includes(extension)) {
+    scores.books += 30;
+  }
+
+  if ([
+    '.apk', '.xapk', '.ipa', '.exe', '.msi',
+    '.dmg', '.deb', '.rpm'
+  ].includes(extension)) {
+    scores.applications += 30;
+  }
+
+  if ([
+    '.mp4', '.mkv', '.avi', '.mov', '.mp3',
+    '.m4a', '.flac', '.wav', '.aac', '.webm'
+  ].includes(extension)) {
+    scores.multimedia += 25;
+  }
+
+  if (extension === '.pdf') {
+    scores.books += 5;
+  }
+
+  if (
+    media.media_type === 'video' ||
+    media.media_type === 'animation' ||
+    media.media_type === 'video_note' ||
+    media.media_type === 'audio' ||
+    media.media_type === 'voice'
+  ) {
+    scores.multimedia += 8;
+  }
+
+  const ranked = Object.entries(scores)
+    .sort((a, b) => b[1] - a[1]);
+
+  const [bestKey, bestScore] = ranked[0] || [];
+  const secondScore = ranked[1]?.[1] || 0;
+
+  if (!bestKey || bestScore < 2 || bestScore === secondScore) {
+    return {
+      ignored: false,
+      topicId: null,
+      category: 'CHAT GENERAL',
+      scores
+    };
+  }
+
+  const topicId = CHANNEL_TOPIC_IDS[bestKey];
+
+  if (!Number.isSafeInteger(topicId)) {
+    console.error('[REENVIO] Categoría sin tema configurado:', bestKey);
+    return {
+      ignored: false,
+      topicId: null,
+      category: 'CHAT GENERAL',
+      scores
+    };
+  }
+
+  return {
+    ignored: false,
+    topicId,
+    category: bestKey,
+    scores
+  };
+}
+
+async function reserveChannelPost(msg) {
+  const { media } = getChannelPostContent(msg);
+
+  const record = {
+    chat_id: TG_SOURCE_CHANNEL,
+    message_id: msg.message_id,
+    thread_id: null,
+
+    message_date: msg.date
+      ? new Date(msg.date * 1000).toISOString()
+      : null,
+
+    edited_at: msg.edit_date
+      ? new Date(msg.edit_date * 1000).toISOString()
+      : null,
+
+    text_content: msg.text || null,
+
+    caption: msg.caption || null,
+    file_name: media.file_name,
+    media_type: media.media_type,
+    file_id: media.file_id,
+    urls: extractUrls(msg),
+    message_link: buildMessageLink(msg.chat, msg.message_id)
+  };
+
+  const inserted = await sbRest(
+    'tg_group_messages?on_conflict=chat_id,message_id',
+    {
+      method: 'POST',
+      headers: {
+        Prefer: 'resolution=ignore-duplicates,return=representation'
+      },
+      body: JSON.stringify(record)
+    }
+  );
+
+  return Array.isArray(inserted) && inserted.length > 0;
+}
+
+async function releaseChannelPostReservation(messageId) {
+  await sbRest(
+    `tg_group_messages?chat_id=eq.${encodeURIComponent(TG_SOURCE_CHANNEL)}&message_id=eq.${encodeURIComponent(messageId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Prefer: 'return=minimal'
+      }
+    }
+  );
+}
+
+async function telegramApi(method, payload) {
+  const response = await fetch(
+    `https://api.telegram.org/bot${TG_TOKEN}/${method}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    }
+  );
+
+  let result;
+
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error(`Telegram ${method}: respuesta JSON inválida`);
+  }
+
+  if (!response.ok || !result.ok) {
+    const error = new Error(
+      result.description || `Telegram ${method}: HTTP ${response.status}`
+    );
+
+    error.telegramMethod = method;
+    error.telegramErrorCode = result.error_code || response.status;
+    error.telegramParameters = result.parameters || null;
+    throw error;
+  }
+
+  return result.result;
+}
+
+// =========================================================
+// REPUBLICACIÓN DE CONTENIDOS
+// =========================================================
+
+async function repostChannelMessage(msg, topicId) {
+  const destination = {
+    chat_id: TG_GROUP,
+    ...(topicId ? { message_thread_id: topicId } : {})
+  };
+
+  const captionOptions = {
+    ...(typeof msg.caption === 'string' && msg.caption.length
+      ? { caption: msg.caption }
+      : {}),
+    ...(Array.isArray(msg.caption_entities) && msg.caption_entities.length
+      ? { caption_entities: msg.caption_entities }
+      : {})
+  };
+
+  const textValue =
+    typeof msg.text === 'string' && msg.text.trim()
+      ? msg.text
+      : null;
+
+  const captionValue =
+    typeof msg.caption === 'string' && msg.caption.trim()
+      ? msg.caption
+      : null;
+
+  // 1. Mensajes de texto normales.
+  if (textValue) {
+    return telegramApi('sendMessage', {
+      ...destination,
+      text: textValue,
+      ...(Array.isArray(msg.entities) && msg.entities.length
+        ? { entities: msg.entities }
+        : {}),
+      ...(msg.link_preview_options
+        ? { link_preview_options: msg.link_preview_options }
+        : {}),
+      ...(typeof msg.disable_web_page_preview === 'boolean'
+        ? { disable_web_page_preview: msg.disable_web_page_preview }
+        : {})
+    });
+  }
+
+  // 2. Documentos y archivos.
+  if (msg.document?.file_id) {
+    return telegramApi('sendDocument', {
+      ...destination,
+      document: msg.document.file_id,
+      ...captionOptions
+    });
+  }
+
+  // 3. Fotografías.
+  if (Array.isArray(msg.photo) && msg.photo.length) {
+    return telegramApi('sendPhoto', {
+      ...destination,
+      photo: msg.photo[msg.photo.length - 1].file_id,
+      ...captionOptions,
+      ...(msg.has_media_spoiler ? { has_spoiler: true } : {})
+    });
+  }
+
+  // 4. Vídeos.
+  if (msg.video?.file_id) {
+    return telegramApi('sendVideo', {
+      ...destination,
+      video: msg.video.file_id,
+      ...captionOptions,
+      ...(msg.has_media_spoiler ? { has_spoiler: true } : {})
+    });
+  }
+
+  // 5. GIF/animaciones.
+  if (msg.animation?.file_id) {
+    return telegramApi('sendAnimation', {
+      ...destination,
+      animation: msg.animation.file_id,
+      ...captionOptions
+    });
+  }
+
+  // 6. Audio.
+  if (msg.audio?.file_id) {
+    return telegramApi('sendAudio', {
+      ...destination,
+      audio: msg.audio.file_id,
+      ...captionOptions
+    });
+  }
+
+  // 7. Notas de voz.
+  if (msg.voice?.file_id) {
+    return telegramApi('sendVoice', {
+      ...destination,
+      voice: msg.voice.file_id,
+      ...captionOptions
+    });
+  }
+
+  // 8. Vídeo circular.
+  if (msg.video_note?.file_id) {
+    return telegramApi('sendVideoNote', {
+      ...destination,
+      video_note: msg.video_note.file_id
+    });
+  }
+
+  // 9. Stickers.
+  if (msg.sticker?.file_id) {
+    return telegramApi('sendSticker', {
+      ...destination,
+      sticker: msg.sticker.file_id
+    });
+  }
+
+  // 10. Ubicaciones.
+  if (msg.location) {
+    return telegramApi('sendLocation', {
+      ...destination,
+      latitude: msg.location.latitude,
+      longitude: msg.location.longitude
+    });
+  }
+
+  // 11. Lugares.
+  if (msg.venue?.location) {
+    return telegramApi('sendVenue', {
+      ...destination,
+      latitude: msg.venue.location.latitude,
+      longitude: msg.venue.location.longitude,
+      title: msg.venue.title,
+      address: msg.venue.address,
+      ...(msg.venue.foursquare_id
+        ? { foursquare_id: msg.venue.foursquare_id }
+        : {})
+    });
+  }
+
+  // 12. Contactos.
+  if (msg.contact) {
+    return telegramApi('sendContact', {
+      ...destination,
+      phone_number: msg.contact.phone_number,
+      first_name: msg.contact.first_name,
+      ...(msg.contact.last_name
+        ? { last_name: msg.contact.last_name }
+        : {}),
+      ...(msg.contact.vcard ? { vcard: msg.contact.vcard } : {})
+    });
+  }
+
+  // 13. Encuestas.
+  if (msg.poll?.options?.length) {
+    return telegramApi('sendPoll', {
+      ...destination,
+      question: msg.poll.question,
+      options: msg.poll.options.map(option => option.text),
+      is_anonymous: msg.poll.is_anonymous,
+      type: msg.poll.type,
+      allows_multiple_answers: msg.poll.allows_multiple_answers,
+      ...(Number.isInteger(msg.poll.correct_option_id)
+        ? { correct_option_id: msg.poll.correct_option_id }
+        : {}),
+      ...(msg.poll.explanation
+        ? { explanation: msg.poll.explanation }
+        : {}),
+      ...(msg.poll.explanation_entities?.length
+        ? { explanation_entities: msg.poll.explanation_entities }
+        : {})
+    });
+  }
+
+  // 14. Contenido multimedia de pago.
+  const paidMedia = msg.paid_media;
+
+  if (paidMedia?.paid_media?.length && Number.isInteger(paidMedia.star_count)) {
+    const media = paidMedia.paid_media.map(item => {
+      if (item.type === 'photo' && item.photo?.length) {
+        return {
+          type: 'photo',
+          media: item.photo[item.photo.length - 1].file_id
+        };
+      }
+
+      if (item.type === 'video' && item.video?.file_id) {
+        return {
+          type: 'video',
+          media: item.video.file_id
+        };
+      }
+
+      return null;
+    }).filter(Boolean);
+
+    if (media.length) {
+      return telegramApi('sendPaidMedia', {
+        ...destination,
+        star_count: paidMedia.star_count,
+        media,
+        ...captionOptions
+      });
+    }
+  }
+
+  // 15. Dados.
+  if (msg.dice?.emoji) {
+    return telegramApi('sendDice', {
+      ...destination,
+      emoji: msg.dice.emoji
+    });
+  }
+
+  // 16. Texto recibido como caption sin multimedia reconocible.
+  if (captionValue) {
+    return telegramApi('sendMessage', {
+      ...destination,
+      text: captionValue,
+      ...(Array.isArray(msg.caption_entities) && msg.caption_entities.length
+        ? { entities: msg.caption_entities }
+        : {}),
+      ...(msg.link_preview_options
+        ? { link_preview_options: msg.link_preview_options }
+        : {})
+    });
+  }
+
+  // 17. Diagnóstico de tipos no compatibles.
+  const knownContentFields = [
+    'text', 'caption', 'document', 'photo', 'video', 'animation',
+    'audio', 'voice', 'video_note', 'sticker', 'location', 'venue',
+    'contact', 'poll', 'paid_media', 'dice', 'game', 'invoice',
+    'giveaway', 'giveaway_winners', 'checklist', 'story'
+  ];
+
+  const detectedContentFields = knownContentFields.filter(key =>
+    msg[key] !== undefined && msg[key] !== null
+  );
+
+  const messageKeys = Object.keys(msg || {});
+
+  console.error('[REENVIO] Tipo de publicación no compatible con republicación:', {
+    messageId: msg.message_id ?? null,
+    messageKeys,
+    detectedContentFields,
+    hasText: typeof msg.text === 'string',
+    hasCaption: typeof msg.caption === 'string',
+    textPreview: typeof msg.text === 'string' ? msg.text.slice(0, 120) : null,
+    captionPreview: typeof msg.caption === 'string' ? msg.caption.slice(0, 120) : null
+  });
+
+  throw new Error(
+    'Telegram rechazó forwardMessage y copyMessage, y el tipo de contenido no se puede reconstruir automáticamente. ' +
+    'Campos recibidos: ' + (messageKeys.join(', ') || 'ninguno')
+  );
+}
+
+// =========================================================
+// REENVÍO AUTOMÁTICO
+// =========================================================
+
+async function forwardChannelPost(msg) {
+
+  // ==========================================
+  // NORMALIZAR MENSAJES DE SERVICIO
+  // ==========================================
+
+  // Si Telegram envía un aviso de mensaje fijado,
+  // recuperamos la publicación original.
+
+  if (msg?.pinned_message) {
+
+    console.log('[REENVIO] Aviso de fijación detectado:', {
+      serviceMessageId: msg.message_id,
+      originalMessageId: msg.pinned_message.message_id,
+      channelId: msg.chat?.id
+    });
+
+    msg = msg.pinned_message;
+
+    console.log('[REENVIO] Procesando publicación original:', {
+      messageId: msg.message_id,
+      hasText: Boolean(msg.text),
+      hasCaption: Boolean(msg.caption),
+      hasPhoto: Boolean(msg.photo),
+      hasDocument: Boolean(msg.document),
+      hasVideo: Boolean(msg.video)
+    });
+  }
+
+  if (!TG_TOKEN || !SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
+    throw new Error('Faltan variables de Telegram o Supabase.');
+  }
+
+  if (
+    !Number.isSafeInteger(TG_SOURCE_CHANNEL) ||
+    !Number.isSafeInteger(TG_GROUP) ||
+    !TG_SOURCE_CHANNEL ||
+    !TG_GROUP
+  ) {
+    throw new Error('TG_SOURCE_CHANNEL y TG_GROUP deben ser IDs numéricos válidos.');
+  }
+
+  if (TG_SOURCE_CHANNEL === TG_GROUP) {
+    throw new Error('El canal de origen y el grupo de destino tienen el mismo ID.');
+  }
+
+  if (Number(msg.chat?.id) !== TG_SOURCE_CHANNEL) {
+    console.log('[REENVIO] Canal ignorado:', msg.chat?.id);
+    return;
+  }
+
+  if (msg.is_automatic_forward) {
+    console.log('[REENVIO] Publicación automática vinculada ignorada:', msg.message_id);
+    return;
+  }
+
+  const classification = classifyChannelPost(msg);
+
+  if (classification.ignored) {
+    console.log('[REENVIO] Publicación excluida:', {
+      messageId: msg.message_id,
+      reason: classification.reason
+    });
+    return;
+  }
+
+  const isNew = await reserveChannelPost(msg);
+
+  if (!isNew) {
+    console.log('[REENVIO] Publicación duplicada; no se reenvía:', msg.message_id);
+    return;
+  }
+
+  try {
+    let sourceChat = null;
+    let destinationChat = null;
+    let botInfo = null;
+    let sourceMembership = null;
+    let destinationMembership = null;
+
+    try {
+      botInfo = await telegramApi('getMe', {});
+
+      sourceChat = await telegramApi('getChat', {
+        chat_id: TG_SOURCE_CHANNEL
+      });
+
+      destinationChat = await telegramApi('getChat', {
+        chat_id: TG_GROUP
+      });
+
+      const memberResults = await Promise.allSettled([
+        telegramApi('getChatMember', {
+          chat_id: TG_SOURCE_CHANNEL,
+          user_id: botInfo.id
+        }),
+        telegramApi('getChatMember', {
+          chat_id: TG_GROUP,
+          user_id: botInfo.id
+        })
+      ]);
+
+      if (memberResults[0].status === 'fulfilled') {
+        sourceMembership = memberResults[0].value;
+      } else {
+        console.error('[REENVIO DIAGNOSTICO] No se pudo consultar la membresía del canal:',
+          memberResults[0].reason?.message);
+      }
+
+      if (memberResults[1].status === 'fulfilled') {
+        destinationMembership = memberResults[1].value;
+      } else {
+        console.error('[REENVIO DIAGNOSTICO] No se pudo consultar la membresía del grupo:',
+          memberResults[1].reason?.message);
+      }
+
+    } catch (diagnosticError) {
+      console.error('[REENVIO DIAGNOSTICO] Error consultando chats/permisos:',
+        diagnosticError.message);
+    }
+
+    console.log('[REENVIO DIAGNOSTICO]', {
+      messageKeys: Object.keys(msg || {}),
+      hasText: typeof msg.text === 'string',
+      hasCaption: typeof msg.caption === 'string',
+      contentFields: [
+        'text', 'caption', 'document', 'photo', 'video', 'animation',
+        'audio', 'voice', 'video_note', 'sticker', 'location', 'venue',
+        'contact', 'poll', 'paid_media', 'dice', 'game', 'invoice',
+        'giveaway', 'giveaway_winners', 'checklist', 'story'
+      ].filter(key => msg[key] !== undefined && msg[key] !== null),
+      botId: botInfo?.id ?? null,
+      botUsername: botInfo?.username ?? null,
+      sourceChannelId: sourceChat?.id ?? TG_SOURCE_CHANNEL,
+      sourceChannelTitle: sourceChat?.title ?? null,
+      sourceChannelProtected: sourceChat?.has_protected_content ?? null,
+      sourceBotStatus: sourceMembership?.status ?? null,
+      sourceBotCanPost: sourceMembership?.can_post_messages ?? null,
+      destinationGroupId: destinationChat?.id ?? TG_GROUP,
+      destinationGroupTitle: destinationChat?.title ?? null,
+      destinationIsForum: destinationChat?.is_forum ?? null,
+      destinationBotStatus: destinationMembership?.status ?? null,
+      destinationBotCanManageTopics: destinationMembership?.can_manage_topics ?? null,
+      destinationBotCanSendMessages: destinationMembership?.can_send_messages ?? null,
+      sourceMessageId: msg.message_id,
+      sourceMessageProtected: msg.has_protected_content ?? null,
+      authorSignature: msg.author_signature ?? null,
+      category: classification.category,
+      routing: classification.routing || 'automatic',
+      sectionName: classification.sectionName || null,
+      expectedTopicId: classification.topicId ?? null,
+      ignoredTopicIds: CHANNEL_IGNORED_TOPIC_IDS
+    });
+
+    if (
+      sourceChat?.has_protected_content === true ||
+      msg.has_protected_content === true
+    ) {
+      console.error('[REENVIO BLOQUEADO] Telegram indica que el contenido está protegido.');
+      await releaseChannelPostReservation(msg.message_id);
+      return;
+    }
+
+    if (
+      sourceMembership &&
+      ['left', 'kicked'].includes(sourceMembership.status)
+    ) {
+      throw new Error('El bot no pertenece al canal de origen.');
+    }
+
+    if (
+      destinationMembership &&
+      ['left', 'kicked'].includes(destinationMembership.status)
+    ) {
+      throw new Error('El bot no pertenece al grupo de destino.');
+    }
+
+    if (
+      classification.topicId &&
+      destinationChat &&
+      destinationChat.is_forum !== true
+    ) {
+      throw new Error(
+        'El destino no aparece como supergrupo con temas (is_forum=true); no se enviará a un tema incorrecto.'
+      );
+    }
+
+    const topicId = classification.topicId || null;
+
+      if (
+      topicId &&
+      !Object.values(CHANNEL_TOPIC_IDS).includes(Number(topicId))
+    ) {
+      throw new Error(`El tema ${topicId} no está en el mapa de temas autorizado.`);
+    }
+
+    const payload = {
+      chat_id: TG_GROUP,
+      from_chat_id: TG_SOURCE_CHANNEL,
+      message_id: msg.message_id,
+      ...(topicId ? { message_thread_id: topicId } : {})
+    };
+
+    let deliveredMessage = null;
+    let deliveryMode = 'forwardMessage';
+    let forwardErrorText = null;
+    let copyErrorText = null;
+
+    // 1. Reenvío original.
+    try {
+      deliveredMessage = await telegramApi('forwardMessage', payload);
+    } catch (error) {
+      forwardErrorText = error.message;
+
+      console.warn('[REENVIO] forwardMessage rechazado:', {
+        messageId: msg.message_id,
+        error: forwardErrorText,
+        telegramCode: error.telegramErrorCode ?? null
+      });
+    }
+
+    // 2. Copia sin atribución original.
+    if (!deliveredMessage) {
+      try {
+        const copied = await telegramApi('copyMessage', payload);
+
+        deliveredMessage = {
+          ...msg,
+          chat: {
+            id: TG_GROUP,
+            type: destinationChat?.type || 'supergroup'
+          },
+          message_id: copied.message_id,
+          message_thread_id: topicId,
+          from: null,
+          __neriumRepost: true
+        };
+
+        deliveryMode = 'copyMessage';
+
+      } catch (error) {
+        copyErrorText = error.message;
+
+        console.warn('[REENVIO] copyMessage rechazado; se intentará republicar el contenido:', {
+          messageId: msg.message_id,
+          error: copyErrorText,
+          telegramCode: error.telegramErrorCode ?? null
+        });
+      }
+    }
+
+    // 3. Republicación manual mediante el método adecuado.
+    if (!deliveredMessage) {
+      deliveredMessage = await repostChannelMessage(msg, topicId);
+      deliveredMessage.__neriumRepost = true;
+      deliveryMode = 'repost';
+    }
+
+    if (
+      !deliveredMessage?.message_id ||
+      Number(deliveredMessage.chat?.id) !== TG_GROUP
+    ) {
+      throw new Error('Telegram no confirmó un mensaje válido en el grupo de destino.');
+    }
+
+    const actualThreadId = deliveredMessage.message_thread_id || null;
+
+    if (topicId && Number(actualThreadId) !== Number(topicId)) {
+      console.error('[REENVIO] Telegram no devolvió el tema esperado:', {
+        expectedTopicId: topicId,
+        actualTopicId: actualThreadId,
+        messageId: deliveredMessage.message_id
+      });
+    }
+
+    const indexed = await indexGroupMessage(deliveredMessage);
+
+    console.log('[REENVIO] Publicación entregada correctamente:', {
+      deliveryMode,
+      sourceMessageId: msg.message_id,
+      destinationChatId: TG_GROUP,
+      destinationMessageId: deliveredMessage.message_id,
+      expectedTopicId: topicId,
+      actualTopicId: actualThreadId,
+      category: classification.category,
+      routing: classification.routing || 'automatic',
+      sectionName: classification.sectionName || null,
+      forwardError: forwardErrorText,
+      copyError: copyErrorText,
+      indexedInSupabase: indexed
+    });
+
+  } catch (error) {
+    try {
+      await releaseChannelPostReservation(msg.message_id);
+    } catch (releaseError) {
+      console.error('[REENVIO] No se pudo liberar la reserva:', releaseError.message);
+    }
+
+    console.error('[REENVIO ERROR DETALLADO]', {
+      message: error.message,
+      telegramMethod: error.telegramMethod ?? null,
+      telegramErrorCode: error.telegramErrorCode ?? null,
+      telegramParameters: error.telegramParameters ?? null,
+      sourceChannel: TG_SOURCE_CHANNEL,
+      destinationGroup: TG_GROUP,
+      sourceMessageId: msg.message_id,
+      category: classification.category,
+      expectedTopicId: classification.topicId ?? null,
+      sourceProtected: msg.has_protected_content ?? null,
+      authorSignature: msg.author_signature ?? null,
+      messageKeys: Object.keys(msg || {}),
+      hasText: typeof msg.text === 'string',
+      hasCaption: typeof msg.caption === 'string'
+    });
+
+    throw error;
+  }
+}
+
+// =========================================================
+// INDEXACIÓN AUTOMÁTICA DEL GRUPO
+// =========================================================
+
+async function indexGroupMessage(msg) {
+  try {
+    if (!msg?.chat) return false;
+
+    if (!['group', 'supergroup'].includes(msg.chat.type)) {
+      return false;
+    }
+
+    const anonymousGroupAdmin =
+      msg.sender_chat?.id === msg.chat.id;
+
+    const forwardedMessage = Boolean(
+      msg.forward_origin ||
+      msg.forward_from_chat ||
+      msg.forward_sender_name ||
+      msg.forward_date
+    );
+
+    const neriumRepost = msg.__neriumRepost === true;
+
+    if (
+      msg.from?.is_bot &&
+      !anonymousGroupAdmin &&
+      !forwardedMessage &&
+      !neriumRepost
+    ) {
+      console.log('[BUSCADOR] Mensaje de otro bot excluido');
+      return false;
+    }
+
+    const threadId = msg.message_thread_id || null;
+
+    if (Number(threadId) === GAMSGO_TOPIC_ID) {
+      console.log('[BUSCADOR] Tema GamsGo excluido');
+      return false;
+    }
+
+    const textContent = msg.text || null;
+    const caption = msg.caption || null;
+
+    const media = getMediaInfo(msg);
+    const urls = extractUrls(msg);
+
+    const searchableText =
+      `${textContent || ''} ${caption || ''}`.trim();
+
+    if (/^\/\w+/.test(searchableText)) {
+      return false;
+    }
+
+    if (/^#busco\b/i.test(searchableText)) {
+      return false;
+    }
+
+    if (
+      !textContent &&
+      !caption &&
+      !media.file_id &&
+      !media.file_name &&
+      urls.length === 0
+    ) {
+      return false;
+    }
+
+    const messageDate = msg.date
+      ? new Date(msg.date * 1000).toISOString()
+      : null;
+
+    const editedAt = msg.edit_date
+      ? new Date(msg.edit_date * 1000).toISOString()
+      : null;
+
+    const messageLink = buildMessageLink(
+      msg.chat,
+      msg.message_id
+    );
+
+    const record = {
+      chat_id: msg.chat.id,
+      message_id: msg.message_id,
+      thread_id: threadId,
+      message_date: messageDate,
+      edited_at: editedAt,
+      text_content: textContent,
+      caption,
+      file_name: media.file_name,
+      media_type: media.media_type,
+      file_id: media.file_id,
+      urls,
+      message_link: messageLink
+    };
+
+    console.log('[BUSCADOR] Enviando registro a Supabase', {
+      chatId: msg.chat.id,
+      messageId: msg.message_id,
+      anonymous: anonymousGroupAdmin
+    });
+
+    await sbRest(
+      'tg_group_messages?on_conflict=chat_id,message_id',
+      {
+        method: 'POST',
+        headers: {
+          Prefer: 'resolution=merge-duplicates,return=minimal'
+        },
+        body: JSON.stringify(record)
+      }
+    );
+
+    console.log(
+      '[BUSCADOR] Mensaje indexado correctamente',
+      msg.chat.id,
+      msg.message_id
+    );
+
+    return true;
+
+  } catch (error) {
+    console.error('[BUSCADOR INDEX]', {
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint
+    });
+
+    return false;
+  }
+}
+
+async function searchGroupMessage(chatId, query) {
+  const rows = await sbRpc(
+    'tg_search_group_messages',
+    {
+      p_chat_id: chatId,
+      p_query: query
+    }
+  );
+
+  return Array.isArray(rows) && rows.length
+    ? rows[0]
+    : null;
+}
+
+async function handleBusco(msg, query) {
+  const chatId = msg.chat.id;
+  const threadId = msg.message_thread_id || null;
+
+  if (!['group', 'supergroup'].includes(msg.chat.type)) {
+    await sendTelegram(
+      chatId,
+      '🔎 Utiliza #busco dentro de NERIUM GROUP.'
+    );
+
+    return;
+  }
+
+  if (!query || query.trim().length < 2) {
+    await sendTelegram(
+      chatId,
+      '🔎 <b>Buscador de NERIUM GROUP</b>\n\n' +
+      'Escribe lo que buscas después de #busco.\n\n' +
+      'Ejemplo:\n' +
+      '<code>#busco Hades, el dios menos malo de Pol Gise</code>',
+      threadOptions(threadId)
+    );
+
+    return;
+  }
+
+  try {
+    await sendTelegram(
+      chatId,
+      '🔍 Buscando en todos los temas de NERIUM GROUP...',
+      threadOptions(threadId)
+    );
+
+    const result = await searchGroupMessage(
+      chatId,
+      query.trim()
+    );
+
+    if (!result) {
+      await sendTelegram(
+        chatId,
+        '❌ <b>No he encontrado coincidencias.</b>\n\n' +
+        'Prueba con otro título, autor o palabra clave.',
+        threadOptions(threadId)
+      );
+
+      return;
+    }
+
+    const title =
+      result.file_name ||
+      (result.text_content || result.caption || 'Recurso compartido')
+        .split('\n')[0];
+
+    const description = truncate(
+      result.caption || result.text_content || '',
+      300
+    );
+
+    const dateValue =
+      result.edited_at || result.message_date;
+
+    const date = dateValue ? new Date(dateValue) : null;
+
+    const dateLabel =
+      date && !Number.isNaN(date.getTime())
+        ? date.toLocaleString('es-ES', {
+            timeZone: 'Europe/Madrid'
+          })
+        : null;
+
+    const messageLink =
+      result.message_link ||
+      buildMessageLink(msg.chat, result.message_id);
+
+    const resourceUrl =
+      Array.isArray(result.urls)
+        ? result.urls.find(url => /^https?:\/\//i.test(url))
+        : null;
+
+    let response =
+      '📚 <b>Última coincidencia encontrada</b>\n\n' +
+      '<b>' + escapeHtml(truncate(title, 150)) + '</b>\n\n';
+
+    if (description) {
+      response += escapeHtml(description) + '\n\n';
+    }
+
+    if (dateLabel) {
+      response +=
+        '🕒 Publicado/actualizado: ' +
+        escapeHtml(dateLabel) + '\n';
+    }
+
+    if (result.thread_id) {
+      response +=
+        '🧵 ID del tema: <code>' +
+        escapeHtml(result.thread_id) +
+        '</code>\n';
+    }
+
+    response += '\n';
+
+    if (messageLink) {
+      response +=
+        '<a href="' + escapeHtml(messageLink) +
+        '">📎 Abrir publicación original</a>';
+    } else {
+      response +=
+        'No se pudo generar un enlace directo a esta publicación.';
+    }
+
+    if (resourceUrl && resourceUrl !== messageLink) {
+      response +=
+        '\n\n<a href="' + escapeHtml(resourceUrl) +
+        '">🌐 Abrir enlace del recurso</a>';
+    }
+
+    await sendTelegram(
+      chatId,
+      response,
+      {
+        ...threadOptions(threadId),
+        disable_web_page_preview: true
+      }
+    );
+
+  } catch (error) {
+    console.error('[BUSCADOR SEARCH]', error.message);
+
+    await sendTelegram(
+      chatId,
+      '⚠️ Ha ocurrido un error al realizar la búsqueda. Inténtalo de nuevo.',
+      threadOptions(threadId)
+    );
+  }
+}
+
+// =========================================================
+// GAMSGO
+// =========================================================
+
+async function getGamsgoRow() {
+  const rows = await sbRest(
+    'gamsgo_auth?id=eq.main&select=*&limit=1'
+  );
+
+  return rows?.[0] || null;
+}
+
+async function saveGamsgoRow(data) {
+  return sbRest(
+    'gamsgo_auth?on_conflict=id',
+    {
+      method: 'POST',
+      headers: {
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify({
+        id: 'main',
+        ...data,
+        updated_at: new Date().toISOString()
+      })
+    }
+  );
+}
+
+function validateGamsgoConfig() {
+  if (!GAMSGO_VIEW_ID || !GAMSGO_SUBSCRIPTION_ID) {
+    throw new Error('Faltan las variables de GamsGo en Vercel');
+  }
+
+  if (!/^[0-9A-HJKMNP-TV-Z]{20}$/i.test(GAMSGO_VIEW_ID)) {
+    throw new Error('Identificador de entrega inválido');
+  }
+
+  if (!/^[0-9a-zA-Z]{10}$/.test(GAMSGO_SUBSCRIPTION_ID)) {
+    throw new Error('ID de suscripción inválido');
+  }
+}
+
+async function gamsgoRequest(path, options = {}) {
+  const r = await fetch(
+    `${GAMSGO_BASE}${path}`,
+    {
+      ...options,
+      headers: {
+        Accept: 'application/json',
+        Referer:
+          `${GAMSGO_BASE}/v/${GAMSGO_VIEW_ID}?lang=es`,
+        ...(options.headers || {})
+      }
+    }
+  );
+
+  let json;
+
+  try {
+    json = await r.json();
+  } catch {
+    throw new Error('Respuesta inválida de GamsGo');
+  }
+
+  if (!r.ok || Number(json.code) !== 200) {
+    const error = new Error(
+      json.message || `Error HTTP ${r.status} de GamsGo`
+    );
+
+    error.gamsgoType = json.type || '';
+    throw error;
+  }
+
+  return json.data || {};
+}
 async function getGamsgoAuth(force = false) {
   const row = await getGamsgoRow();
 

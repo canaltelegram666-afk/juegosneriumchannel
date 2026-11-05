@@ -327,11 +327,8 @@ function getChannelPostContent(msg) {
 // DETECTAR SECCIÓN EXPLÍCITA
 // =========================================================
 
-function getExplicitChannelSection(msg) {
 
-  // Telegram puede enviar el encabezado en text o caption.
-  // En documentos, fotografías y vídeos normalmente está
-  // dentro de caption.
+function getExplicitChannelSection(msg) {
 
   const sources = [
     msg?.caption || '',
@@ -342,21 +339,15 @@ function getExplicitChannelSection(msg) {
 
     if (!sourceText.trim()) continue;
 
-    // Primero buscamos el encabezado entre corchetes.
-    // Ejemplo: [SECCIÓN DE LIBROS DIGITALES]
+    // Reconoce:
+    // [SECCIÓN DE LIBROS DIGITALES]
+    // 「SECCIÓN DE LIBROS DIGITALES」
+    // 『SECCIÓN DE LIBROS DIGITALES』
+    // SECCIÓN DE LIBROS DIGITALES
 
-    let match = sourceText.match(
-      /\[\s*SECCI[ÓO]N\s+DE\s+([^\]\r\n]+?)\s*\]/i
+    const match = sourceText.match(
+      /(?:^|\r?\n)\s*(?:\[|「|『)?\s*SECCI[ÓO]N\s+DE\s+(.+?)\s*(?:\]|」|』)?\s*(?=\r?\n|$)/i
     );
-
-    // También admitimos el encabezado sin corchetes,
-    // siempre que esté en una línea independiente.
-
-    if (!match) {
-      match = sourceText.match(
-        /(?:^|\r?\n)\s*SECCI[ÓO]N\s+DE\s+([^\r\n]+?)\s*(?=\r?\n|$)/i
-      );
-    }
 
     if (!match) continue;
 

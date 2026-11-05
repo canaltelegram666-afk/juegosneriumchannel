@@ -248,16 +248,66 @@ const CHANNEL_IGNORED_TOPIC_IDS = Object.freeze({
 
 // Encabezados explícitos que pueden incluirse en las publicaciones del canal.
 // El nombre se normaliza: admite mayúsculas, minúsculas y tildes.
-const CHANNEL_SECTION_MAP = Object.freeze({
-  'aplicaciones': 'applications',
-  'apps': 'applications',
-  'libros': 'books',
-  'informatica': 'informatics',
-  'noticias': 'news',
-  'multimedia': 'multimedia',
-  'avisos': 'notices',
-  'chat general': null
-});
+function classifyChannelPost(msg) {
+
+  // La única fuente de clasificación es el encabezado SECCIÓN DE.
+  const explicitSection = getExplicitChannelSection(msg);
+
+  // Sin encabezado: CHAT GENERAL.
+  if (!explicitSection) {
+    return {
+      ignored: false,
+      topicId: null,
+      category: 'CHAT GENERAL',
+      routing: 'explicit-section-only'
+    };
+  }
+
+  const sectionName = normalizeChannelText(
+    explicitSection.rawSectionName
+  );
+
+  // Secciones que no deben reenviarse.
+  if (CHANNEL_IGNORED_SECTIONS.has(sectionName)) {
+    return {
+      ignored: true,
+      reason: `Sección excluida: ${explicitSection.rawSectionName}`,
+      routing: 'explicit-section-only'
+    };
+  }
+
+  // Buscar exclusivamente la sección indicada.
+  const destination = CHANNEL_SECTION_MAP[sectionName];
+
+  // Si no se reconoce, NO enviar a otro tema por aproximación.
+  if (!destination) {
+    console.error('[REENVIO] SECCIÓN NO RECONOCIDA:', {
+      messageId: msg.message_id,
+      section: explicitSection.rawSectionName
+    });
+
+    return {
+      ignored: true,
+      reason: `Sección no reconocida: ${explicitSection.rawSectionName}`,
+      routing: 'explicit-section-only'
+    };
+  }
+
+  console.log('[REENVIO] SECCIÓN IDENTIFICADA:', {
+    messageId: msg.message_id,
+    section: explicitSection.rawSectionName,
+    category: destination.category,
+    destinationTopic: destination.topicId
+  });
+
+  return {
+    ignored: false,
+    topicId: destination.topicId,
+    category: destination.category,
+    routing: 'explicit-section-only',
+    sectionName: explicitSection.rawSectionName
+  };
+}
 
 // Estas secciones no se reenvían al grupo.
 const CHANNEL_IGNORED_SECTIONS = new Set([

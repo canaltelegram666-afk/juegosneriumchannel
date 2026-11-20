@@ -591,8 +591,8 @@ function getAlbumMediaItem(msg, includeCaption = false) {
 
 async function repostChannelAlbum(messages, topicId) {
   const ordered = [...messages].sort((a, b) => a.message_id - b.message_id);
-  if (ordered.length < 2) {
-    throw new Error('El álbum debe contener al menos dos mensajes.');
+  if (ordered.length < 1) {
+    throw new Error('No se recibieron mensajes para reenviar.');
   }
 
   const reserved = [];
@@ -649,13 +649,13 @@ async function persistAndCollectChannelAlbum(msg) {
     p_message: msg
   });
 
-  // Cada actualización renueva updated_at en Supabase. Solo se reclama
-  // el álbum cuando no han llegado elementos nuevos durante 2,5 segundos.
-  await sleep(12000);
+  // Cada actualización renueva updated_at en Supabase. Se deja una ventana
+  // breve para que lleguen todos los elementos, sin superar el límite de 10 s de Vercel.
+  await sleep(4000);
   const claimed = await sbRpc('tg_claim_channel_media_album', {
     p_chat_id: Number(msg.chat.id),
     p_media_group_id: mediaGroupId,
-    p_quiet_seconds: 10
+    p_quiet_seconds: 3
   });
   if (!Array.isArray(claimed) || claimed.length === 0) return null;
   return claimed;

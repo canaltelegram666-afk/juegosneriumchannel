@@ -578,10 +578,10 @@ async function telegramApi(method, payload) {
  
 // Los álbumes llegan como varios channel_post con el mismo media_group_id.
 // Se agrupan brevemente antes de enviarlos para conservar el álbum como una unidad.
-const pendingChannelAlbums = new Map();
-
 function getAlbumMediaItem(msg, includeCaption = false) {
-  const caption = includeCaption && msg.caption ? { caption: msg.caption, ...(msg.caption_entities?.length ? { caption_entities: msg.caption_entities } : {}) } : {};
+  const caption = includeCaption && msg.caption
+    ? { caption: msg.caption, ...(msg.caption_entities?.length ? { caption_entities: msg.caption_entities } : {}) }
+    : {};
   if (msg.photo?.length) return { type: 'photo', media: msg.photo[msg.photo.length - 1].file_id, ...caption, ...(msg.has_media_spoiler ? { has_spoiler: true } : {}) };
   if (msg.video?.file_id) return { type: 'video', media: msg.video.file_id, ...caption, ...(msg.has_media_spoiler ? { has_spoiler: true } : {}) };
   if (msg.document?.file_id) return { type: 'document', media: msg.document.file_id, ...caption };
@@ -591,15 +591,15 @@ function getAlbumMediaItem(msg, includeCaption = false) {
 
 async function repostChannelAlbum(messages, topicId) {
   const ordered = [...messages].sort((a, b) => a.message_id - b.message_id);
-  const media = ordered.map((msg, index) => getAlbumMediaItem(msg, index === 0)).filter(Boolean);
-  if (media.length !== ordered.length || media.length < 2) {
+  const media = ordered.map((msg, index) => getAlbumMediaItem(msg, index === 0));
+  if (media.length < 2 || media.some(item => !item)) {
     throw new Error('El álbum contiene elementos no compatibles con sendMediaGroup.');
   }
   const reserved = [];
   try {
     for (const msg of ordered) {
       const isNew = await reserveChannelPost(msg);
-      if (!isNew) throw new Error('Uno de los elementos del álbum ya estaba registrado; se evita duplicar la publicación.');
+      if (!isNew) throw new Error('Elemento del álbum ya registrado; se evita duplicar la publicación.');
       reserved.push(msg.message_id);
     }
     const delivered = await telegramApi('sendMediaGroup', {
@@ -608,14 +608,13 @@ async function repostChannelAlbum(messages, topicId) {
       media
     });
     for (let i = 0; i < delivered.length; i++) {
-      const item = {
+      await indexGroupMessage({
         ...ordered[i],
         chat: { id: TG_GROUP, type: 'supergroup' },
         message_id: delivered[i].message_id,
         message_thread_id: topicId || null,
         __neriumRepost: true
-      };
-      await indexGroupMessage(item);
+      });
     }
     console.log('[REENVIO] Álbum completo entregado:', {
       mediaGroupId: ordered[0].media_group_id,
@@ -625,38 +624,38 @@ async function repostChannelAlbum(messages, topicId) {
       topicId: topicId || null
     });
   } catch (error) {
-    for (const messageId of reserved) {
-      await releaseChannelPostReservation(messageId).catch(() => {});
-    }
+    for (const messageId of reserved) await releaseChannelPostReservation(messageId).catch(() => {});
     throw error;
   }
 }
 
-async function collectChannelAlbum(msg) {
-  const key = String(msg.media_group_id);
-  let album = pendingChannelAlbums.get(key);
-  if (!album) {
-    let resolve;
-    const promise = new Promise(done => { resolve = done; });
-    album = { messages: [], promise, resolve, timer: null, flushed: false };
-    pendingChannelAlbums.set(key, album);
-    album.timer = setTimeout(() => {
-      album.flushed = true;
-      album.resolve([...album.messages]);
-    }, 1800);
-  }
-  if (!album.flushed && !album.messages.some(item => item.message_id === msg.message_id)) {
-    album.messages.push(msg);
-  }
-  const messages = await album.promise;
-  // Solo una de las solicitudes concurrentes procesa el álbum completo.
-  if (album.processing) return null;
-  album.processing = true;
-  if (pendingChannelAlbums.get(key) === album) {
-    clearTimeout(album.timer);
-    pendingChannelAlbums.delete(key);
-  }
-  return messages;
+async function persistAndCollectChannelAlbum(msg) {
+  const mediaGroupId = String(msg.media_group_id);
+  await sbRpc('tg_store_channel_media_album_item', {
+    p_chat_id: Number(msg.chat.id),
+    p_media_group_id: mediaGroupId,
+    p_message_id: Number(msg.message_id),
+    p_message: msg
+  });
+
+  // Cada actualización renueva updated_at en Supabase. Solo se reclama
+  // el álbum cuando no han llegado elementos nuevos durante 2,5 segundos.
+  await sleep(2800);
+  const claimed = await sbRpc('tg_claim_channel_media_album', {
+    p_chat_id: Number(msg.chat.id),
+    p_media_group_id: mediaGroupId,
+    p_quiet_seconds: 2
+  });
+  if (!Array.isArray(claimed) || claimed.length === 0) return null;
+  return claimed;
+}
+
+async function finishChannelAlbum(msg, success) {
+  await sbRpc('tg_finish_channel_media_album', {
+    p_chat_id: Number(msg.chat.id),
+    p_media_group_id: String(msg.media_group_id),
+    p_success: Boolean(success)
+  });
 }
 
 // =========================================================
@@ -981,18 +980,22 @@ async function forwardChannelPost(msg) {
   // Los elementos de un álbum llegan como actualizaciones independientes.
   // Se espera a reunirlos y se publica el conjunto con una única llamada sendMediaGroup.
   if (msg.media_group_id) {
-    const albumMessages = await collectChannelAlbum(msg);
+    const albumMessages = await persistAndCollectChannelAlbum(msg);
     if (!albumMessages) return;
-    if (albumMessages.length < 2) {
-      throw new Error('No se recibieron todos los elementos del álbum de Telegram.');
-    }
-    const albumClassification = classifyChannelPost(albumMessages.find(item => item.caption || item.text) || albumMessages[0]);
-    if (albumClassification.ignored) {
-      console.log('[REENVIO] Álbum excluido:', { mediaGroupId: msg.media_group_id, reason: albumClassification.reason });
+    let albumDelivered = false;
+    try {
+      const albumClassification = classifyChannelPost(albumMessages.find(item => item.caption || item.text) || albumMessages[0]);
+      if (albumClassification.ignored) {
+        console.log('[REENVIO] Álbum excluido:', { mediaGroupId: msg.media_group_id, reason: albumClassification.reason });
+        albumDelivered = true;
+        return;
+      }
+      await repostChannelAlbum(albumMessages, albumClassification.topicId || null);
+      albumDelivered = true;
       return;
+    } finally {
+      await finishChannelAlbum(msg, albumDelivered);
     }
-    await repostChannelAlbum(albumMessages, albumClassification.topicId || null);
-    return;
   } 
 // ==========================================
 // DIAGNOSTICO TEMPORAL DE PUBLICACIONES RAR

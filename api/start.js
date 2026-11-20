@@ -605,9 +605,9 @@ async function repostChannelAlbum(messages, topicId) {
       reserved.push(msg.message_id);
     }
 
-    // copyMessages conserva los archivos y la agrupación nativa del álbum,
-    // sin reconstruir manualmente fotos, vídeos, documentos u otros formatos.
-    const copied = await telegramApi('copyMessages', {
+    // forwardMessages reenvía el álbum original como si lo reenviara un usuario,
+    // conservando autoría, texto, archivos y agrupación nativa.
+    const copied = await telegramApi('forwardMessages', {
       chat_id: TG_GROUP,
       from_chat_id: Number(ordered[0].chat.id),
       message_ids: ordered.map(msg => Number(msg.message_id)),
@@ -624,7 +624,7 @@ async function repostChannelAlbum(messages, topicId) {
       });
     }
 
-    console.log('[REENVIO] Álbum copiado conservando agrupación original:', {
+    console.log('[REENVIO] Álbum reenviado conservando publicación original:', {
       mediaGroupId: ordered[0].media_group_id,
       sourceChatId: ordered[0].chat.id,
       sourceMessageIds: ordered.map(item => item.message_id),
@@ -651,11 +651,11 @@ async function persistAndCollectChannelAlbum(msg) {
 
   // Cada actualización renueva updated_at en Supabase. Solo se reclama
   // el álbum cuando no han llegado elementos nuevos durante 2,5 segundos.
-  await sleep(4800);
+  await sleep(12000);
   const claimed = await sbRpc('tg_claim_channel_media_album', {
     p_chat_id: Number(msg.chat.id),
     p_media_group_id: mediaGroupId,
-    p_quiet_seconds: 4
+    p_quiet_seconds: 10
   });
   if (!Array.isArray(claimed) || claimed.length === 0) return null;
   return claimed;

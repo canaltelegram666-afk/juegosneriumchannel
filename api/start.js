@@ -640,11 +640,11 @@ async function persistAndCollectChannelAlbum(msg) {
 
   // Cada actualización renueva updated_at en Supabase. Solo se reclama
   // el álbum cuando no han llegado elementos nuevos durante 2,5 segundos.
-  await sleep(2800);
+  await sleep(4800);
   const claimed = await sbRpc('tg_claim_channel_media_album', {
     p_chat_id: Number(msg.chat.id),
     p_media_group_id: mediaGroupId,
-    p_quiet_seconds: 2
+    p_quiet_seconds: 4
   });
   if (!Array.isArray(claimed) || claimed.length === 0) return null;
   return claimed;

@@ -591,45 +591,91 @@ function getAlbumMediaItem(msg, includeCaption = false) {
 
 async function repostChannelAlbum(messages, topicId) {
   const ordered = [...messages].sort((a, b) => a.message_id - b.message_id);
-  if (ordered.length < 1) {
-    throw new Error('No se recibieron mensajes para reenviar.');
-  }
+  if (!ordered.length) throw new Error('No se recibieron elementos del álbum.');
 
   const reserved = [];
   try {
     for (const msg of ordered) {
       const isNew = await reserveChannelPost(msg);
-      if (!isNew) {
-        throw new Error('Elemento del álbum ya registrado; se evita duplicar la publicación.');
-      }
+      if (!isNew) throw new Error('Elemento del álbum ya registrado; se evita duplicar la publicación.');
       reserved.push(msg.message_id);
     }
 
-    // forwardMessages reenvía el álbum original como si lo reenviara un usuario,
-    // conservando autoría, texto, archivos y agrupación nativa.
-    const copied = await telegramApi('forwardMessages', {
-      chat_id: TG_GROUP,
-      from_chat_id: Number(ordered[0].chat.id),
-      message_ids: ordered.map(msg => Number(msg.message_id)),
-      ...(topicId ? { message_thread_id: topicId } : {})
-    });
+    let delivered = null;
+    let deliveryMode = 'copyMessages';
+    const sourceChatId = Number(ordered[0].chat?.id || TG_SOURCE_CHANNEL);
+    const messageIds = ordered.map(item => Number(item.message_id));
 
-    for (let i = 0; i < copied.length; i++) {
+    // copyMessages es el método oficial de Bot API para copiar varios mensajes
+    // y conserva la agrupación original de los álbumes.
+    try {
+      delivered = await telegramApi('copyMessages', {
+        chat_id: TG_GROUP,
+        from_chat_id: sourceChatId,
+        message_ids: messageIds,
+        ...(topicId ? { message_thread_id: topicId } : {})
+      });
+    } catch (copyError) {
+      console.warn('[REENVIO] copyMessages no disponible para el álbum; se reconstruirá desde los file_id recibidos:', {
+        sourceChatId,
+        messageIds,
+        error: copyError.message,
+        telegramCode: copyError.telegramErrorCode ?? null
+      });
+
+      const media = ordered.map((msg, index) => {
+        const caption = index === 0 && msg.caption
+          ? { caption: msg.caption, ...(msg.caption_entities?.length ? { caption_entities: msg.caption_entities } : {}) }
+          : {};
+        if (msg.photo?.length) return { type: 'photo', media: msg.photo[msg.photo.length - 1].file_id, ...caption, ...(msg.has_media_spoiler ? { has_spoiler: true } : {}) };
+        if (msg.video?.file_id) return { type: 'video', media: msg.video.file_id, ...caption, ...(msg.has_media_spoiler ? { has_spoiler: true } : {}) };
+        if (msg.document?.file_id) return { type: 'document', media: msg.document.file_id, ...caption };
+        if (msg.audio?.file_id) return { type: 'audio', media: msg.audio.file_id, ...caption };
+        return null;
+      });
+
+      if (media.length === 1) {
+        const single = await repostChannelMessage(ordered[0], topicId);
+        delivered = single ? [single] : [];
+        deliveryMode = 'single-message-fallback';
+      } else {
+        if (media.some(item => !item)) {
+          throw new Error('No se puede reconstruir el álbum: uno o más elementos no contienen un file_id compatible.');
+        }
+        delivered = await telegramApi('sendMediaGroup', {
+          chat_id: TG_GROUP,
+          ...(topicId ? { message_thread_id: topicId } : {}),
+          media
+        });
+        deliveryMode = 'sendMediaGroup-fallback';
+      }
+    }
+
+    if (!Array.isArray(delivered) || delivered.length === 0) {
+      throw new Error('Telegram no devolvió mensajes al procesar el álbum.');
+    }
+
+    for (let i = 0; i < delivered.length; i++) {
+      const sent = delivered[i];
+      const sentMessageId = sent.message_id;
+      if (!sentMessageId) continue;
       await indexGroupMessage({
-        ...ordered[i],
-        chat: { id: TG_GROUP, type: 'supergroup' },
-        message_id: copied[i].message_id,
+        ...ordered[Math.min(i, ordered.length - 1)],
+        ...sent,
+        chat: sent.chat || { id: TG_GROUP, type: 'supergroup' },
+        message_id: sentMessageId,
         message_thread_id: topicId || null,
         __neriumRepost: true
       });
     }
 
-    console.log('[REENVIO] Álbum reenviado conservando publicación original:', {
-      mediaGroupId: ordered[0].media_group_id,
-      sourceChatId: ordered[0].chat.id,
-      sourceMessageIds: ordered.map(item => item.message_id),
-      destinationMessageIds: copied.map(item => item.message_id),
-      total: copied.length,
+    console.log('[REENVIO] Álbum procesado:', {
+      mediaGroupId: ordered[0].media_group_id || null,
+      sourceChatId,
+      sourceMessageIds: messageIds,
+      destinationMessageIds: delivered.map(item => item.message_id),
+      total: delivered.length,
+      deliveryMode,
       topicId: topicId || null
     });
   } catch (error) {

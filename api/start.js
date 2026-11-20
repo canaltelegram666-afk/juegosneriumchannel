@@ -591,40 +591,51 @@ function getAlbumMediaItem(msg, includeCaption = false) {
 
 async function repostChannelAlbum(messages, topicId) {
   const ordered = [...messages].sort((a, b) => a.message_id - b.message_id);
-  const media = ordered.map((msg, index) => getAlbumMediaItem(msg, index === 0));
-  if (media.length < 2 || media.some(item => !item)) {
-    throw new Error('El álbum contiene elementos no compatibles con sendMediaGroup.');
+  if (ordered.length < 2) {
+    throw new Error('El álbum debe contener al menos dos mensajes.');
   }
+
   const reserved = [];
   try {
     for (const msg of ordered) {
       const isNew = await reserveChannelPost(msg);
-      if (!isNew) throw new Error('Elemento del álbum ya registrado; se evita duplicar la publicación.');
+      if (!isNew) {
+        throw new Error('Elemento del álbum ya registrado; se evita duplicar la publicación.');
+      }
       reserved.push(msg.message_id);
     }
-    const delivered = await telegramApi('sendMediaGroup', {
+
+    // copyMessages conserva los archivos y la agrupación nativa del álbum,
+    // sin reconstruir manualmente fotos, vídeos, documentos u otros formatos.
+    const copied = await telegramApi('copyMessages', {
       chat_id: TG_GROUP,
-      ...(topicId ? { message_thread_id: topicId } : {}),
-      media
+      from_chat_id: Number(ordered[0].chat.id),
+      message_ids: ordered.map(msg => Number(msg.message_id)),
+      ...(topicId ? { message_thread_id: topicId } : {})
     });
-    for (let i = 0; i < delivered.length; i++) {
+
+    for (let i = 0; i < copied.length; i++) {
       await indexGroupMessage({
         ...ordered[i],
         chat: { id: TG_GROUP, type: 'supergroup' },
-        message_id: delivered[i].message_id,
+        message_id: copied[i].message_id,
         message_thread_id: topicId || null,
         __neriumRepost: true
       });
     }
-    console.log('[REENVIO] Álbum completo entregado:', {
+
+    console.log('[REENVIO] Álbum copiado conservando agrupación original:', {
       mediaGroupId: ordered[0].media_group_id,
+      sourceChatId: ordered[0].chat.id,
       sourceMessageIds: ordered.map(item => item.message_id),
-      destinationMessageIds: delivered.map(item => item.message_id),
-      total: delivered.length,
+      destinationMessageIds: copied.map(item => item.message_id),
+      total: copied.length,
       topicId: topicId || null
     });
   } catch (error) {
-    for (const messageId of reserved) await releaseChannelPostReservation(messageId).catch(() => {});
+    for (const messageId of reserved) {
+      await releaseChannelPostReservation(messageId).catch(() => {});
+    }
     throw error;
   }
 }

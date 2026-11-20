@@ -649,6 +649,9 @@ async function collectChannelAlbum(msg) {
     album.messages.push(msg);
   }
   const messages = await album.promise;
+  // Solo una de las solicitudes concurrentes procesa el álbum completo.
+  if (album.processing) return null;
+  album.processing = true;
   if (pendingChannelAlbums.get(key) === album) {
     clearTimeout(album.timer);
     pendingChannelAlbums.delete(key);
@@ -979,6 +982,7 @@ async function forwardChannelPost(msg) {
   // Se espera a reunirlos y se publica el conjunto con una única llamada sendMediaGroup.
   if (msg.media_group_id) {
     const albumMessages = await collectChannelAlbum(msg);
+    if (!albumMessages) return;
     if (albumMessages.length < 2) {
       throw new Error('No se recibieron todos los elementos del álbum de Telegram.');
     }

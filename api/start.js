@@ -1034,26 +1034,6 @@ async function forwardChannelPost(msg) {
     return;
   }
 
-  // Los elementos de un álbum llegan como actualizaciones independientes.
-  // Se espera a reunirlos y se publica el conjunto con una única llamada sendMediaGroup.
-  if (msg.media_group_id) {
-    const albumMessages = await persistAndCollectChannelAlbum(msg);
-    if (!albumMessages) return;
-    let albumDelivered = false;
-    try {
-      const albumClassification = classifyChannelPost(albumMessages.find(item => item.caption || item.text) || albumMessages[0]);
-      if (albumClassification.ignored) {
-        console.log('[REENVIO] Álbum excluido:', { mediaGroupId: msg.media_group_id, reason: albumClassification.reason });
-        albumDelivered = true;
-        return;
-      }
-      await repostChannelAlbum(albumMessages, albumClassification.topicId || null);
-      albumDelivered = true;
-      return;
-    } finally {
-      await finishChannelAlbum(msg, albumDelivered);
-    }
-  } 
 // ==========================================
 // DIAGNOSTICO TEMPORAL DE PUBLICACIONES RAR
 // ==========================================
@@ -1977,6 +1957,20 @@ module.exports = async (req, res) => {
     }
  
     try {
+      if (channelPost.media_group_id) {
+        await sbRpc('tg_store_channel_media_album_item', {
+          p_chat_id: Number(channelPost.chat.id),
+          p_media_group_id: String(channelPost.media_group_id),
+          p_message_id: Number(channelPost.message_id),
+          p_message: channelPost
+        });
+        console.log('[REENVIO] Elemento de álbum guardado en cola:', {
+          mediaGroupId: channelPost.media_group_id,
+          messageId: channelPost.message_id
+        });
+        return res.status(200).send('OK');
+      }
+
       await forwardChannelPost(channelPost);
       return res.status(200).send('OK');
  
@@ -2301,4 +2295,77 @@ module.exports = async (req, res) => {
   }
  
   return res.status(200).send('OK');
+};
+
+// Procesador de álbumes llamado por el cron de Supabase.
+module.exports.processChannelAlbums = async function processChannelAlbums() {
+  const ready = await sbRpc('tg_list_ready_channel_media_albums', {
+    p_quiet_seconds: 12,
+    p_limit: 10
+  });
+
+  const results = [];
+  for (const entry of (Array.isArray(ready) ? ready : [])) {
+    const chatId = Number(entry.chat_id);
+    const mediaGroupId = String(entry.media_group_id);
+    const messages = await sbRpc('tg_claim_channel_media_album', {
+      p_chat_id: chatId,
+      p_media_group_id: mediaGroupId,
+      p_quiet_seconds: 12
+    });
+    if (!Array.isArray(messages) || messages.length === 0) continue;
+
+    let completed = false;
+    try {
+      const ordered = [...messages].sort((a, b) => a.message_id - b.message_id);
+      const sectionSource = ordered.find(item => getExplicitChannelSection(item));
+
+      if (!sectionSource) {
+        console.error('[REENVIO ALBUM BLOQUEADO] Falta cabecera de sección:', {
+          mediaGroupId,
+          sourceMessageIds: ordered.map(item => item.message_id),
+          captions: ordered.map(item => item.caption || null),
+          texts: ordered.map(item => item.text || null)
+        });
+        completed = true;
+        results.push({ mediaGroupId, status: 'blocked_missing_section' });
+        continue;
+      }
+
+      const classification = classifyChannelPost(sectionSource);
+      if (classification.ignored) {
+        completed = true;
+        results.push({ mediaGroupId, status: 'ignored', reason: classification.reason });
+        continue;
+      }
+      if (!classification.topicId) {
+        throw new Error('La sección del álbum no tiene un tema de destino explícito.');
+      }
+
+      await repostChannelAlbum(ordered, classification.topicId);
+      completed = true;
+      results.push({
+        mediaGroupId,
+        status: 'sent',
+        sourceMessageIds: ordered.map(item => item.message_id),
+        total: ordered.length,
+        topicId: classification.topicId
+      });
+    } catch (error) {
+      console.error('[REENVIO ALBUM WORKER ERROR]', {
+        mediaGroupId,
+        chatId,
+        message: error.message,
+        code: error.code || null
+      });
+      results.push({ mediaGroupId, status: 'error', message: error.message });
+    } finally {
+      await sbRpc('tg_finish_channel_media_album', {
+        p_chat_id: chatId,
+        p_media_group_id: mediaGroupId,
+        p_success: completed
+      });
+    }
+  }
+  return { processed: results.length, results };
 };

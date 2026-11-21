@@ -2318,7 +2318,33 @@ module.exports.processChannelAlbums = async function processChannelAlbums() {
     let completed = false;
     try {
       const ordered = [...messages].sort((a, b) => a.message_id - b.message_id);
-      const sectionSource = ordered.find(item => getExplicitChannelSection(item));
+      let sectionSource = ordered.find(item => getExplicitChannelSection(item));
+
+      // Algunas publicaciones del canal llevan el rótulo de sección en un
+      // mensaje de texto inmediatamente anterior al álbum. Recuperarlo de
+      // la tabla de mensajes del canal, sin deducir el tema por el archivo.
+      if (!sectionSource) {
+        const firstMessageId = Number(ordered[0].message_id);
+        const contextRows = await sbRest(
+          'tg_group_messages?chat_id=eq.' + encodeURIComponent(chatId) +
+          '&message_id=gte.' + Math.max(1, firstMessageId - 3) +
+          '&message_id=lte.' + (firstMessageId + 3) +
+          '&select=message_id,text_content,caption&order=message_id.asc'
+        );
+        const contextCandidates = (Array.isArray(contextRows) ? contextRows : [])
+          .map(row => ({
+            message_id: Number(row.message_id),
+            chat: { id: chatId, type: 'channel' },
+            text: row.text_content || '',
+            caption: row.caption || ''
+          }))
+          .filter(item => getExplicitChannelSection(item))
+          .sort((a, b) =>
+            Math.abs(a.message_id - firstMessageId) -
+            Math.abs(b.message_id - firstMessageId)
+          );
+        sectionSource = contextCandidates[0] || null;
+      }
 
       if (!sectionSource) {
         console.error('[REENVIO ALBUM BLOQUEADO] Falta cabecera de sección:', {

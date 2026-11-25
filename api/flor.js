@@ -3,8 +3,7 @@
 const crypto = require('crypto');
 const TG_TOKEN = process.env.TG_TOKEN;
 const TG_CANAL = process.env.TG_CANAL;
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+const { sbGet, sbRpc } = require('./db');
 
 function verifyTelegramInitData(initData){
   if(!initData) return null;
@@ -28,37 +27,6 @@ function verifyTelegramInitData(initData){
     return JSON.parse(userStr);
   }catch(e){
     return null;
-  }
-}
-
-async function sbGet(path){
-  try{
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
-      headers: {
-        'apikey': SUPABASE_SERVICE_KEY,
-        'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`
-      }
-    });
-    return await r.json();
-  }catch(e){
-    return [];
-  }
-}
-
-async function sbRpc(fn, params){
-  try{
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
-      method: 'POST',
-      headers: {
-        'apikey': SUPABASE_SERVICE_KEY,
-        'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(params)
-    });
-    return await r.json();
-  }catch(e){
-    return { ok: false, error: e.message };
   }
 }
 

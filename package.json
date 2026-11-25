@@ -1,5 +1,8 @@
 {
   "name": "juegosneriumchannel",
   "version": "1.0.1",
-  "private": true
+  "private": true,
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.0"
+  }
 }

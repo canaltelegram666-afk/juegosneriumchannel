@@ -1,6 +1,6 @@
 const TG_TOKEN = process.env.TG_TOKEN;
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+const DATABASE_URL = process.env.DATABASE_URL;
+const { sbRpc, sbRest } = require('./db');
  
 const TG_GROUP = Number(process.env.TG_GROUP || 0);
 const TG_SOURCE_CHANNEL = Number(process.env.TG_SOURCE_CHANNEL || 0);
@@ -39,82 +39,6 @@ function threadOptions(threadId) {
   return threadId
     ? { message_thread_id: threadId }
     : {};
-}
- 
-async function sbRpc(fn, params) {
-  const r = await fetch(
-    `${SUPABASE_URL}/rest/v1/rpc/${fn}`,
-    {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_SERVICE_KEY,
-        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(params)
-    }
-  );
- 
-  const raw = await r.text();
-  let data;
- 
-  try {
-    data = raw ? JSON.parse(raw) : null;
-  } catch {
-    throw new Error('Respuesta inválida de Supabase');
-  }
- 
-  if (!r.ok) {
-    const error = new Error(
-      data?.message || `Error Supabase HTTP ${r.status}`
-    );
- 
-    error.code = data?.code;
-    error.details = data?.details;
-    error.hint = data?.hint;
- 
-    throw error;
-  }
- 
-  return data;
-}
- 
-async function sbRest(path, options = {}) {
-  const r = await fetch(
-    `${SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/${path}`,
-    {
-      ...options,
-      headers: {
-        apikey: SUPABASE_SERVICE_KEY,
-        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
-        'Content-Type': 'application/json',
-        ...(options.headers || {})
-      }
-    }
-  );
- 
-  const raw = await r.text();
-  let data;
- 
-  try {
-    data = raw ? JSON.parse(raw) : null;
-  } catch {
-    throw new Error('Respuesta inválida de Supabase');
-  }
- 
-  if (!r.ok) {
-    const error = new Error(
-      data?.message || `Error Supabase HTTP ${r.status}`
-    );
- 
-    error.code = data?.code;
-    error.details = data?.details;
-    error.hint = data?.hint;
- 
-    throw error;
-  }
- 
-  return data;
 }
  
 function extractUrls(msg) {
@@ -695,7 +619,7 @@ async function persistAndCollectChannelAlbum(msg) {
     p_message: msg
   });
 
-  // Cada actualización renueva updated_at en Supabase. Se deja una ventana
+  // Cada actualización renueva updated_at en Neon. Se deja una ventana
   // breve para que lleguen todos los elementos, sin superar el límite de 10 s de Vercel.
   await sleep(4000);
   const claimed = await sbRpc('tg_claim_channel_media_album', {
@@ -1007,8 +931,8 @@ async function forwardChannelPost(msg) {
     });
   }
  
-  if (!TG_TOKEN || !SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-    throw new Error('Faltan variables de Telegram o Supabase.');
+  if (!TG_TOKEN || !DATABASE_URL) {
+    throw new Error('Faltan variables de Telegram o DATABASE_URL de Neon.');
   }
  
   if (
@@ -1293,7 +1217,7 @@ console.log('[REENVIO DEBUG TEXTO]', {
       sectionName: classification.sectionName || null,
       forwardError: forwardErrorText,
       copyError: copyErrorText,
-      indexedInSupabase: indexed
+      indexedInNeon: indexed
     });
  
   } catch (error) {
@@ -1420,7 +1344,7 @@ async function indexGroupMessage(msg) {
       message_link: messageLink
     };
  
-    console.log('[BUSCADOR] Enviando registro a Supabase', {
+    console.log('[BUSCADOR] Enviando registro a Neon', {
       chatId: msg.chat.id,
       messageId: msg.message_id,
       anonymous: anonymousGroupAdmin
@@ -2297,7 +2221,7 @@ module.exports = async (req, res) => {
   return res.status(200).send('OK');
 };
 
-// Procesador de álbumes llamado por el cron de Supabase.
+// Procesador de álbumes llamado por el cron de Neon.
 module.exports.processChannelAlbums = async function processChannelAlbums() {
   const ready = await sbRpc('tg_list_ready_channel_media_albums', {
     p_quiet_seconds: 12,

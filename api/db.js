@@ -9,7 +9,13 @@ function db() {
 }
 
 const TABLE_FUNCTIONS = new Set(['tg_search_group_messages', 'tg_list_ready_channel_media_albums']);
-const TABLES = new Set(['tg_group_messages', 'gamsgo_auth']);
+const TABLES = new Set([
+  'tg_group_messages',
+  'gamsgo_auth',
+  'flor_users',
+  'pet_users',
+  'pet_total'
+]);
 
 function ident(value) {
   if (!/^[a-z_][a-z0-9_]*$/i.test(String(value))) throw new Error('Identificador SQL no permitido.');
@@ -40,6 +46,7 @@ async function sbRest(path, options = {}) {
     if (['select', 'order', 'limit', 'on_conflict'].includes(key)) continue;
     const col = ident(key);
     if (raw.startsWith('eq.')) where.push(col + ' = ' + bind(raw.slice(3)));
+    else if (raw.startsWith('gt.')) where.push(col + ' > ' + bind(raw.slice(3)));
     else if (raw.startsWith('gte.')) where.push(col + ' >= ' + bind(raw.slice(4)));
     else if (raw.startsWith('lte.')) where.push(col + ' <= ' + bind(raw.slice(4)));
     else throw new Error('Filtro no compatible con Neon: ' + key);

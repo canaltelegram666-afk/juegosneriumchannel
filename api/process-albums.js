@@ -5,10 +5,14 @@ module.exports = async (req, res) => {
     return res.status(405).send('Method Not Allowed');
   }
 
-  const expected = process.env.ALBUM_WORKER_SHARED_SECRET || process.env.SUPABASE_SERVICE_KEY;
-  const supplied = req.headers['x-album-worker-key'];
+  const legacyWorkerKey = process.env.ALBUM_WORKER_SHARED_SECRET || process.env.SUPABASE_SERVICE_KEY;
+  const suppliedWorkerKey = req.headers['x-album-worker-key'];
+  const cronSecret = process.env.CRON_SECRET;
+  const suppliedAuthorization = req.headers.authorization;
+  const authorizedWorker = Boolean(legacyWorkerKey && suppliedWorkerKey === legacyWorkerKey);
+  const authorizedSchedule = Boolean(cronSecret && suppliedAuthorization === 'Bearer ' + cronSecret);
 
-  if (!expected || supplied !== expected) {
+  if (!authorizedWorker && !authorizedSchedule) {
     return res.status(401).send('Unauthorized');
   }
 

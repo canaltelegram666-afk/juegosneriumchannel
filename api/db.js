@@ -14,7 +14,8 @@ const TABLES = new Set([
   'gamsgo_auth',
   'flor_users',
   'pet_users',
-  'pet_total'
+  'pet_total',
+  'pet_minigame_best'
 ]);
 
 function ident(value) {

@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const TG_TOKEN = process.env.TG_TOKEN;
 const TG_GROUP = process.env.TG_GROUP;
-const { sbGet, sbRpc, sbCount } = require('./db');
+const { dbGet, dbRpc, dbCount } = require('./db');
 
 function verifyTelegramInitData(initData){
   if(!initData) return null;
@@ -68,7 +68,7 @@ async function esMiembro(user_id){
 }
 
 async function top5Mascota(){
-  const users = await sbGet('pet_users?points=gt.0&select=first_name,username,points&order=points.desc&limit=5');
+  const users = await dbGet('pet_users?points=gt.0&select=first_name,username,points&order=points.desc&limit=5');
   if(!Array.isArray(users) || users.length === 0){
     return '🐣 <i>Nadie ha participado todavía.</i>\n¡Sé el primero!';
   }
@@ -110,7 +110,7 @@ module.exports = async (req, res) => {
     /* --------- RECORDATORIO AUTOMÁTICO (cron) --------- */
     if(accion === 'recordatorio'){
       const top = await top5Mascota();
-      const totalRow = await sbGet('pet_total?id=eq.1&select=total_points');
+      const totalRow = await dbGet('pet_total?id=eq.1&select=total_points');
       const total = Array.isArray(totalRow) && totalRow.length ? totalRow[0].total_points : 0;
 
       const texto =
@@ -150,7 +150,7 @@ module.exports = async (req, res) => {
 
     /* --------- AVISO MANUAL AL GRUPO --------- */
     if(accion === 'notificar'){
-      const can = await sbRpc('tg_can_notify', { p_telegram_id: userId, p_tipo: 'mascota' });
+      const can = await dbRpc('tg_can_notify', { p_telegram_id: userId, p_tipo: 'mascota' });
       if(can && !can.ok){
         return res.status(200).json({
           ok: false,
@@ -159,13 +159,13 @@ module.exports = async (req, res) => {
         });
       }
 
-      const users = await sbGet(`pet_users?telegram_id=eq.${userId}&select=points`);
+      const users = await dbGet(`pet_users?telegram_id=eq.${userId}&select=points`);
       if(!Array.isArray(users) || users.length === 0){
         return res.status(200).json({ ok: false, error: 'no_registered' });
       }
       const miPuntos = users[0].points || 0;
 
-      const ranking = (await sbCount('pet_users', 'points', 'gt', miPuntos)) + 1;
+      const ranking = (await dbCount('pet_users', 'points', 'gt', miPuntos)) + 1;
 
       const texto =
         `👤 <b>${nombreCompleto}</b> (${usuario})\n` +
@@ -174,7 +174,7 @@ module.exports = async (req, res) => {
         `🐉 ¡Sigue haciendo crecer al dragón!`;
 
       const result = await tgSend(TG_GROUP, texto);
-      await sbRpc('tg_mark_notified', { p_telegram_id: userId, p_tipo: 'mascota' });
+      await dbRpc('tg_mark_notified', { p_telegram_id: userId, p_tipo: 'mascota' });
 
       return res.status(200).json({ ok: true, result });
     }

@@ -1779,6 +1779,8 @@ async function sendTelegram(chatId, text, extra = {}) {
 // =========================================================
  
 module.exports = async (req, res) => {
+  if (process.env.VERCEL_ENV === 'preview') return res.status(404).send('Not Found');
+
  
   if (req.method !== 'POST') {
     return res.status(200).send('OK');

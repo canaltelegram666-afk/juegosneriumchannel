@@ -69,3 +69,7 @@ Use the existing Neon preview branch for validation, not the live main branch. E
 - A regular Cloudflare API token is not the same as a Workers Builds deployment token. In one of these Worker's Cloudflare dashboards, open **Settings → Builds → API token** and create/select a Build token. Once created, it should appear in `GET /accounts/{account_id}/builds/tokens`.
 - The planned Builds configuration will use `main` as the production branch, with production deploys disabled during this migration; `cloudflare/migration-baseline` will be tested as a Preview branch only.
 - Vercel remains production. No DNS, domain, Telegram webhook, or production cutover is included.
+
+## Cloudflare preview pipeline
+
+Workers Builds is connected to this repository. Automatic builds and Previews are enabled for all four Workers. Production branch is `main`; the migration branch `cloudflare/migration-baseline` is reserved for Preview builds. Each Worker has its own root directory and runs `npx wrangler preview --config wrangler.jsonc` for previews. No production branch was changed.

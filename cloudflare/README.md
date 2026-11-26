@@ -1,48 +1,57 @@
 # NERIUM Community and Games — Cloudflare Workers
 
-The games repository now contains four separate Worker configurations:
+The repository contains four independent Workers. Each has its own entrypoint, Wrangler config, package and deployment root.
 
-- nerium-community: Telegram community bot/webhook, channel processing and album cron.
-- nerium-game: shared game API and common game operations.
-- nerium-flor: Flor del Dinero web app and Flor-specific API.
-- nerium-mascota: Mascota del Grupo web app and Mascota-specific API.
+| Worker | Root directory | Purpose |
+|---|---|---|
+| `nerium-community` | `/cloudflare/nerium-community` | Telegram community bot, menu and album cron |
+| `nerium-game` | `/cloudflare/nerium-game` | Shared Telegram WebApp authentication and game API |
+| `nerium-flor` | `/cloudflare/nerium-flor` | Flor page, Flor API and Game service binding |
+| `nerium-mascota` | `/cloudflare/nerium-mascota` | Mascota page, Mascota API and Game service binding |
 
-Each Worker is an independent Cloudflare resource with its own Wrangler config and entrypoint. This branch currently contains health-only migration scaffolds; the existing Vercel handlers and static HTML have not yet been ported.
+Each Worker uses:
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy --config wrangler.jsonc`
+- Preview command: `npx wrangler preview`
 
-## Secret mapping (names only)
+## Runtime variables and secrets
 
 ### Community
-- DATABASE_URL
-- TG_TOKEN
-- TG_GROUP
-- TG_SOURCE_CHANNEL
-- TG_FORWARD_ENABLED
-- CRON_SECRET
-- GAMSGO_VIEW_ID
-- GAMSGO_SUBSCRIPTION_ID
-- GAMSGO_TOPIC_ID
+- `DATABASE_URL` — Neon role `community_app`
+- `TG_TOKEN`
+- `TG_GROUP`
+- `TG_SOURCE_CHANNEL`
+- `TG_FORWARD_ENABLED` (ordinary variable)
+- `CRON_SECRET`
+- `GAMSGO_VIEW_ID`
+- `GAMSGO_SUBSCRIPTION_ID`
+- `GAMSGO_TOPIC_ID`
 
 ### Game
-- DATABASE_URL
-- TG_TOKEN
-- TG_GROUP
+- `DATABASE_URL` — Neon community schema role
+- `TG_TOKEN`
+- `TG_GROUP`
 
 ### Flor
-- DATABASE_URL
-- TG_TOKEN
-- TG_CANAL
+- `DATABASE_URL` — Neon community schema role
+- `TG_TOKEN`
+- `TG_CANAL`
+- `CRON_SECRET`
 
 ### Mascota
-- DATABASE_URL
-- TG_TOKEN
-- TG_GROUP
+- `DATABASE_URL` — Neon community schema role
+- `TG_TOKEN`
+- `TG_GROUP`
+- `CRON_SECRET`
 
-Values must be entered as Cloudflare Worker secrets or variables. Never commit credentials.
+Use the existing Neon preview branch for Cloudflare validation, not the live main branch. At production cutover, change the DB URLs to the corresponding main-branch role connections. Enter Telegram/GamsGo secrets directly in Cloudflare; never commit them.
 
-## Current status
+## Implementation status
 
-- Four independent Worker resources created in Cloudflare.
-- workers.dev enabled for all four.
-- Health-only scaffolds deployed.
-- Production web pages, bot webhook and album schedule remain on Vercel.
-- GitHub/Cloudflare Builds integration is not connected yet.
+- Community: full Telegram webhook handler and album processor ported; scheduled every 15 minutes.
+- Game: shared Neon-backed Telegram WebApp API ported.
+- Flor: Flor API, static Mini App, and Game service binding ported.
+- Mascota: Mascota API, static Mini App, group notifications, and Game service binding ported.
+- Mascota progress notification button repaired in the Cloudflare copy.
+- Worker Build configurations and runtime secrets still need setup.
+- All Vercel domains, webhooks and production traffic remain unchanged.

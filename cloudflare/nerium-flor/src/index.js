@@ -1,27 +1,14 @@
-// Cloudflare migration baseline for NERIUM FLOR.
-// Application routes are intentionally disabled until their Vercel handlers
-// are ported and tested. Do not point production traffic here yet.
-export default {
-  async fetch(request) {
-    const url = new URL(request.url);
-    const headers = {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
-      "x-nerium-service": "nerium-flor"
-    };
-    if (url.pathname === "/health") {
-      return Response.json({
-        ok: true,
-        service: "NERIUM FLOR",
-        state: "migration_scaffold",
-        ready: false,
-        productionCutover: false
-      }, { headers });
-    }
-    return Response.json({
-      ok: false,
-      service: "NERIUM FLOR",
-      error: "migration_not_ready"
-    }, { status: 503, headers });
-  }
-};
+import { neon } from "@neondatabase/serverless";
+function sqlFor(env){if(!env.DATABASE_URL)throw new Error("DATABASE_URL is not configured");return neon(env.DATABASE_URL)}
+function ident(v){if(!/^[a-z_][a-z0-9_]*$/i.test(String(v)))throw new Error("Invalid SQL identifier");return '"'+v+'"'}
+async function dbRpc(env,fn,params={}){const entries=Object.entries(params),values=entries.map(([,v])=>v),marks=values.map((_,i)=>"$"+(i+1)).join(",");const rows=await sqlFor(env).query("SELECT community."+ident(fn)+"("+marks+") AS result",values);return rows[0]?.result??null}
+async function dbGet(env,path){const [table,query=""]=String(path).split("?");if(table!=="flor_users")throw new Error("Table not allowed");const p=new URLSearchParams(query),values=[],where=[];for(const [k,v]of p){if(k==="select")continue;if(v.startsWith("eq.")){values.push(v.slice(3));where.push(ident(k)+" = $"+values.length)}else throw new Error("Unsupported filter")}const cols=(p.get("select")||"*")==="*"?"*":p.get("select").split(",").map(x=>ident(x.trim())).join(",");return sqlFor(env).query("SELECT "+cols+' FROM community."'+table+'"'+(where.length?" WHERE "+where.join(" AND "):""),values)}
+async function hmac(keyBytes,message){const key=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(message)))}
+const hex=b=>[...b].map(x=>x.toString(16).padStart(2,"0")).join("");
+function same(a,b){if(!/^[0-9a-f]{64}$/i.test(a)||! /^[0-9a-f]{64}$/i.test(b))return false;let n=0;for(let i=0;i<64;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0}
+async function verify(initData,token){if(!initData||!token)return null;try{const p=new URLSearchParams(initData),hash=p.get("hash");if(!hash)return null;p.delete("hash");const check=[...p.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");const secret=await hmac(new TextEncoder().encode("WebAppData"),token),expected=hex(await hmac(secret,check));if(!same(hash,expected))return null;const date=Number(p.get("auth_date")||0),now=Math.floor(Date.now()/1000);if(!date||date>now+60||now-date>86400)return null;return JSON.parse(p.get("user")||"null")}catch{return null}}
+async function tgSend(env,chat,text){const r=await fetch("https://api.telegram.org/bot"+env.TG_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:chat,text,parse_mode:"HTML",disable_web_page_preview:true})});return r.json()}
+function json(data,status=200){return Response.json(data,{status,headers:{"cache-control":"no-store","access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, OPTIONS","access-control-allow-headers":"Content-Type, Authorization"}})}
+async function handleFlor(request,env){if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"Content-Type, Authorization"}});if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);try{const body=await request.json(),{accion,initData,mensaje}=body;if(accion==="recordatorio"||mensaje){if(!env.CRON_SECRET||request.headers.get("authorization")!=="Bearer "+env.CRON_SECRET)return json({ok:false,error:"unauthorized"},401);if(accion==="recordatorio"){const text="💧 <b>¡Recuerda regar tu Flor del Dinero!</b>\n\n🌱 Vuelve al juego y hazla crecer. Si mantienes la racha,\nlos puntos y niveles suben más rápido.\n\n👉 Abre el bot y riega tu planta";return json(await tgSend(env,env.TG_CANAL,text))}return json(await tgSend(env,env.TG_CANAL,mensaje))}
+const user=await verify(initData,env.TG_TOKEN);if(!user?.id)return json({ok:false,error:"telegram_auth_required"},401);if(accion==="notificar"){const can=await dbRpc(env,"tg_can_notify",{p_telegram_id:user.id,p_tipo:"flor"});if(can&&!can.ok)return json({ok:false,reason:"cooldown",next_ms:can.next_ms});const rows=await dbGet(env,"flor_users?telegram_id=eq."+Number(user.id)+"&select=riegos,racha");if(!rows.length)return json({ok:false,error:"no_registered"});const {riegos,racha}=rows[0],nivel=Math.floor(Number(riegos||0)/5)+1,nombre=[user.first_name,user.last_name].filter(Boolean).join(" ")||"Usuario",usuario=user.username?"@"+user.username:"sin usuario";const text="👤 <b>"+nombre+"</b> ("+usuario+")\n🏆 Nivel: <b>"+nivel+"</b>\n💧 Riegos totales: <b>"+riegos+"</b>\n🔥 Racha: <b>"+racha+" día"+(racha===1?"":"s")+"</b>\n\n¿Ya regaste tu flor hoy? 🌱";const result=await tgSend(env,env.TG_CANAL,text);if(result.ok)await dbRpc(env,"tg_mark_notified",{p_telegram_id:user.id,p_tipo:"flor"});return json({ok:!!result.ok,result})}return json({ok:false,error:"unknown_action"},400)}catch(error){console.error("[NERIUM FLOR]",error?.message||"service error");return json({ok:false,error:"service_unavailable"},503)}}
+export default {async fetch(request,env){const url=new URL(request.url);if(url.pathname==="/health")return json({ok:true,service:"NERIUM FLOR",configured:!!(env.DATABASE_URL&&env.TG_TOKEN&&env.TG_CANAL),ready:!!(env.DATABASE_URL&&env.TG_TOKEN&&env.TG_CANAL)});if(url.pathname==="/api/flor")return handleFlor(request,env);if(url.pathname==="/api/game")return env.GAME_API.fetch(new Request(new URL("/api/game",request.url),request));return env.ASSETS.fetch(request)}};

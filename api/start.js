@@ -1955,7 +1955,7 @@ module.exports = async (req, res) => {
   const texto = (msg.text || '').trim();
   const threadId = msg.message_thread_id || null;
  
-  const baseUrl = 'https://juegosneriumchannel.netlify.app';
+  const baseUrl = 'https://flor-bot.vercel.app';
  
   const gamesMenuButton = msg.chat.type === 'private'
     ? {

@@ -15,7 +15,7 @@ module.exports = async function handler(req, res) {
       ok: true,
       database: 'connected',
       provider: 'Neon',
-      checks: { florRpc: true, florTable: true, mascotaTable: true, mascotaTotals: true }
+      checks: { florRpc: true, florTable: true, mascotaTable: true, mascotaTotals: true, telegramBotConfigured: !!process.env.TG_TOKEN, telegramGroupConfigured: !!process.env.TG_GROUP }
     });
   } catch (error) {
     console.error('[HEALTH] Neon readiness check failed:', error.message);

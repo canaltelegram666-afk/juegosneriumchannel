@@ -22,7 +22,7 @@ function ident(value) {
   return '"' + value + '"';
 }
 
-async function sbRpc(fn, params = {}) {
+async function dbRpc(fn, params = {}) {
   const entries = Object.entries(params);
   const values = entries.map(([, value]) => value);
   const placeholders = values.map((_, i) => '$' + (i + 1)).join(',');
@@ -34,7 +34,7 @@ async function sbRpc(fn, params = {}) {
   return rows[0]?.result ?? null;
 }
 
-async function sbRest(path, options = {}) {
+async function dbRest(path, options = {}) {
   const [tableName, queryString = ''] = String(path).split('?');
   if (!TABLES.has(tableName)) throw new Error('Tabla no permitida en Neon: ' + tableName);
   const table = 'community.' + ident(tableName);
@@ -95,11 +95,11 @@ async function sbRest(path, options = {}) {
   throw new Error('Método no compatible con Neon: ' + method);
 }
 
-async function sbGet(path) {
-  return sbRest(path, { method: 'GET' });
+async function dbGet(path) {
+  return dbRest(path, { method: 'GET' });
 }
 
-async function sbCount(tableName, column, operator, value) {
+async function dbCount(tableName, column, operator, value) {
   if (tableName !== 'pet_users' || column !== 'points' || operator !== 'gt') {
     throw new Error('Consulta de recuento no permitida.');
   }
@@ -107,4 +107,4 @@ async function sbCount(tableName, column, operator, value) {
   return Number(rows[0]?.count || 0);
 }
 
-module.exports = { sbRpc, sbRest, sbGet, sbCount };
+module.exports = { dbRpc, dbRest, dbGet, dbCount };

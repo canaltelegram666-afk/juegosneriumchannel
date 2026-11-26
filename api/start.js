@@ -1,6 +1,6 @@
 const TG_TOKEN = process.env.TG_TOKEN;
 const DATABASE_URL = process.env.DATABASE_URL;
-const { sbRpc, sbRest } = require('./db');
+const { dbRpc, dbRest } = require('./db');
  
 const TG_GROUP = Number(process.env.TG_GROUP || 0);
 const TG_SOURCE_CHANNEL = Number(process.env.TG_SOURCE_CHANNEL || 0);
@@ -440,7 +440,7 @@ async function reserveChannelPost(msg) {
     message_link: buildMessageLink(msg.chat, msg.message_id)
   };
  
-  const inserted = await sbRest(
+  const inserted = await dbRest(
     'tg_group_messages?on_conflict=chat_id,message_id',
     {
       method: 'POST',
@@ -455,7 +455,7 @@ async function reserveChannelPost(msg) {
 }
  
 async function releaseChannelPostReservation(messageId) {
-  await sbRest(
+  await dbRest(
     `tg_group_messages?chat_id=eq.${encodeURIComponent(TG_SOURCE_CHANNEL)}&message_id=eq.${encodeURIComponent(messageId)}`,
     {
       method: 'DELETE',
@@ -612,7 +612,7 @@ async function repostChannelAlbum(messages, topicId) {
 
 async function persistAndCollectChannelAlbum(msg) {
   const mediaGroupId = String(msg.media_group_id);
-  await sbRpc('tg_store_channel_media_album_item', {
+  await dbRpc('tg_store_channel_media_album_item', {
     p_chat_id: Number(msg.chat.id),
     p_media_group_id: mediaGroupId,
     p_message_id: Number(msg.message_id),
@@ -622,7 +622,7 @@ async function persistAndCollectChannelAlbum(msg) {
   // Cada actualización renueva updated_at en Neon. Se deja una ventana
   // breve para que lleguen todos los elementos, sin superar el límite de 10 s de Vercel.
   await sleep(4000);
-  const claimed = await sbRpc('tg_claim_channel_media_album', {
+  const claimed = await dbRpc('tg_claim_channel_media_album', {
     p_chat_id: Number(msg.chat.id),
     p_media_group_id: mediaGroupId,
     p_quiet_seconds: 3
@@ -632,7 +632,7 @@ async function persistAndCollectChannelAlbum(msg) {
 }
 
 async function finishChannelAlbum(msg, success) {
-  await sbRpc('tg_finish_channel_media_album', {
+  await dbRpc('tg_finish_channel_media_album', {
     p_chat_id: Number(msg.chat.id),
     p_media_group_id: String(msg.media_group_id),
     p_success: Boolean(success)
@@ -1350,7 +1350,7 @@ async function indexGroupMessage(msg) {
       anonymous: anonymousGroupAdmin
     });
  
-    await sbRest(
+    await dbRest(
       'tg_group_messages?on_conflict=chat_id,message_id',
       {
         method: 'POST',
@@ -1382,7 +1382,7 @@ async function indexGroupMessage(msg) {
 }
  
 async function searchGroupMessage(chatId, query) {
-  const rows = await sbRpc(
+  const rows = await dbRpc(
     'tg_search_group_messages',
     {
       p_chat_id: chatId,
@@ -1538,7 +1538,7 @@ async function handleBusco(msg, query) {
 // =========================================================
  
 async function getGamsgoRow() {
-  const rows = await sbRest(
+  const rows = await dbRest(
     'gamsgo_auth?id=eq.main&select=*&limit=1'
   );
  
@@ -1546,7 +1546,7 @@ async function getGamsgoRow() {
 }
  
 async function saveGamsgoRow(data) {
-  return sbRest(
+  return dbRest(
     'gamsgo_auth?on_conflict=id',
     {
       method: 'POST',
@@ -1810,7 +1810,7 @@ module.exports = async (req, res) => {
     if (data.startsWith('verify_')) {
       const code = data.replace('verify_', '');
  
-      await sbRpc('tg_create_weblogin', {
+      await dbRpc('tg_create_weblogin', {
         p_code: code,
         p_telegram_id: user.id,
         p_username: user.username || '',
@@ -1882,15 +1882,25 @@ module.exports = async (req, res) => {
  
     try {
       if (channelPost.media_group_id) {
-        await sbRpc('tg_store_channel_media_album_item', {
+        await dbRpc('tg_store_channel_media_album_item', {
           p_chat_id: Number(channelPost.chat.id),
           p_media_group_id: String(channelPost.media_group_id),
           p_message_id: Number(channelPost.message_id),
           p_message: channelPost
         });
-        console.log('[REENVIO] Elemento de álbum guardado en cola:', {
+        console.log('[REENVIO] Elemento de álbum guardado en Neon:', {
           mediaGroupId: channelPost.media_group_id,
           messageId: channelPost.message_id
+        });
+
+        // El webhook espera a que termine de llegar el grupo de medios y lo
+        // procesa directamente; ya no depende de un cron alojado en la base de datos.
+        await sleep(4000);
+        const albumResult = await module.exports.processChannelAlbums(3);
+        console.log('[REENVIO] Procesamiento de álbum desde webhook:', {
+          mediaGroupId: channelPost.media_group_id,
+          processed: albumResult.processed,
+          results: albumResult.results.map(item => item.status)
         });
         return res.status(200).send('OK');
       }
@@ -2028,7 +2038,7 @@ module.exports = async (req, res) => {
     try {
       validateGamsgoConfig();
  
-      const allowed = await sbRpc(
+      const allowed = await dbRpc(
         'tg_gamsgo_claim_request',
         {
           p_telegram_id: msg.from.id,
@@ -2222,9 +2232,10 @@ module.exports = async (req, res) => {
 };
 
 // Procesador de álbumes llamado por el cron de Neon.
-module.exports.processChannelAlbums = async function processChannelAlbums() {
-  const ready = await sbRpc('tg_list_ready_channel_media_albums', {
-    p_quiet_seconds: 12,
+module.exports.processChannelAlbums = async function processChannelAlbums(quietSeconds = 12) {
+  const safeQuietSeconds = Math.max(3, Math.min(60, Math.trunc(Number(quietSeconds) || 12)));
+  const ready = await dbRpc('tg_list_ready_channel_media_albums', {
+    p_quiet_seconds: safeQuietSeconds,
     p_limit: 10
   });
 
@@ -2232,10 +2243,10 @@ module.exports.processChannelAlbums = async function processChannelAlbums() {
   for (const entry of (Array.isArray(ready) ? ready : [])) {
     const chatId = Number(entry.chat_id);
     const mediaGroupId = String(entry.media_group_id);
-    const messages = await sbRpc('tg_claim_channel_media_album', {
+    const messages = await dbRpc('tg_claim_channel_media_album', {
       p_chat_id: chatId,
       p_media_group_id: mediaGroupId,
-      p_quiet_seconds: 12
+      p_quiet_seconds: safeQuietSeconds
     });
     if (!Array.isArray(messages) || messages.length === 0) continue;
 
@@ -2249,7 +2260,7 @@ module.exports.processChannelAlbums = async function processChannelAlbums() {
       // la tabla de mensajes del canal, sin deducir el tema por el archivo.
       if (!sectionSource) {
         const firstMessageId = Number(ordered[0].message_id);
-        const contextRows = await sbRest(
+        const contextRows = await dbRest(
           'tg_group_messages?chat_id=eq.' + encodeURIComponent(chatId) +
           '&message_id=gte.' + Math.max(1, firstMessageId - 3) +
           '&message_id=lte.' + (firstMessageId + 3) +
@@ -2310,7 +2321,7 @@ module.exports.processChannelAlbums = async function processChannelAlbums() {
       });
       results.push({ mediaGroupId, status: 'error', message: error.message });
     } finally {
-      await sbRpc('tg_finish_channel_media_album', {
+      await dbRpc('tg_finish_channel_media_album', {
         p_chat_id: chatId,
         p_media_group_id: mediaGroupId,
         p_success: completed

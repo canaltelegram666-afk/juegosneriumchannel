@@ -2138,7 +2138,7 @@ module.exports = async (req, res) => {
         chatId,
         '🔐 <b>Verificación de identidad</b>\n\n' +
         'Este comando se usa para verificar tu cuenta desde el navegador.\n\n' +
-        '👉 Ve a <b>juegosneriumchannel.netlify.app</b>, pulsa "Jugar con Telegram" y sigue las instrucciones.',
+        '👉 Ve a <b>flor-bot.vercel.app</b>, pulsa "Jugar con Telegram" y sigue las instrucciones.',
         {
           disable_web_page_preview: true
         }

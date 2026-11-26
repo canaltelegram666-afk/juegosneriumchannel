@@ -17,7 +17,11 @@ module.exports = async function handler(req, res) {
       groupConfigured: !!process.env.TG_GROUP,
       botConnected: false,
       groupAccessible: false,
-      botIsAdmin: false
+      botIsAdmin: false,
+      webhookConfigured: false,
+      webhookHost: null,
+      webhookPendingUpdates: 0,
+      webhookHasError: false
     };
     if (telegram.botConfigured && telegram.groupConfigured) {
       try {
@@ -34,6 +38,15 @@ module.exports = async function handler(req, res) {
           telegram.botIsAdmin = !!(telegram.groupAccessible &&
             ['administrator', 'creator'].includes(member.result.status));
         }
+        const webhookResponse = await fetch('https://api.telegram.org/bot' + process.env.TG_TOKEN + '/getWebhookInfo');
+        const webhook = await webhookResponse.json();
+        if (webhookResponse.ok && webhook.ok) {
+          const webhookUrl = webhook.result?.url || '';
+          telegram.webhookConfigured = !!webhookUrl;
+          try { telegram.webhookHost = webhookUrl ? new URL(webhookUrl).host : null; } catch (_) {}
+          telegram.webhookPendingUpdates = Number(webhook.result?.pending_update_count || 0);
+          telegram.webhookHasError = !!webhook.result?.last_error_date;
+        }
       } catch (telegramError) {
         console.error('[HEALTH] Telegram connectivity check failed:', telegramError.message);
       }
@@ -42,7 +55,7 @@ module.exports = async function handler(req, res) {
       ok: true,
       database: 'connected',
       provider: 'Neon',
-      checks: { florRpc: true, florTable: true, mascotaTable: true, mascotaTotals: true, minigameTable: true, telegramBotConfigured: telegram.botConfigured, telegramGroupConfigured: telegram.groupConfigured, telegramBotConnected: telegram.botConnected, telegramGroupAccessible: telegram.groupAccessible, telegramBotAdmin: telegram.botIsAdmin }
+      checks: { florRpc: true, florTable: true, mascotaTable: true, mascotaTotals: true, minigameTable: true, telegramBotConfigured: telegram.botConfigured, telegramGroupConfigured: telegram.groupConfigured, telegramBotConnected: telegram.botConnected, telegramGroupAccessible: telegram.groupAccessible, telegramBotAdmin: telegram.botIsAdmin, telegramWebhookConfigured: telegram.webhookConfigured, telegramWebhookHost: telegram.webhookHost, telegramWebhookPendingUpdates: telegram.webhookPendingUpdates, telegramWebhookHasError: telegram.webhookHasError }
     });
   } catch (error) {
     console.error('[HEALTH] Neon readiness check failed:', error.message);

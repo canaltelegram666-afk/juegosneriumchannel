@@ -1957,7 +1957,7 @@ module.exports = async (req, res) => {
   const texto = (msg.text || '').trim();
   const threadId = msg.message_thread_id || null;
  
-  const baseUrl = 'https://flor-bot.vercel.app';
+  const baseUrl = 'https://nerium-community.canaltelegram666.workers.dev';
  
   const gamesMenuButton = msg.chat.type === 'private'
     ? {

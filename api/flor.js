@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const TG_TOKEN = process.env.TG_TOKEN;
 const TG_CANAL = process.env.TG_CANAL;
-const { sbGet, sbRpc } = require('./db');
+const { dbGet, dbRpc } = require('./db');
 
 function verifyTelegramInitData(initData){
   if(!initData) return null;
@@ -106,7 +106,7 @@ module.exports = async (req, res) => {
         return res.status(200).json({ ok: false, error: 'Identidad no verificada' });
       }
 
-      const can = await sbRpc('tg_can_notify', { p_telegram_id: userId, p_tipo: 'flor' });
+      const can = await dbRpc('tg_can_notify', { p_telegram_id: userId, p_tipo: 'flor' });
       if(can && !can.ok){
         return res.status(200).json({
           ok: false,
@@ -115,7 +115,7 @@ module.exports = async (req, res) => {
         });
       }
 
-      const users = await sbGet(`flor_users?telegram_id=eq.${userId}&select=riegos,racha`);
+      const users = await dbGet(`flor_users?telegram_id=eq.${userId}&select=riegos,racha`);
       if(!Array.isArray(users) || users.length === 0){
         return res.status(200).json({ ok: false, error: 'no_registered' });
       }
@@ -134,7 +134,7 @@ module.exports = async (req, res) => {
         `¿Ya regaste tu flor hoy? 🌱`;
 
       const result = await tgSend(TG_CANAL, texto);
-      await sbRpc('tg_mark_notified', { p_telegram_id: userId, p_tipo: 'flor' });
+      await dbRpc('tg_mark_notified', { p_telegram_id: userId, p_tipo: 'flor' });
 
       return res.status(200).json({ ok: true, result });
     }

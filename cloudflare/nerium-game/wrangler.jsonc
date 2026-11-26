@@ -10,5 +10,9 @@
   "observability": {
     "enabled": true
   },
-  "previews": {}
+  "previews": {
+    "vars": {
+      "APP_ENV": "preview"
+    }
+  }
 }

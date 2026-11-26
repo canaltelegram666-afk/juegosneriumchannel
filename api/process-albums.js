@@ -5,7 +5,7 @@ module.exports = async (req, res) => {
     return res.status(405).send('Method Not Allowed');
   }
 
-  const expected = process.env.SUPABASE_SERVICE_KEY;
+  const expected = process.env.ALBUM_WORKER_SHARED_SECRET || process.env.SUPABASE_SERVICE_KEY;
   const supplied = req.headers['x-album-worker-key'];
 
   if (!expected || supplied !== expected) {

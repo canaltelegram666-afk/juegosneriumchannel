@@ -81,6 +81,8 @@ async function top5Mascota(){
 }
 
 module.exports = async (req, res) => {
+  if (process.env.VERCEL_ENV === 'preview') return res.status(404).json({ ok: false, error: 'not_available_in_preview' });
+
 
   /* =========================================================
      ✅ PRIMERO: CORS + OPTIONS

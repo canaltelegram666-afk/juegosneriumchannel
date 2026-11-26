@@ -1779,6 +1779,8 @@ async function sendTelegram(chatId, text, extra = {}) {
 // =========================================================
  
 module.exports = async (req, res) => {
+  if (process.env.VERCEL_ENV === 'preview') return res.status(404).send('Not Found');
+
  
   if (req.method !== 'POST') {
     return res.status(200).send('OK');
@@ -1955,7 +1957,7 @@ module.exports = async (req, res) => {
   const texto = (msg.text || '').trim();
   const threadId = msg.message_thread_id || null;
  
-  const baseUrl = 'https://juegosneriumchannel.netlify.app';
+  const baseUrl = 'https://flor-bot.vercel.app';
  
   const gamesMenuButton = msg.chat.type === 'private'
     ? {
@@ -2135,8 +2137,8 @@ module.exports = async (req, res) => {
       await sendTelegram(
         chatId,
         '🔐 <b>Verificación de identidad</b>\n\n' +
-        'Este comando se usa para verificar tu cuenta desde el navegador.\n\n' +
-        '👉 Ve a <b>juegosneriumchannel.netlify.app</b>, pulsa "Jugar con Telegram" y sigue las instrucciones.',
+        'Este comando valida sesiones iniciadas desde el navegador.\n\n' +
+        '👉 Para jugar desde Telegram, escribe /juegos y abre el botón del menú.',
         {
           disable_web_page_preview: true
         }

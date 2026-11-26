@@ -9,10 +9,10 @@ This repository contains four independent Workers. Each has its own entrypoint, 
 | `nerium-flor` | `/cloudflare/nerium-flor` | Flor page, Flor API and Game service binding |
 | `nerium-mascota` | `/cloudflare/nerium-mascota` | Mascota page, Mascota API and Game service binding |
 
-Each Worker uses:
-- Build command: `npm run build` (Wrangler dry-run)
-- Production deploy command: `npx wrangler deploy --config wrangler.jsonc`
-- Preview deploy command: `npx wrangler preview --config wrangler.jsonc`
+Repository connection: `cdb7eeeb-6a73-4a56-a7bc-e79f7890bb0c`  
+Build command for each Worker: `npm run build`  
+Preview deploy command: `npx wrangler preview --config wrangler.jsonc`  
+Production deploy command: `npx wrangler deploy --config wrangler.jsonc`
 
 ## Migrated source
 
@@ -25,8 +25,8 @@ The branch `cloudflare/migration-baseline` contains:
 
 ## Validation
 
-All four Worker dry-run builds passed on 2026-11-26:
-https://github.com/canaltelegram666-afk/juegosneriumchannel/actions/runs/45885085045
+All four Worker dry-run builds passed:
+https://github.com/canaltelegram666-afk/juegosneriumchannel/actions/runs/45885320504
 
 The check installs dependencies, checks entrypoint syntax, and runs `wrangler deploy --dry-run` for each Worker. This verifies packaging/build only; it is not a remote runtime or integration test.
 
@@ -62,11 +62,10 @@ The check installs dependencies, checks entrypoint syntax, and runs `wrangler de
 
 Use the existing Neon preview branch for validation, not the live main branch. Enter Telegram/GamsGo secrets directly in Cloudflare; never commit them.
 
-## Deployment gate
+## Workers Builds status
 
-- The four Workers currently deployed in Cloudflare are still the `migration_scaffold` versions. The migrated source in this branch has not been deployed.
-- Cloudflare currently reports **zero Workers Build tokens** and **no Builds configuration** for these Workers.
-- The account's Cloudflare connection is OAuth-only and cannot access the API-token management endpoint required to create the Build credential.
-- The Worker subdomains are enabled, but preview subdomains are disabled.
-- Create a Workers Builds API token in the Cloudflare dashboard, connect this repository, and configure the preview branch before deploying the migrated source.
-- Keep the PR draft and all Vercel production routes/webhooks unchanged until preview runtime tests pass.
+- GitHub repository connection was successfully created/updated in Cloudflare.
+- The Cloudflare Builds API currently returns **zero Build tokens** for this account, and no Build configuration exists for these four Workers.
+- A regular Cloudflare API token is not the same as a Workers Builds deployment token. In one of these Worker's Cloudflare dashboards, open **Settings → Builds → API token** and create/select a Build token. Once created, it should appear in `GET /accounts/{account_id}/builds/tokens`.
+- The planned Builds configuration will use `main` as the production branch, with production deploys disabled during this migration; `cloudflare/migration-baseline` will be tested as a Preview branch only.
+- Vercel remains production. No DNS, domain, Telegram webhook, or production cutover is included.

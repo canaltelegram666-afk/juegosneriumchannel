@@ -7,6 +7,17 @@
     "nodejs_compat"
   ],
   "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "services": [
+    {
+      "binding": "GAME_API",
+      "service": "nerium-game"
+    }
+  ],
   "observability": {
     "enabled": true
   }

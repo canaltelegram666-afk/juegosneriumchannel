@@ -1,0 +1,46 @@
+name: Cloudflare Worker checks
+
+on:
+  push:
+    branches: [cloudflare/migration-baseline]
+    paths:
+      - "cloudflare/nerium-community/**"
+      - "cloudflare/nerium-game/**"
+      - "cloudflare/nerium-flor/**"
+      - "cloudflare/nerium-mascota/**"
+      - ".github/workflows/cloudflare-workers.yml"
+  pull_request:
+    paths:
+      - "cloudflare/nerium-community/**"
+      - "cloudflare/nerium-game/**"
+      - "cloudflare/nerium-flor/**"
+      - "cloudflare/nerium-mascota/**"
+      - ".github/workflows/cloudflare-workers.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  workers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        worker:
+          - nerium-community
+          - nerium-game
+          - nerium-flor
+          - nerium-mascota
+    defaults:
+      run:
+        working-directory: cloudflare/${{ matrix.worker }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cloudflare/${{ matrix.worker }}/package.json
+      - run: npm install --no-audit --no-fund
+      - run: node --check src/index.js
+      - run: npm run build

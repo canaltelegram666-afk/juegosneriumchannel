@@ -1,4 +1,4 @@
-import startHandler from "./api/start.js";
+import startHandler from "./api/start.cjs";
 function makeResponse() {
   let status = 200;
   return {

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "deploy": "wrangler deploy --config wrangler.jsonc"
+    "deploy": "wrangler deploy --config wrangler.jsonc",
+    "build": "wrangler deploy --dry-run --config wrangler.jsonc"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0"

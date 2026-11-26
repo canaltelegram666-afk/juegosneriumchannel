@@ -27,5 +27,13 @@
         }
       ]
     }
-  ]
+  ],
+  "schedules": {
+    "process-channel-albums-recovery": {
+      "schedule": "*/15 * * * *",
+      "timezone": "UTC",
+      "path": "/api/process-albums",
+      "requestMethod": "POST"
+    }
+  }
 }

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101a2c">
+<title>Juegos NERIUM</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:26px 18px 36px;background:radial-gradient(ellipse at 50% -10%,#385b78 0,#17243a 44%,#0c1422 100%);color:#f5f8ff;font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;justify-content:center}
+main{width:min(560px,100%);margin:auto}.brand{text-align:center;margin:14px 0 28px}.logo{width:78px;height:78px;margin:0 auto 16px;border-radius:25px;display:grid;place-items:center;background:linear-gradient(145deg,#7dd3fc,#8b9bff);font-size:42px;box-shadow:0 14px 35px #0005}h1{font-size:clamp(30px,8vw,42px);line-height:1.05;margin:0 0 10px;letter-spacing:-1.3px}.sub{margin:0;color:#b9c8dc}
+.games{display:grid;gap:16px}.game{display:grid;grid-template-columns:86px 1fr;gap:16px;align-items:center;text-decoration:none;color:inherit;padding:18px;border-radius:24px;border:1px solid #ffffff20;background:linear-gradient(145deg,#233a52,#18283c);box-shadow:0 14px 36px #0003;transition:transform .16s,border-color .16s}.game:active{transform:scale(.985)}.art{height:86px;width:86px;border-radius:22px;display:grid;place-items:center;font-size:48px;background:radial-gradient(circle at 35% 25%,#d6f6da,#55a879 75%)}.pet .art{background:radial-gradient(circle at 35% 25%,#d7e7ff,#718ed5 75%)}.game h2{font-size:21px;margin:0 0 5px}.game p{margin:0;color:#bdcbe0;font-size:14px}.open{display:inline-block;margin-top:10px;font-size:13px;font-weight:750;color:#a9edc1}.pet .open{color:#bdd0ff}.foot{text-align:center;color:#8495ad;font-size:12px;margin-top:24px}
+@media(max-width:390px){.game{grid-template-columns:70px 1fr;padding:14px;gap:13px}.art{width:70px;height:70px;font-size:40px}}
+</style>
+</head>
+<body>
+<main>
+<header class="brand"><div class="logo">🎮</div><h1>Juegos NERIUM</h1><p class="sub">Elige tu aventura y haz crecer la comunidad</p></header>
+<section class="games" aria-label="Juegos disponibles">
+<a class="game" href="https://nerium-flor.canaltelegram666.workers.dev/"><div class="art">🌱</div><div><h2>La Flor del Dinero</h2><p>Riega tu planta, cuida tu racha y hazla crecer día a día.</p><span class="open">ABRIR JUEGO →</span></div></a>
+<a class="game pet" href="https://nerium-mascota.canaltelegram666.workers.dev/"><div class="art">🐉</div><div><h2>La Mascota del Grupo</h2><p>Cuida al dragón, consigue puntos y participa con el grupo.</p><span class="open">ABRIR JUEGO →</span></div></a>
+</section>
+<p class="foot">NERIUM · Juegos de la comunidad</p>
+</main>
+<script>const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();</script>
+</body></html>

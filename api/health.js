@@ -10,12 +10,13 @@ module.exports = async function handler(req, res) {
     await dbGet('flor_users?select=telegram_id&limit=0');
     await dbGet('pet_users?select=telegram_id&limit=0');
     await dbGet('pet_total?select=id&limit=0');
+    await dbGet('pet_minigame_best?select=telegram_id&limit=0');
     if (!flor || typeof flor.ok !== 'boolean') throw new Error('Flor RPC returned an unexpected response');
     return res.status(200).json({
       ok: true,
       database: 'connected',
       provider: 'Neon',
-      checks: { florRpc: true, florTable: true, mascotaTable: true, mascotaTotals: true, telegramBotConfigured: !!process.env.TG_TOKEN, telegramGroupConfigured: !!process.env.TG_GROUP }
+      checks: { florRpc: true, florTable: true, mascotaTable: true, mascotaTotals: true, minigameTable: true, telegramBotConfigured: !!process.env.TG_TOKEN, telegramGroupConfigured: !!process.env.TG_GROUP }
     });
   } catch (error) {
     console.error('[HEALTH] Neon readiness check failed:', error.message);

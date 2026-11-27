@@ -28,7 +28,7 @@ Secreto `DATABASE_URL`; secreto ya existente `TG_TOKEN`; `CRON_SECRET` para el e
 Secreto `DATABASE_URL`; secreto ya existente `TG_TOKEN` y `CRON_SECRET`. `TG_CANAL` está definido en Wrangler.
 
 ### Dragón del Grupo
-Secreto `DATABASE_URL`; secreto ya existente `TG_TOKEN`. `TG_GROUP` está definido en Wrangler. `CRON_SECRET` solo hace falta si se activa el endpoint de recordatorios.
+Añadir los secretos `DATABASE_URL` y `TG_TOKEN` al nuevo Worker `nerium-dragon`. `TG_GROUP` está definido en Wrangler. `CRON_SECRET` solo hace falta si se activa el endpoint de recordatorios.
 
 Usar el rol de Neon `community_app` con privilegios mínimos sobre el esquema `community`. El secreto `DATABASE_URL` debe añadirse en Cloudflare para cada Worker; no se almacena en GitHub. Los allowlists de tablas y funciones del código limitan el acceso de cada Worker a su propio juego o a las funciones comunitarias.
 

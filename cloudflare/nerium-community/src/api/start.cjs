@@ -1962,8 +1962,8 @@ module.exports = async (req, res) => {
     ? 'https://cloudflare-preview-verify-2026-11-27-nerium-flor.canaltelegram666.workers.dev/'
     : 'https://nerium-flor.canaltelegram666.workers.dev/';
   const dragonGameUrl = isPreview
-    ? 'https://cloudflare-preview-verify-2026-11-27-nerium-mascota.canaltelegram666.workers.dev/'
-    : 'https://nerium-mascota.canaltelegram666.workers.dev/';
+    ? 'https://cloudflare-preview-verify-2026-11-27-nerium-dragon.canaltelegram666.workers.dev/'
+    : 'https://nerium-dragon.canaltelegram666.workers.dev/';
   const isPrivateChat = msg.chat.type === 'private';
   const gamesKeyboard = [
     [isPrivateChat

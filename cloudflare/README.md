@@ -6,7 +6,7 @@ El repositorio queda organizado en **tres Workers independientes**:
 |---|---|---|
 | `nerium-community` | `cloudflare/nerium-community` | Bot de Telegram, comandos comunitarios, búsquedas, GamsGo, reenvío de publicaciones y cron de álbumes |
 | `nerium-flor` | `cloudflare/nerium-flor` | Flor de la Muerte: interfaz, autenticación Telegram, riego, perfil y notificaciones |
-| `nerium-mascota` (hostname legacy) | `cloudflare/nerium-dragon` | Dragón del Grupo: interfaz, membresía, acciones, puntos, minijuegos, ranking y notificaciones |
+| `nerium-dragon` | `cloudflare/nerium-dragon` | Dragón del Grupo: interfaz, membresía, acciones, puntos, minijuegos, ranking y notificaciones |
 
 ## Separación aplicada
 
@@ -15,7 +15,7 @@ El repositorio queda organizado en **tres Workers independientes**:
 - Dragón solo permite las funciones de puntos/acciones y las tablas `pet_users`, `pet_total` y `pet_minigame_best`.
 - Flor y Dragón no llaman a un Worker API compartido ni usan Service Bindings entre sí.
 - Cada juego sirve su propia página y API.
-- El bot Community muestra botones independientes para abrir Flor de la Muerte y Dragón del Grupo. El Worker del Dragón conserva temporalmente el hostname `nerium-mascota` para reutilizar de forma segura el secreto Telegram ya existente; el nombre visible del juego y su código ya son Dragón del Grupo.
+- El bot Community muestra botones independientes para abrir Flor de la Muerte y Dragón del Grupo. Cada juego tiene su propio Worker.
 
 Los nombres históricos de tablas y funciones de Neon (`flor_users`, `pet_users`, `do_action`, etc.) se mantienen deliberadamente para conservar los datos existentes. No se ha ejecutado ninguna migración ni se han modificado registros de Neon.
 
@@ -38,7 +38,7 @@ Cada carpeta dispone de su propio `package.json` y `wrangler.jsonc`. El workflow
 
 ## Código Vercel histórico\n\nLas rutas raíz `api/`, `flor/` y `mascota/` se conservan como respaldo histórico de Vercel. No son importadas ni utilizadas por los tres Workers Cloudflare; la separación activa está exclusivamente en `cloudflare/nerium-community`, `cloudflare/nerium-flor` y `cloudflare/nerium-dragon`.\n\n## Workers antiguos
 
-El script Cloudflare `nerium-game` se considera **legacy** y queda fuera del código y del workflow. El script `nerium-mascota` se reutiliza temporalmente como runtime del Dragón para no perder su secreto Telegram; el código fuente vive únicamente en `cloudflare/nerium-dragon`. No debe renombrarse ni eliminarse hasta completar el traspaso del secreto y verificar el nuevo hostname.
+Los scripts Cloudflare `nerium-game` y `nerium-mascota` se consideran **legacy**. Se conservan en la cuenta como rollback, pero ya no forman parte del código fuente ni del workflow. El nuevo Dragón se despliega como `nerium-dragon`; los scripts antiguos no deben eliminarse hasta verificar los tres Workers nuevos.
 
 ## Migración y seguridad
 

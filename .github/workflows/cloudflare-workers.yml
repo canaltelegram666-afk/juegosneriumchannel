@@ -41,4 +41,6 @@ jobs:
           cache-dependency-path: cloudflare/${{ matrix.worker }}/package.json
       - run: npm install --no-audit --no-fund
       - run: node --check src/index.js
+      - if: matrix.worker == 'nerium-community'
+        run: node --check src/api/start.cjs && node --check src/api/db.cjs
       - run: npm run build

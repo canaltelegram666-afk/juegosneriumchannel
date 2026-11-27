@@ -75,7 +75,7 @@ module.exports = async (req, res) => {
     /* --------- RECORDATORIO AUTOMÁTICO (cron) --------- */
     if(accion === 'recordatorio'){
       const recordatorio =
-        '💧 <b>¡Recuerda regar tu Flor del Dinero!</b>\n\n' +
+        '💧 <b>¡Recuerda regar tu Flor de la Muerte!</b>\n\n' +
         '🌱 Vuelve al juego y hazla crecer. Si mantienes la racha,\n' +
         'los puntos y niveles suben más rápido.\n\n' +
         '👉 Abre el bot y riega tu planta';

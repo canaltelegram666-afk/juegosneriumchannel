@@ -36,7 +36,7 @@ Usar el rol de Neon `community_app` con privilegios mínimos sobre el esquema `c
 
 Cada carpeta dispone de su propio `package.json` y `wrangler.jsonc`. El workflow ejecuta por separado instalación de dependencias, comprobación de sintaxis y `wrangler deploy --dry-run`. El dry-run valida el empaquetado, no sustituye una prueba de runtime con secretos configurados.
 
-## Workers antiguos
+## Código Vercel histórico\n\nLas rutas raíz `api/`, `flor/` y `mascota/` se conservan como respaldo histórico de Vercel. No son importadas ni utilizadas por los tres Workers Cloudflare; la separación activa está exclusivamente en `cloudflare/nerium-community`, `cloudflare/nerium-flor` y `cloudflare/nerium-dragon`.\n\n## Workers antiguos
 
 El script Cloudflare `nerium-game` se considera **legacy** y queda fuera del código y del workflow. El script `nerium-mascota` se reutiliza temporalmente como runtime del Dragón para no perder su secreto Telegram; el código fuente vive únicamente en `cloudflare/nerium-dragon`. No debe renombrarse ni eliminarse hasta completar el traspaso del secreto y verificar el nuevo hostname.
 

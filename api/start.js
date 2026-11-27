@@ -2155,7 +2155,7 @@ module.exports = async (req, res) => {
   if (command === '/juegos') {
     await sendTelegram(
       chatId,
-      '🎮 <b>Juegos del Canal</b>\n\n' +
+      '🎮 <b>Juegos NERIUM</b>\n\n' +
       'Elige tu aventura y empieza a jugar.',
       {
         reply_markup: {
@@ -2211,8 +2211,8 @@ module.exports = async (req, res) => {
     } else {
       await sendTelegram(
         chatId,
-        '🎮 <b>Bienvenido a los Juegos del Canal</b>\n\n' +
-        'Aquí puedes jugar a <b>La Flor del Dinero</b> y a <b>La Mascota del Grupo</b>.\n\n' +
+        '🎮 <b>Bienvenido a los Juegos NERIUM</b>\n\n' +
+        'Aquí puedes jugar a <b>Flor de la Muerte</b> y a <b>Dragón del Grupo</b>.\n\n' +
         'Pulsa el botón para abrir el menú y elegir tu aventura.\n\n' +
         '💡 También puedes escribir /juegos cuando quieras.\n' +
         '🔐 Para obtener el código, escribe /codigo en SOLICITUDES DE CODIGOS.\n' +

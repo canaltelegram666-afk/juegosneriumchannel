@@ -116,7 +116,7 @@ module.exports = async (req, res) => {
       const total = Array.isArray(totalRow) && totalRow.length ? totalRow[0].total_points : 0;
 
       const texto =
-        '🐉 <b>Clasificación de la Mascota del Grupo</b>\n\n' +
+        '🐉 <b>Clasificación de la Dragón del Grupo</b>\n\n' +
         top + '\n\n' +
         `💠 Total del grupo: <b>${total} puntos</b>\n\n` +
         '👉 Abre el bot y sigue sumando puntos';

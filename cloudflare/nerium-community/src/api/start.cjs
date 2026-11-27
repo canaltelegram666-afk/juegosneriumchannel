@@ -1957,8 +1957,13 @@ module.exports = async (req, res) => {
   const texto = (msg.text || '').trim();
   const threadId = msg.message_thread_id || null;
  
-  const florGameUrl = 'https://nerium-flor.canaltelegram666.workers.dev/';
-  const dragonGameUrl = 'https://nerium-mascota.canaltelegram666.workers.dev/';
+  const isPreview = process.env.APP_ENV === 'preview';
+  const florGameUrl = isPreview
+    ? 'https://cloudflare-preview-verify-2026-11-27-nerium-flor.canaltelegram666.workers.dev/'
+    : 'https://nerium-flor.canaltelegram666.workers.dev/';
+  const dragonGameUrl = isPreview
+    ? 'https://cloudflare-preview-verify-2026-11-27-nerium-mascota.canaltelegram666.workers.dev/'
+    : 'https://nerium-mascota.canaltelegram666.workers.dev/';
   const isPrivateChat = msg.chat.type === 'private';
   const gamesKeyboard = [
     [isPrivateChat

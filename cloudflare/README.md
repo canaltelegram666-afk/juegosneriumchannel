@@ -22,15 +22,15 @@ Los nombres históricos de tablas y funciones de Neon (`flor_users`, `pet_users`
 ## Secretos de Cloudflare
 
 ### Community
-`DATABASE_URL`, `TG_TOKEN`, `TG_GROUP`, `TG_SOURCE_CHANNEL`, `CRON_SECRET`, `GAMSGO_VIEW_ID`, `GAMSGO_SUBSCRIPTION_ID`, `GAMSGO_TOPIC_ID`; variable normal `TG_FORWARD_ENABLED`.
+Secreto `DATABASE_URL`; secreto ya existente `TG_TOKEN`; `CRON_SECRET` para el endpoint del cron. Las variables `TG_GROUP`, `TG_SOURCE_CHANNEL` y `TG_FORWARD_ENABLED` están definidas en Wrangler. Para el comando GamsGo `/codigo` también hacen falta `GAMSGO_VIEW_ID` y `GAMSGO_SUBSCRIPTION_ID`.
 
 ### Flor de la Muerte
-`DATABASE_URL`, `TG_TOKEN`, `TG_CANAL`, `CRON_SECRET`.
+Secreto `DATABASE_URL`; secreto ya existente `TG_TOKEN` y `CRON_SECRET`. `TG_CANAL` está definido en Wrangler.
 
 ### Dragón del Grupo
-`DATABASE_URL`, `TG_TOKEN`, `TG_GROUP`, `CRON_SECRET`.
+Secreto `DATABASE_URL`; secreto ya existente `TG_TOKEN`. `TG_GROUP` está definido en Wrangler. `CRON_SECRET` solo hace falta si se activa el endpoint de recordatorios.
 
-Usar el rol de Neon con privilegios mínimos sobre el esquema `community`. Los allowlists de tablas y funciones del código limitan el acceso de cada Worker a su propio juego o a las funciones comunitarias.
+Usar el rol de Neon `community_app` con privilegios mínimos sobre el esquema `community`. El secreto `DATABASE_URL` debe añadirse en Cloudflare para cada Worker; no se almacena en GitHub. Los allowlists de tablas y funciones del código limitan el acceso de cada Worker a su propio juego o a las funciones comunitarias.
 
 ## Construcción y validación
 

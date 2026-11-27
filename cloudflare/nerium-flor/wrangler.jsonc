@@ -6,6 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application" },
+  "vars": { "TG_CANAL": "-1003590165312" },
   "observability": { "enabled": true },
-  "previews": { "vars": { "APP_ENV": "preview" } }
+  "previews": { "vars": { "APP_ENV": "preview", "TG_CANAL": "-1003590165312" } }
 }

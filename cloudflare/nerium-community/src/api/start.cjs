@@ -1958,7 +1958,7 @@ module.exports = async (req, res) => {
   const threadId = msg.message_thread_id || null;
  
   const florGameUrl = 'https://nerium-flor.canaltelegram666.workers.dev/';
-  const dragonGameUrl = 'https://nerium-dragon.canaltelegram666.workers.dev/';
+  const dragonGameUrl = 'https://nerium-mascota.canaltelegram666.workers.dev/';
   const isPrivateChat = msg.chat.type === 'private';
   const gamesKeyboard = [
     [isPrivateChat

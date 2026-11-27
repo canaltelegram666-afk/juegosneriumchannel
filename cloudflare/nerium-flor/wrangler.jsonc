@@ -24,7 +24,7 @@
   "previews": {
     "vars": {
       "APP_ENV": "preview",
-      "GAME_API_URL": "https://cloudflare-migration-baseline-nerium-game.canaltelegram666.workers.dev"
+      "GAME_API_URL": "https://cloudflare-preview-verify-2026-11-27-nerium-game.canaltelegram666.workers.dev"
     }
   }
 }

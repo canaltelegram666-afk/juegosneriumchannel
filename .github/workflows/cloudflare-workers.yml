@@ -2,19 +2,18 @@ name: Cloudflare Worker checks
 
 on:
   push:
-    branches: [cloudflare/migration-baseline]
+    branches:
+      - cloudflare/preview-verify-2026-11-27
     paths:
       - "cloudflare/nerium-community/**"
-      - "cloudflare/nerium-game/**"
       - "cloudflare/nerium-flor/**"
-      - "cloudflare/nerium-mascota/**"
+      - "cloudflare/nerium-dragon/**"
       - ".github/workflows/cloudflare-workers.yml"
   pull_request:
     paths:
       - "cloudflare/nerium-community/**"
-      - "cloudflare/nerium-game/**"
       - "cloudflare/nerium-flor/**"
-      - "cloudflare/nerium-mascota/**"
+      - "cloudflare/nerium-dragon/**"
       - ".github/workflows/cloudflare-workers.yml"
 
 permissions:
@@ -28,9 +27,8 @@ jobs:
       matrix:
         worker:
           - nerium-community
-          - nerium-game
           - nerium-flor
-          - nerium-mascota
+          - nerium-dragon
     defaults:
       run:
         working-directory: cloudflare/${{ matrix.worker }}

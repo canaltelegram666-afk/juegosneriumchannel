@@ -1957,18 +1957,18 @@ module.exports = async (req, res) => {
   const texto = (msg.text || '').trim();
   const threadId = msg.message_thread_id || null;
  
-  const baseUrl = 'https://nerium-community.canaltelegram666.workers.dev';
- 
-  const gamesMenuButton = msg.chat.type === 'private'
-    ? {
-        text: '🎮 Abrir menú de juegos',
-        web_app: { url: baseUrl }
-      }
-    : {
-        text: '🎮 Abrir menú de juegos',
-        url: baseUrl
-      };
- 
+  const florGameUrl = 'https://nerium-flor.canaltelegram666.workers.dev/';
+  const dragonGameUrl = 'https://nerium-dragon.canaltelegram666.workers.dev/';
+  const isPrivateChat = msg.chat.type === 'private';
+  const gamesKeyboard = [
+    [isPrivateChat
+      ? { text: '🌺 Flor de la Muerte', web_app: { url: florGameUrl } }
+      : { text: '🌺 Flor de la Muerte', url: florGameUrl }],
+    [isPrivateChat
+      ? { text: '🐉 Dragón del Grupo', web_app: { url: dragonGameUrl } }
+      : { text: '🐉 Dragón del Grupo', url: dragonGameUrl }]
+  ];
+
   // =======================================================
   // #BUSCO
   // =======================================================
@@ -2155,13 +2155,11 @@ module.exports = async (req, res) => {
   if (command === '/juegos') {
     await sendTelegram(
       chatId,
-      '🎮 <b>Juegos del Canal</b>\n\n' +
-      'Elige tu aventura y empieza a jugar.',
+      '🎮 <b>Juegos NERIUM</b>\n\n' +
+      'La Flor de la Muerte y el Dragón del Grupo funcionan por separado. Elige cuál quieres abrir.',
       {
         reply_markup: {
-          inline_keyboard: [[
-            gamesMenuButton
-          ]]
+          inline_keyboard: gamesKeyboard
         }
       }
     );
@@ -2211,17 +2209,15 @@ module.exports = async (req, res) => {
     } else {
       await sendTelegram(
         chatId,
-        '🎮 <b>Bienvenido a los Juegos del Canal</b>\n\n' +
-        'Aquí puedes jugar a <b>La Flor del Dinero</b> y a <b>La Mascota del Grupo</b>.\n\n' +
-        'Pulsa el botón para abrir el menú y elegir tu aventura.\n\n' +
+        '👥 <b>Bienvenido a NERIUM Community</b>\n\n' +
+        'Desde aquí puedes acceder a los juegos independientes: <b>Flor de la Muerte</b> y <b>Dragón del Grupo</b>.\n\n' +
+        'Elige directamente el juego que quieres abrir.\n\n' +
         '💡 También puedes escribir /juegos cuando quieras.\n' +
         '🔐 Para obtener el código, escribe /codigo en SOLICITUDES DE CODIGOS.\n' +
         '🔎 Para buscar recursos, utiliza #busco seguido del título o autor.',
         {
           reply_markup: {
-            inline_keyboard: [[
-              gamesMenuButton
-            ]]
+            inline_keyboard: gamesKeyboard
           }
         }
       );

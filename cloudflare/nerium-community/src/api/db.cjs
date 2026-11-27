@@ -9,14 +9,16 @@ function db() {
 }
 
 const TABLE_FUNCTIONS = new Set(['tg_search_group_messages', 'tg_list_ready_channel_media_albums']);
-const TABLES = new Set([
-  'tg_group_messages',
-  'gamsgo_auth',
-  'flor_users',
-  'pet_users',
-  'pet_total',
-  'pet_minigame_best'
+const RPC_FUNCTIONS = new Set([
+  'tg_search_group_messages',
+  'tg_list_ready_channel_media_albums',
+  'tg_claim_channel_media_album',
+  'tg_create_weblogin',
+  'tg_finish_channel_media_album',
+  'tg_gamsgo_claim_request',
+  'tg_store_channel_media_album_item'
 ]);
+const TABLES = new Set(['tg_group_messages', 'gamsgo_auth']);
 
 function ident(value) {
   if (!/^[a-z_][a-z0-9_]*$/i.test(String(value))) throw new Error('Identificador SQL no permitido.');
@@ -24,6 +26,7 @@ function ident(value) {
 }
 
 async function dbRpc(fn, params = {}) {
+  if (!RPC_FUNCTIONS.has(fn)) throw new Error('RPC no permitida en NERIUM Community: ' + fn);
   const entries = Object.entries(params);
   const values = entries.map(([, value]) => value);
   const placeholders = values.map((_, i) => '$' + (i + 1)).join(',');
@@ -100,12 +103,4 @@ async function dbGet(path) {
   return dbRest(path, { method: 'GET' });
 }
 
-async function dbCount(tableName, column, operator, value) {
-  if (tableName !== 'pet_users' || column !== 'points' || operator !== 'gt') {
-    throw new Error('Consulta de recuento no permitida.');
-  }
-  const rows = await db().query('SELECT count(*)::int AS count FROM community.pet_users WHERE points > $1', [value]);
-  return Number(rows[0]?.count || 0);
-}
-
-module.exports = { dbRpc, dbRest, dbGet, dbCount };
+module.exports = { dbRpc, dbRest, dbGet };

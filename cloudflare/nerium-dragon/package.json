@@ -1,0 +1,8 @@
+{
+  "name": "nerium-dragon-worker",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy --config wrangler.jsonc", "build": "wrangler deploy --dry-run --config wrangler.jsonc" },
+  "dependencies": { "@neondatabase/serverless": "^1.2.0" },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

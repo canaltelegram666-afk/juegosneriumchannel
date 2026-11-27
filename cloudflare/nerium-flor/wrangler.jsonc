@@ -3,28 +3,9 @@
   "name": "nerium-flor",
   "main": "src/index.js",
   "compatibility_date": "2026-11-26",
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  "assets": {
-    "directory": "./public",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application"
-  },
-  "services": [
-    {
-      "binding": "GAME_API",
-      "service": "nerium-game"
-    }
-  ],
-  "observability": {
-    "enabled": true
-  },
-  "previews": {
-    "vars": {
-      "APP_ENV": "preview",
-      "GAME_API_URL": "https://cloudflare-preview-verify-2026-11-27-nerium-game.canaltelegram666.workers.dev"
-    }
-  }
+  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application" },
+  "observability": { "enabled": true },
+  "previews": { "vars": { "APP_ENV": "preview" } }
 }

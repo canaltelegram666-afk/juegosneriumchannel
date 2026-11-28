@@ -9,7 +9,6 @@ on:
       - "cloudflare/nerium-community/**"
       - "cloudflare/nerium-flor/**"
       - "cloudflare/nerium-dragon/**"
-      - "netlify-redirects/**"
       - ".github/workflows/cloudflare-workers.yml"
   pull_request:
     paths:
@@ -61,17 +60,3 @@ jobs:
         if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && env.CLOUDFLARE_API_TOKEN == ''
         run: echo "Build passed; Cloudflare deployment skipped because CLOUDFLARE_API_TOKEN/CF_API_TOKEN is not configured in GitHub Actions."
 
-
-  netlify-redirects:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    env:
-      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Publish only the Netlify redirect rules
-        if: env.NETLIFY_AUTH_TOKEN != ''
-        run: npx --yes netlify-cli@latest deploy --prod --dir=netlify-redirects --site=227d7c8a-05ba-42e7-9181-e715308aa41e --auth="$NETLIFY_AUTH_TOKEN" --message="Route NERIUM game URLs to Cloudflare Workers"
-      - name: Report missing Netlify deployment credential
-        if: env.NETLIFY_AUTH_TOKEN == ''
-        run: echo "Netlify deploy skipped; add NETLIFY_AUTH_TOKEN as a GitHub Actions repository secret."

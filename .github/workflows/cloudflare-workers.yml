@@ -26,6 +26,7 @@ permissions:
 
 jobs:
   workers:
+    environment: Production
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -61,10 +62,11 @@ jobs:
           command: deploy --config wrangler.jsonc
       - name: Report deployment credential status
         if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && env.CLOUDFLARE_API_TOKEN == ''
-        run: echo "Build passed; Cloudflare deployment skipped because CLOUDFLARE_API_TOKEN/CF_API_TOKEN is not configured in GitHub Actions."
+        run: echo "Build passed; Cloudflare deployment skipped because CLOUDFLARE_API_TOKEN/CF_API_TOKEN is not configured in the Production GitHub Actions environment."
 
   netlify-site:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    environment: Production
     runs-on: ubuntu-latest
     env:
       NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN || secrets.NETLIFY_TOKEN || secrets.NETLIFY_API_TOKEN }}
@@ -81,4 +83,4 @@ jobs:
         run: npx --yes netlify-cli@latest deploy --prod --dir="$RUNNER_TEMP/netlify-site" --site=227d7c8a-05ba-42e7-9181-e715308aa41e --auth="$NETLIFY_AUTH_TOKEN" --message="Publish NERIUM game pages using Cloudflare APIs"
       - name: Report missing Netlify deployment credential
         if: env.NETLIFY_AUTH_TOKEN == ''
-        run: echo "Netlify publish skipped; configure NETLIFY_AUTH_TOKEN (or NETLIFY_TOKEN / NETLIFY_API_TOKEN) in GitHub Actions repository secrets."
+        run: echo "Netlify publish skipped; configure NETLIFY_AUTH_TOKEN in the Production GitHub Actions environment."

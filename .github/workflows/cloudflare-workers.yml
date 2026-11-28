@@ -137,7 +137,7 @@ jobs:
             exit 0
           fi
           changed_files="$(git diff --name-only "$base" "$GITHUB_SHA")"
-          if grep -Eq '^(index\\.html|flor/|mascota/)' <<< "$changed_files"; then
+          if grep -Eq '^(index[.]html|flor/|mascota/)' <<< "$changed_files"; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"

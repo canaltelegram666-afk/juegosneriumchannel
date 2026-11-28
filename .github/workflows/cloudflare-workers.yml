@@ -222,6 +222,17 @@ jobs:
           print("Removed floating dragon decoration; CSS rules removed:", removed)
           PY
           python3 scripts/enhance-nerium-dragon.py "$RUNNER_TEMP/netlify-site/mascota/index.html"
+          python3 - "$RUNNER_TEMP/netlify-site/mascota/index.html" "$RUNNER_TEMP/nerium-dragon-enhancements.js" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+          html = Path(sys.argv[1]).read_text(encoding="utf-8")
+          match = re.search(r'<script id="nerium-game-enhancements-v1">(.*?)</script>', html, re.S)
+          if not match:
+              raise RuntimeError("The NERIUM Dragon enhancement script was not inserted")
+          Path(sys.argv[2]).write_text(match.group(1), encoding="utf-8")
+          PY
+          node --check "$RUNNER_TEMP/nerium-dragon-enhancements.js"
           ! grep -Eiq 'supabase|vercel' "$RUNNER_TEMP/netlify-site/flor/index.html" "$RUNNER_TEMP/netlify-site/mascota/index.html"
       - name: Publish game pages to Netlify
         if: steps.game_changes.outputs.changed == 'true' && env.NETLIFY_AUTH_TOKEN != ''

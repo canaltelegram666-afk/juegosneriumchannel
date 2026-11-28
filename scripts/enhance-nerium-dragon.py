@@ -194,10 +194,16 @@ script = r"""<script id="nerium-game-enhancements-v1">
 
     function updateToggleLabel() {
       if (!toggleButton) return;
-      toggleButton.textContent = playing ? "⏸ Pausar música" : "▶ Activar música";
-      toggleButton.setAttribute("aria-pressed", String(playing));
-      toggleButton.setAttribute("aria-label", playing ? "Pausar música de aventura" : "Activar música de aventura");
-      toggleButton.title = playing ? "Pausar música de aventura" : "Activar música de aventura";
+      const label = playing ? "⏸ Pausar música" : "▶ Activar música";
+      // Avoid recreating the text node on every MutationObserver callback.
+      // Rewriting identical text here caused an endless observer loop and froze the page.
+      if (toggleButton.textContent !== label) toggleButton.textContent = label;
+      const pressed = String(playing);
+      if (toggleButton.getAttribute("aria-pressed") !== pressed) toggleButton.setAttribute("aria-pressed", pressed);
+      const ariaLabel = playing ? "Pausar música de aventura" : "Activar música de aventura";
+      if (toggleButton.getAttribute("aria-label") !== ariaLabel) toggleButton.setAttribute("aria-label", ariaLabel);
+      const title = ariaLabel;
+      if (toggleButton.title !== title) toggleButton.title = title;
     }
 
     async function startMusic() {

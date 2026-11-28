@@ -12,17 +12,19 @@ on:
       - "index.html"
       - "flor/**"
       - "mascota/**"
+      - "scripts/migrate-netlify-game-backend.py"
       - ".github/workflows/cloudflare-workers.yml"
   pull_request:
     paths:
       - "cloudflare/nerium-community/**"
       - "cloudflare/nerium-flor/**"
       - "cloudflare/nerium-dragon/**"
+      - "scripts/migrate-netlify-game-backend.py"
       - ".github/workflows/cloudflare-workers.yml"
   workflow_dispatch:
     inputs:
       publish_netlify:
-        description: "Publicar en Netlify los archivos actuales del juego desde GitHub"
+        description: "Publicar el juego original del día 29 con API de Cloudflare y Neon"
         required: false
         type: boolean
         default: false
@@ -109,6 +111,7 @@ jobs:
         run: echo "Build passed; Cloudflare deployment skipped because CLOUDFLARE_API_TOKEN/CF_API_TOKEN is not configured in the Production GitHub Actions environment."
 
   netlify-site:
+    needs: workers
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     environment: Production
     runs-on: ubuntu-latest
@@ -137,7 +140,7 @@ jobs:
             exit 0
           fi
           changed_files="$(git diff --name-only "$base" "$GITHUB_SHA")"
-          if grep -Eq '^(index[.]html|flor/|mascota/)' <<< "$changed_files"; then
+          if grep -Eq '^(index[.]html|flor/|mascota/|scripts/migrate-netlify-game-backend[.]py$)' <<< "$changed_files"; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -147,16 +150,41 @@ jobs:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
           GITHUB_SHA: ${{ github.sha }}
           PUBLISH_NETLIFY: ${{ inputs.publish_netlify }}
-      - name: Prepare the public game site
+      - name: Prepare the original day-29 game site
         if: steps.game_changes.outputs.changed == 'true'
         run: |
-          mkdir -p "$RUNNER_TEMP/netlify-site/flor" "$RUNNER_TEMP/netlify-site/mascota"
-          cp index.html "$RUNNER_TEMP/netlify-site/index.html"
-          cp flor/index.html "$RUNNER_TEMP/netlify-site/flor/index.html"
-          cp mascota/index.html "$RUNNER_TEMP/netlify-site/mascota/index.html"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from urllib.parse import quote
+          from urllib.request import urlopen
+          root = Path(os.environ["RUNNER_TEMP"]) / "netlify-site"
+          base = "https://juegosneriumchannel.netlify.app"
+          paths = [
+              "index.html",
+              "flor/index.html",
+              "mascota/index.html",
+              "mascota/imagenes/1.png",
+              "mascota/imagenes/2.png",
+              "mascota/imagenes/3.png",
+              "mascota/imagenes/4.png",
+              "mascota/imagenes/5.png",
+              "mascota/imagenes/dragón bebé hambriento.png",
+              "mascota/imagenes/dragón chibi en vuelo.png",
+          ]
+          for relative in paths:
+              target = root / relative
+              target.parent.mkdir(parents=True, exist_ok=True)
+              url = base + "/" + quote(relative, safe="/")
+              with urlopen(url, timeout=45) as response:
+                  target.write_bytes(response.read())
+              print("Preserved", relative)
+          PY
+          python3 scripts/migrate-netlify-game-backend.py "$RUNNER_TEMP/netlify-site"
+          ! grep -Eiq 'supabase|vercel' "$RUNNER_TEMP/netlify-site/flor/index.html" "$RUNNER_TEMP/netlify-site/mascota/index.html"
       - name: Publish game pages to Netlify
         if: steps.game_changes.outputs.changed == 'true' && env.NETLIFY_AUTH_TOKEN != ''
-        run: npx --yes netlify-cli@latest deploy --prod --dir="$RUNNER_TEMP/netlify-site" --site=227d7c8a-05ba-42e7-9181-e715308aa41e --auth="$NETLIFY_AUTH_TOKEN" --message="Publish NERIUM game pages using Cloudflare APIs"
+        run: npx --yes netlify-cli@latest deploy --prod --dir="$RUNNER_TEMP/netlify-site" --site=227d7c8a-05ba-42e7-9181-e715308aa41e --auth="$NETLIFY_AUTH_TOKEN" --message="Preserve day-29 NERIUM games; route APIs through Cloudflare Workers and Neon"
       - name: Report missing Netlify deployment credential
         if: steps.game_changes.outputs.changed == 'true' && env.NETLIFY_AUTH_TOKEN == ''
         run: echo "Netlify publish skipped; configure NETLIFY_AUTH_TOKEN in the Production GitHub Actions environment."

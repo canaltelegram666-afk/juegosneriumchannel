@@ -1958,13 +1958,14 @@ module.exports = async (req, res) => {
   const threadId = msg.message_thread_id || null;
  
   const isPreview = process.env.APP_ENV === 'preview';
-  const menuGameUrl = 'https://juegosneriumchannel.netlify.app/';
+  // Telegram Web Apps should open the Workers directly, without Netlify 302 redirects.
+  const menuGameUrl = 'https://nerium-community.canaltelegram666.workers.dev/';
   const florGameUrl = isPreview
     ? 'https://cloudflare-preview-verify-2026-11-27-nerium-flor.canaltelegram666.workers.dev/'
-    : 'https://juegosneriumchannel.netlify.app/flor/';
+    : 'https://nerium-flor.canaltelegram666.workers.dev/';
   const dragonGameUrl = isPreview
     ? 'https://cloudflare-preview-verify-2026-11-27-nerium-dragon.canaltelegram666.workers.dev/'
-    : 'https://juegosneriumchannel.netlify.app/mascota/';
+    : 'https://nerium-dragon.canaltelegram666.workers.dev/';
   const isPrivateChat = msg.chat.type === 'private';
   const gamesKeyboard = [
     [isPrivateChat

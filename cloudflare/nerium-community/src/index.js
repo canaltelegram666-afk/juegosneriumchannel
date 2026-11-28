@@ -51,7 +51,7 @@ async function handleGameIdentityCallback(update, env) {
     await telegram("editMessageText", {
       chat_id: message.chat.id,
       message_id: message.message_id,
-      text: "✅ <b>¡Identidad verificada!</b>\\n\\nYa puedes volver al juego. La página se actualizará automáticamente.",
+      text: "✅ <b>¡Identidad verificada!</b>\n\nYa puedes volver al juego. La página se actualizará automáticamente.",
       parse_mode: "HTML"
     });
   } catch (error) {
@@ -87,7 +87,10 @@ export default {
       if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
       let body;
       try { body = await request.json(); } catch { return Response.json({ ok: false, error: "invalid_json" }, { status: 400 }); }
-      if (body?.callback_query?.data?.startsWith("verify_")) {\n        return handleGameIdentityCallback(body, env);\n      }\n      return startHandler({ method: request.method, body, headers: request.headers }, makeResponse());
+      if (body?.callback_query?.data?.startsWith("verify_")) {
+        return handleGameIdentityCallback(body, env);
+      }
+      return startHandler({ method: request.method, body, headers: request.headers }, makeResponse());
     }
     if (url.pathname === "/api/process-albums") {
       if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {

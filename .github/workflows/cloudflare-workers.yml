@@ -213,8 +213,8 @@ jobs:
           if not all(marker in dragon for marker in markers):
               raise RuntimeError("The current production deploy is not the integrated NERIUM dragon game; refusing to publish a different version")
           import re
-          dragon, removed = re.subn(r"\\.egg(?::|::)after\\s*\\{[^}]*\\}", "", dragon, flags=re.I)
-          if re.search(r"\\.egg(?::|::)after\\s*\\{", dragon, flags=re.I):
+          dragon, removed = re.subn(r"\.egg(?::|::)after\s*\{[^}]*\}", "", dragon, flags=re.I)
+          if re.search(r"\.egg(?::|::)after\s*\{", dragon, flags=re.I):
               raise RuntimeError("The floating dragon decoration could not be removed")
           dragon_path.write_text(dragon, encoding="utf-8")
           print("Removed floating dragon decoration; CSS rules removed:", removed)

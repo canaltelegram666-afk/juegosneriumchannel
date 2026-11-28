@@ -35,6 +35,9 @@ script = r"""<script id="nerium-game-enhancements-v1">
         ...(currentUser || {}),
         ...user
       };
+      if (!currentUser.first_name && telegramUser && telegramUser.first_name) currentUser.first_name = telegramUser.first_name;
+      if (!currentUser.last_name && telegramUser && telegramUser.last_name) currentUser.last_name = telegramUser.last_name;
+      if (!currentUser.username && telegramUser && telegramUser.username) currentUser.username = telegramUser.username;
     }
     const displayName = getDisplayName(currentUser);
     if (!displayName || !document.body) return;
@@ -44,12 +47,12 @@ script = r"""<script id="nerium-game-enhancements-v1">
     while (walker.nextNode()) {
       const node = walker.currentNode;
       const value = node.nodeValue || "";
-      if (!/\bINVITADO\b/i.test(value) || /ACCESO TELEGRAM/i.test(value)) continue;
+      if (!/\bINVITADO\b/i.test(value)) continue;
       const owner = node.parentElement;
       if (!owner || owner.closest("script,style,noscript,textarea")) continue;
 
       let element = owner;
-      let belongsToTelegramAccess = false;
+      let belongsToTelegramAccess = /ACCESO TELEGRAM/i.test(value);
       while (element && element !== document.body) {
         const text = (element.innerText || element.textContent || "").replace(/\s+/g, " ").trim();
         if (/ACCESO TELEGRAM/i.test(text) && /\bINVITADO\b/i.test(text)) {

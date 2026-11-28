@@ -1958,14 +1958,18 @@ module.exports = async (req, res) => {
   const threadId = msg.message_thread_id || null;
  
   const isPreview = process.env.APP_ENV === 'preview';
+  const menuGameUrl = 'https://juegosneriumchannel.netlify.app/';
   const florGameUrl = isPreview
     ? 'https://cloudflare-preview-verify-2026-11-27-nerium-flor.canaltelegram666.workers.dev/'
-    : 'https://nerium-flor.canaltelegram666.workers.dev/';
+    : 'https://juegosneriumchannel.netlify.app/flor/';
   const dragonGameUrl = isPreview
     ? 'https://cloudflare-preview-verify-2026-11-27-nerium-dragon.canaltelegram666.workers.dev/'
-    : 'https://nerium-dragon.canaltelegram666.workers.dev/';
+    : 'https://juegosneriumchannel.netlify.app/mascota/';
   const isPrivateChat = msg.chat.type === 'private';
   const gamesKeyboard = [
+    [isPrivateChat
+      ? { text: '🎮 Menú de juegos', web_app: { url: menuGameUrl } }
+      : { text: '🎮 Menú de juegos', url: menuGameUrl }],
     [isPrivateChat
       ? { text: '🌺 Flor de la Muerte', web_app: { url: florGameUrl } }
       : { text: '🌺 Flor de la Muerte', url: florGameUrl }],
@@ -2161,7 +2165,7 @@ module.exports = async (req, res) => {
     await sendTelegram(
       chatId,
       '🎮 <b>Juegos NERIUM</b>\n\n' +
-      'La Flor de la Muerte y el Dragón del Grupo funcionan por separado. Elige cuál quieres abrir.',
+      'Abre el menú general o entra directamente en Flor de la Muerte y Dragón del Grupo.',
       {
         reply_markup: {
           inline_keyboard: gamesKeyboard
@@ -2215,7 +2219,7 @@ module.exports = async (req, res) => {
       await sendTelegram(
         chatId,
         '👥 <b>Bienvenido a NERIUM Community</b>\n\n' +
-        'Desde aquí puedes acceder a los juegos independientes: <b>Flor de la Muerte</b> y <b>Dragón del Grupo</b>.\n\n' +
+        'Desde aquí puedes acceder al <b>Menú de juegos</b>, a <b>Flor de la Muerte</b> y al <b>Dragón del Grupo</b>.\n\n' +
         'Elige directamente el juego que quieres abrir.\n\n' +
         '💡 También puedes escribir /juegos cuando quieras.\n' +
         '🔐 Para obtener el código, escribe /codigo en SOLICITUDES DE CODIGOS.\n' +

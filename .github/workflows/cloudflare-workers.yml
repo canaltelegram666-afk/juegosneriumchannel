@@ -64,7 +64,7 @@ jobs:
         run: echo "Build passed; Cloudflare deployment skipped because CLOUDFLARE_API_TOKEN/CF_API_TOKEN is not configured in GitHub Actions."
 
   netlify-site:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     env:
       NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN || secrets.NETLIFY_TOKEN || secrets.NETLIFY_API_TOKEN }}

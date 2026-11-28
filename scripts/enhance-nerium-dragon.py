@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply Telegram account-name display and automatic full-volume adventure music."""
+"""Add a toggle for the original adventure soundtrack and enforce Telegram-only access."""
 from pathlib import Path
 import re
 import sys
@@ -28,7 +28,7 @@ script = r"""<script id="nerium-game-enhancements-v1">
     return firstLast || username;
   }
 
-  function updateGuestName(user) {
+  function updateTelegramName(user) {
     if (user) {
       currentUser = {
         ...(telegramUser || {}),
@@ -69,36 +69,54 @@ script = r"""<script id="nerium-game-enhancements-v1">
     });
   }
 
-  // The profile API contains the same registered Telegram name used by the ranking.
-  // Hook the existing renderer so the access label is updated from that verified profile.
-  const originalRender = window.render;
-  if (typeof originalRender === "function" && !originalRender.__neriumGuestNameWrapped) {
-    const wrappedRender = function(data) {
-      const result = originalRender.apply(this, arguments);
-      updateGuestName(data && data.user ? data.user : telegramUser);
-      return result;
-    };
-    wrappedRender.__neriumGuestNameWrapped = true;
-    window.render = wrappedRender;
+  function normalizedText(element) {
+    return [
+      element.innerText || element.textContent || "",
+      element.getAttribute && element.getAttribute("aria-label") || "",
+      element.getAttribute && element.getAttribute("title") || "",
+      typeof element.value === "string" ? element.value : ""
+    ].join(" ").replace(/\s+/g, " ").trim();
   }
 
-  const guestObserver = new MutationObserver(() => updateGuestName());
-  const observeGuestArea = () => {
-    if (document.body) {
-      guestObserver.observe(document.body, {subtree: true, childList: true, characterData: true});
-      updateGuestName();
-    }
-  };
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", observeGuestArea, {once: true});
-  } else {
-    observeGuestArea();
+  function removeGuestAccess() {
+    const guestOnly = /^(?:👤\s*)?(?:(?:acceso|entrar|continuar|iniciar|usar|modo|jugar)\s+(?:de\s+)?(?:como\s+)?)?invitad[oa]s?$/i;
+    const explicitGuestSelectors = [
+      '[data-auth-provider="guest"]',
+      '[data-auth="guest"]',
+      '[data-provider="guest"]',
+      '.guest-access',
+      '.guest-login',
+      '.guest-option',
+      '.access-guest',
+      '.login-guest',
+      '.acceso-invitado',
+      '.acceso-invitado',
+      '[class*="guest-access"]',
+      '[class*="guest-login"]'
+    ].join(",");
+
+    document.querySelectorAll(explicitGuestSelectors).forEach(element => {
+      if (!/telegram/i.test(normalizedText(element))) element.remove();
+    });
+
+    document.querySelectorAll("button,a,[role='button'],[role='option'],label,input[type='button'],input[type='submit'],.auth-option,.login-option,.access-option").forEach(element => {
+      const label = normalizedText(element);
+      if (!label || /telegram/i.test(label)) return;
+      if (guestOnly.test(label) || /^(?:guest access|continue as guest|play as guest|guest login)$/i.test(label)) {
+        const target = element.closest("button,a,[role='button']") || element;
+        if (!/telegram/i.test(normalizedText(target))) target.remove();
+      }
+    });
+
+    document.querySelectorAll("h1,h2,h3,h4,h5,legend").forEach(heading => {
+      if (!guestOnly.test(normalizedText(heading))) return;
+      const card = heading.closest(".card,section,article,fieldset");
+      if (card && !/telegram/i.test(normalizedText(card))) card.remove();
+      else heading.remove();
+    });
   }
 
-  function installAutomaticGameMusic() {
-    // Remove the old visible music panel: playback is automatic and uses device volume.
-    document.querySelectorAll("#nerium-game-music-panel").forEach(panel => panel.remove());
-
+  function installAdventureMusic() {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
 
@@ -109,6 +127,7 @@ script = r"""<script id="nerium-game-enhancements-v1">
     let waitingForGesture = false;
     let step = 0;
     let nextNoteTime = 0;
+    let toggleButton = null;
 
     const stepDuration = 60 / 108 / 2;
     const roots = [36, 43, 45, 41];
@@ -139,7 +158,7 @@ script = r"""<script id="nerium-game-enhancements-v1">
     }
 
     function scheduleNotes() {
-      if (!playing || !context) return;
+      if (!playing || !context || context.state !== "running") return;
       while (nextNoteTime < context.currentTime + 0.22) {
         const bar = Math.floor(step / 8) % 4;
         const position = step % 8;
@@ -155,25 +174,30 @@ script = r"""<script id="nerium-game-enhancements-v1">
       }
     }
 
-    function mutePreviousBackgroundMusic() {
+    function findMusicSection() {
       const headings = Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,legend,summary,.sectionTitle,[data-title]"));
       const heading = headings.find(el => /Música y sonidos/i.test((el.textContent || "").trim()));
-      const section = heading && (heading.closest(".card,section,article,fieldset") || heading.parentElement);
-      const audios = section ? section.querySelectorAll("audio") : document.querySelectorAll("audio");
+      return heading && (heading.closest(".card,section,article,fieldset") || heading.parentElement);
+    }
 
+    function mutePreviousBackgroundMusic(section) {
+      const audios = section ? section.querySelectorAll("audio") : document.querySelectorAll("audio");
       audios.forEach(audio => {
-        const source = [
-          audio.id || "",
-          audio.className || "",
-          audio.getAttribute("src") || "",
-          audio.querySelector("source")?.getAttribute("src") || ""
-        ].join(" ");
-        if (section || audio.loop || /music|musica|ambient|ambiente|background|bgm/i.test(source)) {
-          audio.pause();
-          audio.volume = 0;
-          audio.muted = true;
-        }
+        audio.pause();
+        audio.volume = 0;
+        audio.muted = true;
       });
+      if (section) {
+        section.querySelectorAll('input[type="range"],.volume-control,[class*="volume-control"]').forEach(control => control.remove());
+      }
+    }
+
+    function updateToggleLabel() {
+      if (!toggleButton) return;
+      toggleButton.textContent = playing ? "⏸ Pausar música" : "▶ Activar música";
+      toggleButton.setAttribute("aria-pressed", String(playing));
+      toggleButton.setAttribute("aria-label", playing ? "Pausar música de aventura" : "Activar música de aventura");
+      toggleButton.title = playing ? "Pausar música de aventura" : "Activar música de aventura";
     }
 
     async function startMusic() {
@@ -187,37 +211,107 @@ script = r"""<script id="nerium-game-enhancements-v1">
       await context.resume();
       if (context.state !== "running") throw new Error("Audio playback is waiting for a user gesture");
 
-      mutePreviousBackgroundMusic();
+      mutePreviousBackgroundMusic(findMusicSection());
+      master.gain.cancelScheduledValues(context.currentTime);
+      master.gain.setValueAtTime(1, context.currentTime);
       playing = true;
       nextNoteTime = context.currentTime + 0.06;
       timer = window.setInterval(scheduleNotes, 35);
-      master.gain.setTargetAtTime(1, context.currentTime, 0.05);
+      updateToggleLabel();
+    }
+
+    async function pauseMusic() {
+      playing = false;
+      if (timer) window.clearInterval(timer);
+      timer = null;
+      if (context && context.state !== "closed") {
+        master.gain.cancelScheduledValues(context.currentTime);
+        master.gain.setValueAtTime(0, context.currentTime);
+        if (context.state === "running") await context.suspend();
+      }
+      updateToggleLabel();
     }
 
     function waitForFirstInteraction() {
       if (waitingForGesture || playing) return;
       waitingForGesture = true;
-      const retry = () => {
-        ["pointerdown", "touchstart", "keydown", "click"].forEach(eventName => {
-          document.removeEventListener(eventName, retry, true);
-        });
+      const eventNames = ["pointerdown", "touchstart", "keydown", "click"];
+      const retry = event => {
+        if (event.target && event.target.closest && event.target.closest("#nerium-adventure-music-toggle")) {
+          waitingForGesture = false;
+          return;
+        }
+        eventNames.forEach(eventName => document.removeEventListener(eventName, retry, true));
         waitingForGesture = false;
         startMusic().catch(() => waitForFirstInteraction());
       };
-      ["pointerdown", "touchstart", "keydown", "click"].forEach(eventName => {
+      eventNames.forEach(eventName => {
         document.addEventListener(eventName, retry, {capture: true, once: true});
       });
     }
 
-    // Start on page load where autoplay is allowed; otherwise start invisibly
-    // on the first normal interaction with the game. No extra music button is shown.
+    async function toggleMusic() {
+      if (playing) {
+        await pauseMusic();
+        return;
+      }
+      try {
+        await startMusic();
+      } catch (_) {
+        updateToggleLabel();
+        waitForFirstInteraction();
+      }
+    }
+
+    function ensureMusicToggle() {
+      const section = findMusicSection();
+      const candidates = Array.from(document.querySelectorAll("button,a,[role='button'],label,input[type='button']"));
+      const oldAmbientButton = candidates.find(element => /m[uú]sica\s+ambient|ambient.*m[uú]sica/i.test(normalizedText(element)));
+
+      if (!toggleButton || !document.contains(toggleButton)) {
+        toggleButton = document.getElementById("nerium-adventure-music-toggle");
+      }
+      if (!toggleButton) {
+        toggleButton = document.createElement("button");
+        toggleButton.id = "nerium-adventure-music-toggle";
+        toggleButton.type = "button";
+        toggleButton.className = oldAmbientButton && oldAmbientButton.className ? oldAmbientButton.className : "btn";
+        if (oldAmbientButton && oldAmbientButton.getAttribute("style")) {
+          toggleButton.setAttribute("style", oldAmbientButton.getAttribute("style"));
+        } else {
+          toggleButton.style.width = "100%";
+        }
+        toggleButton.addEventListener("click", toggleMusic);
+
+        if (oldAmbientButton) {
+          oldAmbientButton.replaceWith(toggleButton);
+        } else if (section) {
+          const controls = section.querySelector(".actions") || section;
+          controls.appendChild(toggleButton);
+        }
+      }
+
+      if (section) {
+        mutePreviousBackgroundMusic(section);
+        section.querySelectorAll('input[type="range"],.volume-control,[class*="volume-control"]').forEach(control => control.remove());
+      }
+      updateToggleLabel();
+    }
+
+    ensureMusicToggle();
     startMusic().catch(() => waitForFirstInteraction());
 
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && playing && context && context.state === "suspended") {
-        context.resume().catch(() => {});
+    const visibilityHandler = () => {
+      if (!context || context.state === "closed" || !playing) return;
+      if (document.hidden) {
+        context.suspend().catch(() => {});
+      } else {
+        context.resume().then(() => {
+          if (playing) nextNoteTime = context.currentTime + 0.06;
+        }).catch(() => {});
       }
-    });
+    };
+    document.addEventListener("visibilitychange", visibilityHandler);
 
     window.addEventListener("pagehide", () => {
       playing = false;
@@ -225,17 +319,44 @@ script = r"""<script id="nerium-game-enhancements-v1">
       timer = null;
       if (context && context.state !== "closed") context.close().catch(() => {});
     }, {once: true});
+
+    return ensureMusicToggle;
   }
 
+  let ensureMusicToggle = null;
   function boot() {
-    updateGuestName();
-    installAutomaticGameMusic();
+    updateTelegramName();
+    removeGuestAccess();
+    ensureMusicToggle = installAdventureMusic();
   }
+
+  const originalRender = window.render;
+  if (typeof originalRender === "function" && !originalRender.__neriumTelegramNameWrapped) {
+    const wrappedRender = function(data) {
+      const result = originalRender.apply(this, arguments);
+      updateTelegramName(data && data.user ? data.user : telegramUser);
+      removeGuestAccess();
+      return result;
+    };
+    wrappedRender.__neriumTelegramNameWrapped = true;
+    window.render = wrappedRender;
+  }
+
+  const observer = new MutationObserver(() => {
+    updateTelegramName();
+    removeGuestAccess();
+    if (ensureMusicToggle) ensureMusicToggle();
+  });
+  const observePage = () => {
+    if (!document.body) return;
+    observer.observe(document.body, {subtree: true, childList: true, characterData: true});
+    boot();
+  };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot, {once: true});
+    document.addEventListener("DOMContentLoaded", observePage, {once: true});
   } else {
-    boot();
+    observePage();
   }
 })();
 </script>
@@ -252,4 +373,4 @@ if not body_close:
     raise RuntimeError("Could not find the closing body tag in the live Dragon page")
 html = html[:body_close.start()] + script + "\n" + html[body_close.start():]
 page.write_text(html, encoding="utf-8")
-print("Applied automatic adventure music at 100% device-controlled volume and Telegram profile name.")
+print("Replaced ambient music with a 100%-volume adventure-music toggle and removed guest access.")

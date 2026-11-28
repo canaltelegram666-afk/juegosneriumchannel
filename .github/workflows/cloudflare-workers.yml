@@ -160,29 +160,36 @@ jobs:
           from urllib.parse import quote
           from urllib.request import Request, urlopen
           token = os.environ["NETLIFY_AUTH_TOKEN"]
-          deploy_id = "6ae340a3db360ec7b13bb46f"
+          site_id = "227d7c8a-05ba-42e7-9181-e715308aa41e"
           root = Path(os.environ["RUNNER_TEMP"]) / "netlify-site"
-          api = "https://api.netlify.com/api/v1/deploys/" + deploy_id
           auth = {"Authorization": "Bearer " + token}
+          deploys_url = "https://api.netlify.com/api/v1/sites/" + site_id + "/deploys?per_page=20"
+          with urlopen(Request(deploys_url, headers=auth), timeout=45) as response:
+              deploys = json.load(response)
+          candidates = [
+              item for item in deploys
+              if item.get("context") == "production"
+              and item.get("state") == "ready"
+              and item.get("published_at")
+          ]
+          if not candidates:
+              raise RuntimeError("No published production deploy is available to preserve")
+          current = max(candidates, key=lambda item: item["published_at"])
+          deploy_id = current["id"]
+          print("Using latest published production deploy:", deploy_id)
+          api = "https://api.netlify.com/api/v1/deploys/" + deploy_id
           listing = Request(api + "/files", headers=auth)
           with urlopen(listing, timeout=45) as response:
               files = json.load(response)
-          available = {item["path"].lstrip("/") for item in files}
-          paths = [
-              "index.html",
-              "flor/index.html",
-              "mascota/index.html",
-              "mascota/imagenes/1.png",
-              "mascota/imagenes/2.png",
-              "mascota/imagenes/3.png",
-              "mascota/imagenes/4.png",
-              "mascota/imagenes/5.png",
-              "mascota/imagenes/dragón bebé hambriento.png",
-              "mascota/imagenes/dragón chibi en vuelo.png",
-          ]
-          missing = [path for path in paths if path not in available]
+          paths = sorted({
+              item["path"].lstrip("/")
+              for item in files
+              if item.get("path")
+          })
+          required = ["index.html", "flor/index.html", "mascota/index.html"]
+          missing = [path for path in required if path not in paths]
           if missing:
-              raise RuntimeError("Original day-29 deploy is missing: " + ", ".join(missing))
+              raise RuntimeError("Current production deploy is missing: " + ", ".join(missing))
           raw_headers = {
               **auth,
               "Content-Type": "application/vnd.bitballoon.v1.raw",
@@ -195,13 +202,22 @@ jobs:
               request = Request(url, headers=raw_headers)
               with urlopen(request, timeout=45) as response:
                   target.write_bytes(response.read())
-              print("Restored original", relative)
-          if (root / "flor/index.html").stat().st_size < 30000:
-              raise RuntimeError("Flor page is not the original day-29 game")
-          if (root / "mascota/index.html").stat().st_size < 500000:
-              raise RuntimeError("Dragon page is not the original day-29 game")
-          PY
-          python3 scripts/migrate-netlify-game-backend.py "$RUNNER_TEMP/netlify-site"
+              print("Preserved current production file", relative)
+          for relative in required:
+              target = root / relative
+              if not target.is_file() or target.stat().st_size < 1000:
+                  raise RuntimeError("Current production page is missing or unexpectedly small: " + relative)
+          dragon_path = root / "mascota/index.html"
+          dragon = dragon_path.read_text(encoding="utf-8")
+          markers = ['class="egg"', "Clasificación", "Música y sonidos"]
+          if not all(marker in dragon for marker in markers):
+              raise RuntimeError("The current production deploy is not the integrated NERIUM dragon game; refusing to publish a different version")
+          import re
+          dragon, removed = re.subn(r"\\.egg(?::|::)after\\s*\\{[^}]*\\}", "", dragon, flags=re.I)
+          if re.search(r"\\.egg(?::|::)after\\s*\\{", dragon, flags=re.I):
+              raise RuntimeError("The floating dragon decoration could not be removed")
+          dragon_path.write_text(dragon, encoding="utf-8")
+          print("Removed floating dragon decoration; CSS rules removed:", removed)
           ! grep -Eiq 'supabase|vercel' "$RUNNER_TEMP/netlify-site/flor/index.html" "$RUNNER_TEMP/netlify-site/mascota/index.html"
       - name: Publish game pages to Netlify
         if: steps.game_changes.outputs.changed == 'true' && env.NETLIFY_AUTH_TOKEN != ''

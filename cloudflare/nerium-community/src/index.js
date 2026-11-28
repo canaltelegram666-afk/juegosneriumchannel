@@ -83,6 +83,36 @@ export default {
       const configured = Boolean(env.TG_TOKEN && env.DATABASE_URL && env.TG_GROUP);
       return Response.json({ ok: true, service: "NERIUM COMMUNITY", configured, ready: configured });
     }
+    if (url.pathname === "/api/web-login") {
+      if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
+      try {
+        const body = await request.json();
+        const code = typeof body?.code === "string" ? body.code.trim() : "";
+        if (!/^[A-Za-z0-9_-]{6,128}$/.test(code)) {
+          return Response.json({ ok: false, reason: "invalid_code" }, { status: 400 });
+        }
+        if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
+        const sql = neon(env.DATABASE_URL);
+        const rows = await sql`SELECT community.tg_consume_weblogin(${code}) AS result`;
+        const result = rows[0]?.result;
+        if (!result || result.ok !== true) {
+          return Response.json({ ok: false, reason: "invalid_or_expired" });
+        }
+        return Response.json({
+          ok: true,
+          user: {
+            id: result.telegram_id,
+            username: result.username || "",
+            first_name: result.first_name || "",
+            last_name: result.last_name || "",
+            photo_url: result.photo_url || ""
+          }
+        }, { headers: { "cache-control": "no-store" } });
+      } catch (error) {
+        console.error("[WEB LOGIN] verification failed", error);
+        return Response.json({ ok: false, reason: "verification_unavailable" }, { status: 503 });
+      }
+    }
     if (url.pathname === "/api/start" || url.pathname === "/api/webhook") {
       if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
       let body;

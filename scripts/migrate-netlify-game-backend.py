@@ -120,7 +120,11 @@ const sb = {{
 
 def patch(path: Path, kind: str):
     source = path.read_text(encoding="utf-8")
+    if kind == "dragon":
+        source = remove_floating_dragon_from_egg(source)
     if "const API_COMMUNITY = 'https://nerium-community.canaltelegram666.workers.dev';" in source and not re.search(r"supabase|vercel", source, re.I):
+        if kind == "dragon":
+            path.write_text(source, encoding="utf-8")
         return
     supabase_script = '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>'
     if source.count(supabase_script) != 1:
@@ -156,6 +160,8 @@ const BOT_USERNAME  = 'NeriumChannelBot';"""
     source = source.replace("Supabase", "Neon").replace("supabase", "Neon")
     if re.search(r"supabase|vercel", source, re.I):
         raise RuntimeError(f"{path}: legacy provider reference remains")
+    if kind == "dragon":
+        source = remove_floating_dragon_from_egg(source)
     path.write_text(source, encoding="utf-8")
 
 

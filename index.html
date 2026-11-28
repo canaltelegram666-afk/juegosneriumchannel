@@ -2,14 +2,27 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101a2c">
+<meta name="theme-color" content="#a20f1b">
 <title>Juegos NERIUM</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}
-body{margin:0;min-height:100vh;padding:26px 18px 36px;background:radial-gradient(ellipse at 50% -10%,#385b78 0,#17243a 44%,#0c1422 100%);color:#f5f8ff;font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;justify-content:center}
-main{width:min(560px,100%);margin:auto}.brand{text-align:center;margin:14px 0 28px}.logo{width:78px;height:78px;margin:0 auto 16px;border-radius:25px;display:grid;place-items:center;background:linear-gradient(145deg,#7dd3fc,#8b9bff);font-size:42px;box-shadow:0 14px 35px #0005}h1{font-size:clamp(30px,8vw,42px);line-height:1.05;margin:0 0 10px;letter-spacing:-1.3px}.sub{margin:0;color:#b9c8dc}
-.games{display:grid;gap:16px}.game{display:grid;grid-template-columns:86px 1fr;gap:16px;align-items:center;text-decoration:none;color:inherit;padding:18px;border-radius:24px;border:1px solid #ffffff20;background:linear-gradient(145deg,#233a52,#18283c);box-shadow:0 14px 36px #0003;transition:transform .16s,border-color .16s}.game:active{transform:scale(.985)}.art{height:86px;width:86px;border-radius:22px;display:grid;place-items:center;font-size:48px;background:radial-gradient(circle at 35% 25%,#d6f6da,#55a879 75%)}.pet .art{background:radial-gradient(circle at 35% 25%,#d7e7ff,#718ed5 75%)}.game h2{font-size:21px;margin:0 0 5px}.game p{margin:0;color:#bdcbe0;font-size:14px}.open{display:inline-block;margin-top:10px;font-size:13px;font-weight:750;color:#a9edc1}.pet .open{color:#bdd0ff}.foot{text-align:center;color:#8495ad;font-size:12px;margin-top:24px}
+:root{color-scheme:dark;--red:#c51624;--red2:#8f101a;--black:#08090c;--white:#fff;--muted:#c6c6cc}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:26px 18px 36px;background:radial-gradient(ellipse at 50% -10%,#4a1119 0,#1b0b0f 44%,#08090c 100%);color:var(--white);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;justify-content:center}
+main{width:min(560px,100%);margin:auto}
+.brand{text-align:center;margin:14px 0 28px}
+.logo{width:78px;height:78px;margin:0 auto 16px;border-radius:25px;display:grid;place-items:center;background:linear-gradient(145deg,#e52b38,#790b14);font-size:42px;box-shadow:0 14px 35px #0008,0 0 25px #c5162444}
+h1{font-size:clamp(30px,8vw,42px);line-height:1.05;margin:0 0 10px;letter-spacing:-1.3px}
+.sub{margin:0;color:var(--muted)}
+.games{display:grid;gap:16px}
+.game{display:grid;grid-template-columns:86px 1fr;gap:16px;align-items:center;text-decoration:none;color:inherit;padding:18px;border-radius:24px;border:1px solid #74232c;background:linear-gradient(145deg,#1a171b,#0d0e12);box-shadow:0 14px 36px #0007,0 0 18px #b40f1d12;transition:transform .16s,border-color .16s}
+.game:active{transform:scale(.985)}
+.art{height:86px;width:86px;border-radius:22px;display:grid;place-items:center;font-size:48px;background:radial-gradient(circle at 35% 25%,#fff,#8c111b 80%);box-shadow:inset 0 0 18px #0004}
+.pet .art{background:radial-gradient(circle at 35% 25%,#f8d9dc,#b20f20 78%)}
+.game h2{font-size:21px;margin:0 0 5px;color:#fff}
+.game p{margin:0;color:#c6c6cc;font-size:14px}
+.open{display:inline-block;margin-top:10px;font-size:13px;font-weight:850;color:#ff747e}
+.foot{text-align:center;color:#a9a2a5;font-size:12px;margin-top:24px}
 @media(max-width:390px){.game{grid-template-columns:70px 1fr;padding:14px;gap:13px}.art{width:70px;height:70px;font-size:40px}}
 </style>
 </head>

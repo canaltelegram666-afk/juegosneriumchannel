@@ -140,7 +140,7 @@ jobs:
             exit 0
           fi
           changed_files="$(git diff --name-only "$base" "$GITHUB_SHA")"
-          if grep -Eq '^(index[.]html|flor/|mascota/|scripts/migrate-netlify-game-backend[.]py$)' <<< "$changed_files"; then
+          if grep -Eq '^(index[.]html|flor/|mascota/|scripts/migrate-netlify-game-backend[.]py$|[.]github/workflows/cloudflare-workers[.]yml$)' <<< "$changed_files"; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -154,12 +154,20 @@ jobs:
         if: steps.game_changes.outputs.changed == 'true'
         run: |
           python3 - <<'PY'
+          import json
           import os
           from pathlib import Path
           from urllib.parse import quote
-          from urllib.request import urlopen
+          from urllib.request import Request, urlopen
+          token = os.environ["NETLIFY_AUTH_TOKEN"]
+          deploy_id = "6ae340a3db360ec7b13bb46f"
           root = Path(os.environ["RUNNER_TEMP"]) / "netlify-site"
-          base = "https://juegosneriumchannel.netlify.app"
+          api = "https://api.netlify.com/api/v1/deploys/" + deploy_id
+          auth = {"Authorization": "Bearer " + token}
+          listing = Request(api + "/files", headers=auth)
+          with urlopen(listing, timeout=45) as response:
+              files = json.load(response)
+          available = {item["path"].lstrip("/") for item in files}
           paths = [
               "index.html",
               "flor/index.html",
@@ -172,19 +180,33 @@ jobs:
               "mascota/imagenes/dragón bebé hambriento.png",
               "mascota/imagenes/dragón chibi en vuelo.png",
           ]
+          missing = [path for path in paths if path not in available]
+          if missing:
+              raise RuntimeError("Original day-29 deploy is missing: " + ", ".join(missing))
+          raw_headers = {
+              **auth,
+              "Content-Type": "application/vnd.bitballoon.v1.raw",
+              "Accept": "application/vnd.bitballoon.v1.raw"
+          }
           for relative in paths:
               target = root / relative
               target.parent.mkdir(parents=True, exist_ok=True)
-              url = base + "/" + quote(relative, safe="/")
-              with urlopen(url, timeout=45) as response:
+              url = api + "/files/" + quote(relative, safe="/")
+              request = Request(url, headers=raw_headers)
+              with urlopen(request, timeout=45) as response:
                   target.write_bytes(response.read())
-              print("Preserved", relative)
+              print("Restored original", relative)
+          if (root / "flor/index.html").stat().st_size < 30000:
+              raise RuntimeError("Flor page is not the original day-29 game")
+          if (root / "mascota/index.html").stat().st_size < 500000:
+              raise RuntimeError("Dragon page is not the original day-29 game")
           PY
           python3 scripts/migrate-netlify-game-backend.py "$RUNNER_TEMP/netlify-site"
           ! grep -Eiq 'supabase|vercel' "$RUNNER_TEMP/netlify-site/flor/index.html" "$RUNNER_TEMP/netlify-site/mascota/index.html"
       - name: Publish game pages to Netlify
         if: steps.game_changes.outputs.changed == 'true' && env.NETLIFY_AUTH_TOKEN != ''
-        run: npx --yes netlify-cli@latest deploy --prod --dir="$RUNNER_TEMP/netlify-site" --site=227d7c8a-05ba-42e7-9181-e715308aa41e --auth="$NETLIFY_AUTH_TOKEN" --message="Preserve day-29 NERIUM games; route APIs through Cloudflare Workers and Neon"
+        working-directory: ${{ runner.temp }}/netlify-site
+        run: npx --yes netlify-cli@latest deploy --prod --dir=. --site=227d7c8a-05ba-42e7-9181-e715308aa41e --auth="$NETLIFY_AUTH_TOKEN" --message="Preserve day-29 NERIUM games; route APIs through Cloudflare Workers and Neon without redirects"
       - name: Report missing Netlify deployment credential
         if: steps.game_changes.outputs.changed == 'true' && env.NETLIFY_AUTH_TOKEN == ''
         run: echo "Netlify publish skipped; configure NETLIFY_AUTH_TOKEN in the Production GitHub Actions environment."

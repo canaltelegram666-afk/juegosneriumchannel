@@ -12,7 +12,7 @@
 </main>
 <script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const $=id=>document.getElementById(id);const initData=tg?.initData||'';let busy=false,profile=null;
-async function call(action,extra={}){const r=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game:'dragon',action,initData,...extra})});return r.json()}
+async function call(action,extra={}){const r=await fetch('https://nerium-dragon.canaltelegram666.workers.dev/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game:'dragon',action,initData,...extra})});return r.json()}
 function levelFor(game){const row=profile?.minigames?.find(x=>x.game===game);if(!row)return 1;const expired=Date.now()-new Date(row.window_started_at).getTime()>=86400000;return expired?1:Math.min(11,Number(row.best_level||0)+1)}
 function renderProgress(){for(const g of ['quiz','feed']){const n=levelFor(g),el=$(g==='quiz'?'quizProgress':'feedProgress');el.textContent=n>10?'¡Has completado los 10 niveles! El progreso se reinicia cada 24 horas.':'Siguiente nivel: '+n+' de 10 · 1 punto por nuevo nivel.'}}
 function renderLeaderboard(rows){const root=$('leaderboard');root.innerHTML='';if(!rows?.length){root.innerHTML='<p class="muted">Todavía no hay puntuaciones.</p>';return}rows.forEach((u,i)=>{const row=document.createElement('div');row.className='leader';const name=(u.first_name||u.username||'Jugador')+(u.username&&u.username!=='invitado'?' (@'+u.username+')':'');const left=document.createElement('strong');left.textContent=['🥇','🥈','🥉','4️⃣','5️⃣'][i]+' '+name;const right=document.createElement('span');right.className='points';right.textContent=(u.points||0)+' pts';row.append(left,right);root.append(row)})}

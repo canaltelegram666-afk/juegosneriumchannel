@@ -118,6 +118,14 @@ const sb = {{
 """
 
 
+def remove_floating_dragon_from_egg(source: str) -> str:
+    # El dragón decorativo se superponía al huevo y tapaba parte de su silueta.
+    source = re.sub(r"\.egg:after\s*\{[^}]*\}", "", source)
+    if re.search(r"\.egg:after\s*\{", source):
+        raise RuntimeError("Could not remove the floating dragon from the egg")
+    return source
+
+
 def patch(path: Path, kind: str):
     source = path.read_text(encoding="utf-8")
     if kind == "dragon":

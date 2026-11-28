@@ -36,17 +36,32 @@ async function handleGameIdentityCallback(update, env) {
     }
     const code = data.slice("verify_".length);
     if (!code || code.length > 160) throw new Error("Invalid verification code");
-    if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
+    // El juego Netlify del día 29 consume la verificación desde Supabase.
+    if (!env.SUPABASE_SERVICE_KEY) throw new Error("SUPABASE_SERVICE_KEY is not configured");
 
-    const sql = neon(env.DATABASE_URL);
-    await sql`SELECT community.tg_create_weblogin(
-      ${code},
-      ${user.id},
-      ${user.username || ""},
-      ${user.first_name || ""},
-      ${user.last_name || ""},
-      ${user.photo_url || ""}
-    )`;
+    const supabaseResponse = await fetch(
+      "https://ivilmlheayczozlbtheb.supabase.co/rest/v1/rpc/tg_create_weblogin",
+      {
+        method: "POST",
+        headers: {
+          "apikey": env.SUPABASE_SERVICE_KEY,
+          "Authorization": `Bearer ${env.SUPABASE_SERVICE_KEY}`,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          p_code: code,
+          p_telegram_id: user.id,
+          p_username: user.username || "",
+          p_first_name: user.first_name || "",
+          p_last_name: user.last_name || "",
+          p_photo_url: user.photo_url || ""
+        })
+      }
+    );
+    if (!supabaseResponse.ok) {
+      const detail = await supabaseResponse.text();
+      throw new Error(`Supabase tg_create_weblogin failed (${supabaseResponse.status}): ${detail.slice(0, 240)}`);
+    }
 
     await telegram("editMessageText", {
       chat_id: message.chat.id,
@@ -81,7 +96,8 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/health") {
       const configured = Boolean(env.TG_TOKEN && env.DATABASE_URL && env.TG_GROUP);
-      return Response.json({ ok: true, service: "NERIUM COMMUNITY", configured, ready: configured });
+      const gameVerificationReady = Boolean(env.SUPABASE_SERVICE_KEY);
+      return Response.json({ ok: true, service: "NERIUM COMMUNITY", configured, ready: configured, gameVerificationReady });
     }
     if (url.pathname === "/api/web-login") {
       if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });

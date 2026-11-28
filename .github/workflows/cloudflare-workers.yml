@@ -20,6 +20,12 @@ on:
       - "cloudflare/nerium-dragon/**"
       - ".github/workflows/cloudflare-workers.yml"
   workflow_dispatch:
+    inputs:
+      publish_netlify:
+        description: "Publicar en Netlify los archivos actuales del juego desde GitHub"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,18 +49,55 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || secrets.CF_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect changes for this Worker
+        id: worker_changes
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            base="$GITHUB_PR_BASE"
+            head="$GITHUB_PR_HEAD"
+          else
+            base="$GITHUB_EVENT_BEFORE"
+            head="$GITHUB_SHA"
+          fi
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed_files="$(git diff --name-only "$base" "$head")"
+          if grep -q "^cloudflare/${{ matrix.worker }}/" <<< "$changed_files"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          GITHUB_PR_HEAD: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-node@v4
+        if: steps.worker_changes.outputs.changed == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: cloudflare/${{ matrix.worker }}/package.json
       - run: npm install --no-audit --no-fund
+        if: steps.worker_changes.outputs.changed == 'true'
       - run: node --check src/index.js
-      - if: matrix.worker == 'nerium-community'
+        if: steps.worker_changes.outputs.changed == 'true'
+      - if: steps.worker_changes.outputs.changed == 'true' && matrix.worker == 'nerium-community'
         run: node --check src/api/start.cjs && node --check src/api/db.cjs
       - run: npm run build
+        if: steps.worker_changes.outputs.changed == 'true'
       - name: Deploy to Cloudflare Production
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && env.CLOUDFLARE_API_TOKEN != ''
+        if: steps.worker_changes.outputs.changed == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && env.CLOUDFLARE_API_TOKEN != ''
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ env.CLOUDFLARE_API_TOKEN }}
@@ -62,7 +105,7 @@ jobs:
           workingDirectory: cloudflare/${{ matrix.worker }}
           command: deploy --config wrangler.jsonc
       - name: Report deployment credential status
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && env.CLOUDFLARE_API_TOKEN == ''
+        if: steps.worker_changes.outputs.changed == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && env.CLOUDFLARE_API_TOKEN == ''
         run: echo "Build passed; Cloudflare deployment skipped because CLOUDFLARE_API_TOKEN/CF_API_TOKEN is not configured in the Production GitHub Actions environment."
 
   netlify-site:
@@ -71,17 +114,49 @@ jobs:
     runs-on: ubuntu-latest
     env:
       NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN || secrets.NETLIFY_TOKEN || secrets.NETLIFY_API_TOKEN }}
+      PUBLISH_NETLIFY: ${{ inputs.publish_netlify }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect game source changes
+        id: game_changes
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$PUBLISH_NETLIFY" == "true" ]]; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+          base="$GITHUB_EVENT_BEFORE"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed_files="$(git diff --name-only "$base" "$GITHUB_SHA")"
+          if grep -Eq '^(index\\.html|flor/|mascota/)' <<< "$changed_files"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+          GITHUB_SHA: ${{ github.sha }}
+          PUBLISH_NETLIFY: ${{ inputs.publish_netlify }}
       - name: Prepare the public game site
+        if: steps.game_changes.outputs.changed == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/netlify-site/flor" "$RUNNER_TEMP/netlify-site/mascota"
           cp index.html "$RUNNER_TEMP/netlify-site/index.html"
           cp flor/index.html "$RUNNER_TEMP/netlify-site/flor/index.html"
           cp mascota/index.html "$RUNNER_TEMP/netlify-site/mascota/index.html"
       - name: Publish game pages to Netlify
-        if: env.NETLIFY_AUTH_TOKEN != ''
+        if: steps.game_changes.outputs.changed == 'true' && env.NETLIFY_AUTH_TOKEN != ''
         run: npx --yes netlify-cli@latest deploy --prod --dir="$RUNNER_TEMP/netlify-site" --site=227d7c8a-05ba-42e7-9181-e715308aa41e --auth="$NETLIFY_AUTH_TOKEN" --message="Publish NERIUM game pages using Cloudflare APIs"
       - name: Report missing Netlify deployment credential
-        if: env.NETLIFY_AUTH_TOKEN == ''
+        if: steps.game_changes.outputs.changed == 'true' && env.NETLIFY_AUTH_TOKEN == ''
         run: echo "Netlify publish skipped; configure NETLIFY_AUTH_TOKEN in the Production GitHub Actions environment."

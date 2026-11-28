@@ -1,14 +1,52 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17243a"><title>Dragón del Grupo · NERIUM</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#a20f1b"><title>Dragón del Grupo · NERIUM</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#304c75,#111827 66%);color:#f3f7ff;font:15px system-ui;padding:20px;display:flex;justify-content:center}.wrap{width:min(560px,100%);margin:auto}.card{background:#17243a;border:1px solid #45628c;border-radius:24px;padding:19px;box-shadow:0 16px 50px #0004;margin-bottom:14px}.hero{text-align:center;padding:20px}.home{display:block;text-align:left;color:#c0cde2;text-decoration:none;font-size:13px;margin-bottom:10px}.dragon{font-size:88px;filter:drop-shadow(0 8px 14px #0008)}h1{font-size:28px;margin:0 0 6px}.muted{color:#c0cde2}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:18px}.stat{background:#263955;border-radius:15px;padding:10px 5px}.stat b{display:block;font-size:21px}.stat small{font-size:11px;color:#c0cde2}.actions{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.btn{border:0;border-radius:14px;padding:13px 8px;background:linear-gradient(135deg,#a7c8ff,#779ce6);color:#102442;font-weight:850;font-size:14px;cursor:pointer}.btn:disabled{opacity:.5;cursor:not-allowed}.msg{text-align:center;min-height:28px;color:#d6e6ff}.sectionTitle{font-size:18px;margin:0 0 12px}.leader{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #ffffff16}.leader:last-child{border:0}.leader strong{font-weight:750}.points{color:#bcd1ff;font-weight:800;white-space:nowrap}.miniGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mini{background:#223550;border-radius:16px;padding:13px}.mini h3{font-size:15px;margin:0 0 6px}.mini p{font-size:13px;color:#c0cde2;min-height:38px;margin:0 0 10px}.mini button{width:100%;border:0;border-radius:12px;padding:10px;background:#9cc2ff;color:#102442;font-weight:800}.challenge{margin-top:12px;padding:14px;background:#223550;border-radius:16px}.challenge h3{margin:0 0 8px;font-size:16px}.challenge p{margin:0 0 10px;color:#d0def2}.choices{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.choice{border:1px solid #6882a8;border-radius:12px;background:#2c4363;color:white;padding:11px 7px;font-size:15px;font-weight:700}.choice:disabled{opacity:.5}.small{font-size:12px;color:#a9bad3;margin-top:9px}
+:root{color-scheme:dark;--red:#c51624;--red2:#8f101a;--black:#08090c;--panel:#111318;--panel2:#191b21;--white:#fff;--muted:#c6c6cc}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#401016 0,#170b0e 34%,#08090c 76%);color:var(--white);font:15px system-ui;padding:20px;display:flex;justify-content:center}
+.wrap{width:min(560px,100%);margin:auto}
+.card{background:linear-gradient(155deg,#17181d,#0d0e12 75%);border:1px solid #65212a;border-radius:24px;padding:19px;box-shadow:0 16px 50px #0009,0 0 22px #a20f1b12;margin-bottom:14px}
+.hero{text-align:center;padding:20px;border-color:#a52a35}
+.home{display:block;text-align:left;color:#f0b8bd;text-decoration:none;font-size:13px;margin-bottom:10px}
+.dragon{font-size:88px;filter:drop-shadow(0 8px 14px #0008) drop-shadow(0 0 12px #b10d1c55)}
+h1{font-size:28px;margin:0 0 6px;color:#fff}
+.muted{color:var(--muted)}
+#welcome{line-height:1.5;margin:9px 0 0;color:#fff;font-weight:650}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:18px}
+.stat{background:#090a0d;border:1px solid #3d2025;border-radius:15px;padding:10px 5px}
+.stat b{display:block;font-size:21px;color:#fff}
+.stat small{font-size:11px;color:#c6c6cc}
+.actions{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.btn{border:1px solid #ef5963;border-radius:14px;padding:13px 8px;background:linear-gradient(135deg,#d51c2b,#8f101a);color:#fff;font-weight:850;font-size:14px;cursor:pointer;box-shadow:0 5px 14px #0005}
+.btn:active{transform:translateY(1px);filter:brightness(1.1)}
+.btn:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+.msg{text-align:center;min-height:0;color:#ffd8dc;font-size:13px;line-height:1.45;grid-column:1/-1;margin:3px 0 0}
+.msg:empty{display:none}
+.sectionTitle{font-size:18px;margin:0 0 12px;color:#fff}
+.leader{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #ffffff18}
+.leader:last-child{border:0}
+.leader strong{font-weight:750}
+.points{color:#ff727c;font-weight:800;white-space:nowrap}
+.miniGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mini{background:#090a0d;border:1px solid #422027;border-radius:16px;padding:13px}
+.mini h3{font-size:15px;margin:0 0 6px;color:#fff}
+.mini p{font-size:13px;color:#c6c6cc;min-height:38px;margin:0 0 10px}
+.mini button{width:100%;border:1px solid #ef5963;border-radius:12px;padding:10px;background:linear-gradient(135deg,#d51c2b,#8f101a);color:#fff;font-weight:800}
+.challenge{margin-top:12px;padding:14px;background:#090a0d;border:1px solid #57232b;border-radius:16px}
+.challenge h3{margin:0 0 8px;font-size:16px;color:#fff}
+.challenge p{margin:0 0 10px;color:#e0dadd}
+.choices{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.choice{border:1px solid #9d303a;border-radius:12px;background:#211216;color:#fff;padding:11px 7px;font-size:15px;font-weight:700}
+.choice:disabled{opacity:.5}
+.small{font-size:12px;color:#bdb7bb;margin-top:9px}
+a{color:#ff858d}
 @media(max-width:390px){.stats{grid-template-columns:repeat(2,1fr)}.miniGrid{grid-template-columns:1fr}}
 </style></head><body><main class="wrap">
-<section class="card hero"><a class="home" href="/">← Menú de juegos</a><div class="dragon">🐉</div><h1>Dragón del Grupo</h1><p class="muted" id="welcome">Conectando con Telegram…</p><div class="stats"><div class="stat">🏆<b id="points">—</b><small>Tus puntos</small></div><div class="stat">🔥<b id="streak">—</b><small>Racha</small></div><div class="stat">🍖<b id="feeds">—</b><small>Comidas</small></div><div class="stat">💠<b id="total">—</b><small>Grupo</small></div></div></section>
-<section class="card"><h2 class="sectionTitle">Acciones diarias</h2><div class="actions"><button class="btn" data-action="checkin">📅 Check-in diario</button><button class="btn" data-action="gift">🎁 Regalo diario</button><button class="btn" data-action="feed">🍖 Alimentar</button><button class="btn" data-action="train">🏋️ Entrenar</button><button class="btn" data-action="pet">❤️ Acariciar</button><button class="btn" data-action="quiz">🧠 Reto rápido</button></div><button class="btn" id="notify" style="width:100%;margin-top:10px;background:#344e72;color:#e6f0ff;border:1px solid #6882a8" disabled>📣 Compartir progreso con el grupo</button></section>
+<section class="card hero"><a class="home" href="/">← Menú de juegos</a><div class="dragon">🐉</div><h1>Dragón del Grupo</h1><p class="muted" id="welcome">Preparando tu dragón…</p><div class="stats"><div class="stat">🏆<b id="points">—</b><small>Tus puntos</small></div><div class="stat">🔥<b id="streak">—</b><small>Racha</small></div><div class="stat">🍖<b id="feeds">—</b><small>Comidas</small></div><div class="stat">💠<b id="total">—</b><small>Grupo</small></div></div></section>
+<section class="card"><h2 class="sectionTitle">Acciones diarias</h2><div class="actions"><button class="btn" data-action="checkin">📅 Check-in diario</button><button class="btn" data-action="gift">🎁 Regalo diario</button><button class="btn" data-action="feed">🍖 Alimentar</button><button class="btn" data-action="train">🏋️ Entrenar</button><button class="btn" data-action="pet">❤️ Acariciar</button><button class="btn" data-action="quiz">🧠 Reto rápido</button></div><button class="btn" id="notify" style="width:100%;margin-top:10px" disabled>📣 Compartir progreso con el grupo</button><p class="msg" id="msg" aria-live="polite"></p></section>
 <section class="card"><h2 class="sectionTitle">Mini-juegos</h2><div class="miniGrid"><div class="mini"><h3>🧠 Quiz NERIUM</h3><p id="quizProgress">Completa preguntas para avanzar hasta el nivel 10.</p><button id="startQuiz">Jugar quiz</button></div><div class="mini"><h3>🍎 Alimenta al dragón</h3><p id="feedProgress">Encuentra el alimento correcto y sube de nivel.</p><button id="startFeed">Jugar alimentación</button></div></div><div class="challenge" id="challenge" hidden><h3 id="challengeTitle"></h3><p id="challengeQuestion"></p><div class="choices" id="choices"></div><p class="small" id="challengeStatus"></p></div></section>
 <section class="card"><h2 class="sectionTitle">🏆 Clasificación del grupo</h2><div id="leaderboard"><p class="muted">Cargando ranking…</p></div></section>
-<p class="msg" id="msg">Validando identidad y membresía…</p><p class="small" style="text-align:center">Debes pertenecer al grupo para participar · <a href="https://t.me/+C81R_k4QaDpkNzhk" style="color:#bcd1ff">Unirme al grupo</a></p>
+<p class="small" style="text-align:center">Debes pertenecer al grupo para participar · <a href="https://t.me/+C81R_k4QaDpkNzhk">Unirme al grupo</a></p>
 </main>
 <script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const $=id=>document.getElementById(id);const initData=tg?.initData||'';let busy=false,profile=null;
@@ -16,7 +54,7 @@ async function call(action,extra={}){const r=await fetch('https://nerium-dragon.
 function levelFor(game){const row=profile?.minigames?.find(x=>x.game===game);if(!row)return 1;const expired=Date.now()-new Date(row.window_started_at).getTime()>=86400000;return expired?1:Math.min(11,Number(row.best_level||0)+1)}
 function renderProgress(){for(const g of ['quiz','feed']){const n=levelFor(g),el=$(g==='quiz'?'quizProgress':'feedProgress');el.textContent=n>10?'¡Has completado los 10 niveles! El progreso se reinicia cada 24 horas.':'Siguiente nivel: '+n+' de 10 · 1 punto por nuevo nivel.'}}
 function renderLeaderboard(rows){const root=$('leaderboard');root.innerHTML='';if(!rows?.length){root.innerHTML='<p class="muted">Todavía no hay puntuaciones.</p>';return}rows.forEach((u,i)=>{const row=document.createElement('div');row.className='leader';const name=(u.first_name||u.username||'Jugador')+(u.username&&u.username!=='invitado'?' (@'+u.username+')':'');const left=document.createElement('strong');left.textContent=['🥇','🥈','🥉','4️⃣','5️⃣'][i]+' '+name;const right=document.createElement('span');right.className='points';right.textContent=(u.points||0)+' pts';row.append(left,right);root.append(row)})}
-function render(d){profile=d;if(!d?.ok){$('msg').textContent=d?.error==='not_group_member'?'Debes unirte al grupo para jugar.':'Abre el juego desde el menú del bot en Telegram.';return}const u=d.user||{};$('welcome').textContent='¡Hola, '+(tg.initDataUnsafe?.user?.first_name||u.first_name||'jugador')+'!';$('points').textContent=u.points??0;$('streak').textContent=u.streak??0;$('feeds').textContent=u.feeds??0;$('total').textContent=d.total??0;renderLeaderboard(d.leaderboard);renderProgress();$('msg').textContent='Tu dragón está listo. ¡A jugar!'}
+function render(d){profile=d;if(!d?.ok){$('msg').textContent=d?.error==='not_group_member'?'Debes unirte al grupo para jugar.':'Abre el juego desde el menú del bot en Telegram.';return}const u=d.user||{};const tgUser=tg?.initDataUnsafe?.user||{};const displayName=tgUser.username||u.username||tgUser.first_name||u.first_name||'jugador';$('welcome').textContent='¡Hola, @'+String(displayName).replace(/^@/,'')+'! Tu dragón está sincronizado con NERIUM.';$('points').textContent=u.points??0;$('streak').textContent=u.streak??0;$('feeds').textContent=u.feeds??0;$('total').textContent=d.total??0;renderLeaderboard(d.leaderboard);renderProgress();$('msg').textContent=''}
 async function load(){if(!initData){$('msg').textContent='Abre este juego desde el botón del bot en Telegram para identificarte.';return}const d=await call('profile');render(d)}
 async function doAction(action){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);$('msg').textContent='Procesando…';try{const d=await call(action);if(d.ok){$('msg').textContent='¡Conseguido! '+(d.earned?('+'+d.earned+' puntos'):'')+' 🐉';await load()}else if(d.reason==='cooldown')$('msg').textContent='Esta acción está descansando. Vuelve más tarde.';else $('msg').textContent=d.error==='not_group_member'?'Debes ser miembro del grupo.':'No se pudo completar: '+(d.reason||d.error||'error')}catch(e){$('msg').textContent='Error de conexión. Inténtalo de nuevo.'}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}}
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>doAction(b.dataset.action)));

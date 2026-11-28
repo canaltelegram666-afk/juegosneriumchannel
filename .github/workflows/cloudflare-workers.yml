@@ -219,6 +219,7 @@ jobs:
           dragon_path.write_text(dragon, encoding="utf-8")
           print("Removed floating dragon decoration; CSS rules removed:", removed)
           PY
+          python3 scripts/enhance-nerium-dragon.py "$RUNNER_TEMP/netlify-site/mascota/index.html"
           ! grep -Eiq 'supabase|vercel' "$RUNNER_TEMP/netlify-site/flor/index.html" "$RUNNER_TEMP/netlify-site/mascota/index.html"
       - name: Publish game pages to Netlify
         if: steps.game_changes.outputs.changed == 'true' && env.NETLIFY_AUTH_TOKEN != ''

@@ -1,4 +1,73 @@
 import startHandler from "./api/start.cjs";
+import { neon } from "@neondatabase/serverless";
+
+async function handleGameIdentityCallback(update, env) {
+  const cq = update.callback_query;
+  const user = cq?.from;
+  const message = cq?.message;
+  const data = cq?.data || "";
+  if (!cq || !data.startsWith("verify_")) return null;
+
+  const telegram = async (method, payload) => {
+    const response = await fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.description || `Telegram ${method} failed`);
+    return result.result;
+  };
+
+  // Acknowledge immediately so Telegram never leaves the button spinning
+  // while the database operation is pending.
+  try {
+    await telegram("answerCallbackQuery", {
+      callback_query_id: cq.id,
+      text: "⏳ Verificando tu identidad…"
+    });
+  } catch (error) {
+    console.error("[GAME_VERIFY] callback acknowledgement failed", error);
+  }
+
+  try {
+    if (!user?.id || !message?.chat?.id || !message?.message_id) {
+      throw new Error("Incomplete Telegram callback payload");
+    }
+    const code = data.slice("verify_".length);
+    if (!code || code.length > 160) throw new Error("Invalid verification code");
+    if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
+
+    const sql = neon(env.DATABASE_URL);
+    await sql`SELECT community.tg_create_weblogin(
+      ${code},
+      ${user.id},
+      ${user.username || ""},
+      ${user.first_name || ""},
+      ${user.last_name || ""},
+      ${user.photo_url || ""}
+    )`;
+
+    await telegram("editMessageText", {
+      chat_id: message.chat.id,
+      message_id: message.message_id,
+      text: "✅ <b>¡Identidad verificada!</b>\\n\\nYa puedes volver al juego. La página se actualizará automáticamente.",
+      parse_mode: "HTML"
+    });
+  } catch (error) {
+    console.error("[GAME_VERIFY] identity verification failed", error);
+    try {
+      await telegram("editMessageText", {
+        chat_id: message?.chat?.id,
+        message_id: message?.message_id,
+        text: "⚠️ No se pudo completar la verificación. Vuelve al juego y solicita un nuevo enlace de verificación."
+      });
+    } catch (editError) {
+      console.error("[GAME_VERIFY] could not update Telegram message", editError);
+    }
+  }
+  return new Response("OK", { status: 200, headers: { "cache-control": "no-store" } });
+}
 function makeResponse() {
   let status = 200;
   return {
@@ -18,7 +87,7 @@ export default {
       if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
       let body;
       try { body = await request.json(); } catch { return Response.json({ ok: false, error: "invalid_json" }, { status: 400 }); }
-      return startHandler({ method: request.method, body, headers: request.headers }, makeResponse());
+      if (body?.callback_query?.data?.startsWith("verify_")) {\n        return handleGameIdentityCallback(body, env);\n      }\n      return startHandler({ method: request.method, body, headers: request.headers }, makeResponse());
     }
     if (url.pathname === "/api/process-albums") {
       if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {

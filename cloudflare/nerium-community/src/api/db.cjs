@@ -18,7 +18,11 @@ const RPC_FUNCTIONS = new Set([
   'tg_gamsgo_claim_request',
   'tg_store_channel_media_album_item'
 ]);
-const TABLES = new Set(['tg_group_messages', 'gamsgo_auth']);
+const TABLES = new Set([
+  'tg_group_messages', 'gamsgo_auth',
+  'nerium_admin_audit', 'nerium_link_whitelist',
+  'nerium_admin_pending_actions', 'nerium_admin_settings'
+]);
 
 function ident(value) {
   if (!/^[a-z_][a-z0-9_]*$/i.test(String(value))) throw new Error('Identificador SQL no permitido.');
@@ -91,6 +95,16 @@ async function dbRest(path, options = {}) {
         : ' ON CONFLICT (' + keys.join(',') + ') DO NOTHING';
     }
     return db().query('INSERT INTO ' + table + ' (' + colSql + ') VALUES ' + valueSql + conflictSql + returning, values);
+  }
+
+  if (method === 'PATCH') {
+    if (!body || Array.isArray(body) || typeof body !== 'object') {
+      throw new Error('El cuerpo PATCH debe ser un objeto.');
+    }
+    const entries = Object.entries(body);
+    if (!entries.length) return [];
+    const setSql = entries.map(([column, value]) => ident(column) + ' = ' + bind(value)).join(', ');
+    return db().query('UPDATE ' + table + ' SET ' + setSql + whereSql + returning, values);
   }
 
   if (method === 'DELETE') {

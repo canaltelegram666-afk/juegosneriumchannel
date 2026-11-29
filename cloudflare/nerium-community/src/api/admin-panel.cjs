@@ -379,6 +379,10 @@ async function handleInputReply(token, message) {
     Date.parse(row.expires_at) > Date.now()
   );
   if (!pending) return false;
+  if (!(await isStaffTelegramAdmin(token, message.from.id))) {
+    await sendStaff(token, '⛔ Tu permiso administrativo ha cambiado. Inicia una nueva solicitud si todavía tienes acceso.');
+    return true;
+  }
 
   const kind = pending.parameters?.kind;
   try {
@@ -763,10 +767,6 @@ async function handleAdminPanelUpdate(update, options = {}) {
 
   if (message && isTargetStaffTopic(message) && message.reply_to_message) {
     try {
-      if (!(await isStaffTelegramAdmin(token, message.from?.id))) {
-        await sendStaff(token, '⛔ No tienes permisos para responder a solicitudes del panel.');
-        return true;
-      }
       if (await handleInputReply(token, message)) return true;
     } catch (error) {
       console.error('[NERIUM ADMIN] Error procesando datos del formulario:', error.message);

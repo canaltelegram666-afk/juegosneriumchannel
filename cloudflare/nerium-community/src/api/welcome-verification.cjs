@@ -10,21 +10,21 @@ const MENU_PREFIX = 'nerium_welcome:';
 const MAX_ATTEMPTS = 3;
 
 const DEFAULT_WELCOME_TEXT =
-  '<b>NERIUM COMMUNITY</b>\\n' +
-  '<i>Bienvenida</i>\\n\\n' +
-  '<b>👋 ¡Bienvenido/a a NERIUM GROUP, {mention}!</b>\\n\\n' +
-  'Nos alegra tenerte aquí.\\n\\n' +
-  'Somos una comunidad dedicada a compartir contenido, descubrir aplicaciones, intercambiar conocimientos y participar en diferentes actividades.\\n\\n' +
-  '<b>¿Es tu primera vez aquí?</b>\\n\\n' +
-  'Puedes explorar nuestras secciones utilizando el siguiente menú. Elige lo que quieras conocer y descubre cómo funciona NERIUM.\\n\\n' +
-  '<b>📚 EXPLORA NERIUM</b>\\n\\n' +
-  '<b>📖 Guía de búsqueda</b>\\nCómo encontrar contenido\\n\\n' +
-  '<b>📚 Secciones</b>\\nConoce nuestros temas\\n\\n' +
-  '<b>📝 Cómo pedir</b>\\nSolicitar contenido\\n\\n' +
-  '<b>📢 Avisos</b>\\nInformación importante\\n\\n' +
-  '<b>⚘ Ser del STAFF</b>\\nColaborar con NERIUM\\n\\n' +
-  '<b>🛡️ Normas</b>\\nSeguridad y convivencia\\n\\n' +
-  '🔐 Completa primero la verificación de seguridad para poder participar.\\n\\n' +
+  '<b>NERIUM COMMUNITY</b>\n' +
+  '<i>Bienvenida</i>\n\n' +
+  '<b>👋 ¡Bienvenido/a a NERIUM GROUP, {mention}!</b>\n\n' +
+  'Nos alegra tenerte aquí.\n\n' +
+  'Somos una comunidad dedicada a compartir contenido, descubrir aplicaciones, intercambiar conocimientos y participar en diferentes actividades.\n\n' +
+  '<b>¿Es tu primera vez aquí?</b>\n\n' +
+  'Puedes explorar nuestras secciones utilizando el siguiente menú. Elige lo que quieras conocer y descubre cómo funciona NERIUM.\n\n' +
+  '<b>📚 EXPLORA NERIUM</b>\n\n' +
+  '<b>📖 Guía de búsqueda</b>\nCómo encontrar contenido\n\n' +
+  '<b>📚 Secciones</b>\nConoce nuestros temas\n\n' +
+  '<b>📝 Cómo pedir</b>\nSolicitar contenido\n\n' +
+  '<b>📢 Avisos</b>\nInformación importante\n\n' +
+  '<b>⚘ Ser del STAFF</b>\nColaborar con NERIUM\n\n' +
+  '<b>🛡️ Normas</b>\nSeguridad y convivencia\n\n' +
+  '🔐 Completa primero la verificación de seguridad para poder participar.\n\n' +
   '<b>¡Disfruta de NERIUM! ❤️</b>';
 
 const RESTRICTED_PERMISSIONS = Object.freeze({
@@ -160,10 +160,10 @@ function renderWelcomeText(template, member) {
     ? '<a href="tg://user?id=' + encodeURIComponent(userId) + '">' + firstName + '</a>'
     : firstName;
   return String(template || DEFAULT_WELCOME_TEXT)
-    .replace(/\\{first_name\\}/g, firstName)
-    .replace(/\\{username\\}/g, username)
-    .replace(/\\{user_id\\}/g, userId)
-    .replace(/\\{mention\\}/g, mention);
+    .replace(/\{first_name\}/g, firstName)
+    .replace(/\{username\}/g, username)
+    .replace(/\{user_id\}/g, userId)
+    .replace(/\{mention\}/g, mention);
 }
 
 function menuCallback(page, memberId) {
@@ -198,15 +198,15 @@ function welcomeMenuPage(page, memberId) {
   const pages = {
     guide: {
       text:
-        '<b>📖 GUÍA PARA BUSCAR CONTENIDO</b>\\n\\n' +
-        '¿Buscas algo específico? Utiliza el buscador de Telegram y prueba estas recomendaciones.\\n\\n' +
-        '<b>🔎 CÓMO BUSCAR</b>\\n' +
-        '▪️ Escribe <code>#busco</code> seguido del título, autor o palabras clave.\\n' +
-        '▪️ Prueba con y sin tildes.\\n' +
-        '▪️ Revisa posibles errores ortográficos.\\n' +
-        '▪️ Busca solo una parte del nombre o título.\\n' +
-        '▪️ Prueba distintas formas de escribirlo y abreviaturas.\\n\\n' +
-        '<b>Ejemplo:</b> <code>#busco nombre del libro</code>\\n\\n' +
+        '<b>📖 GUÍA PARA BUSCAR CONTENIDO</b>\n\n' +
+        '¿Buscas algo específico? Utiliza el buscador de Telegram y prueba estas recomendaciones.\n\n' +
+        '<b>🔎 CÓMO BUSCAR</b>\n' +
+        '▪️ Escribe <code>#busco</code> seguido del título, autor o palabras clave.\n' +
+        '▪️ Prueba con y sin tildes.\n' +
+        '▪️ Revisa posibles errores ortográficos.\n' +
+        '▪️ Busca solo una parte del nombre o título.\n' +
+        '▪️ Prueba distintas formas de escribirlo y abreviaturas.\n\n' +
+        '<b>Ejemplo:</b> <code>#busco nombre del libro</code>\n\n' +
         '📌 Si no encuentras algo a la primera, prueba variantes y busca siempre en la sección correcta.',
       keyboard: [
         [{ text: '📚 Ver todas las secciones', callback_data: menuCallback('sections', memberId) }],
@@ -215,8 +215,8 @@ function welcomeMenuPage(page, memberId) {
     },
     sections: {
       text:
-        '<b>📚 SECCIONES DE NERIUM</b>\\n\\n' +
-        'La comunidad está organizada por temas para que encuentres cada publicación en el lugar adecuado.\\n\\n' +
+        '<b>📚 SECCIONES DE NERIUM</b>\n\n' +
+        'La comunidad está organizada por temas para que encuentres cada publicación en el lugar adecuado.\n\n' +
         'Selecciona una sección para abrir directamente su tema:',
       keyboard: [
         [
@@ -244,15 +244,15 @@ function welcomeMenuPage(page, memberId) {
     },
     orders: {
       text:
-        '<b>📝 CÓMO REALIZAR UN PEDIDO</b>\\n\\n' +
-        '¿No encuentras lo que buscas? Puedes solicitarlo en la sección PEDIDOS. Para facilitar el trabajo del equipo, aporta toda la información posible.\\n\\n' +
-        '<b>📚 LIBROS DIGITALES</b>\\n' +
-        '▪️ Título y autor.\\n▪️ Saga o colección.\\n▪️ Número de libros.\\n▪️ Indica si buscas audiolibro.\\n\\n' +
-        '<b>🎬 PELÍCULAS Y SERIES</b>\\n' +
-        '▪️ Título.\\n▪️ Película o serie.\\n▪️ Número de temporadas, si corresponde.\\n\\n' +
-        '<b>🎮 MULTIPLATAFORMA</b>\\n' +
-        '▪️ Nombre del contenido.\\n▪️ Sistema: Android o Windows.\\n' +
-        '▪️ Estado: original o modificada.\\n\\n' +
+        '<b>📝 CÓMO REALIZAR UN PEDIDO</b>\n\n' +
+        '¿No encuentras lo que buscas? Puedes solicitarlo en la sección PEDIDOS. Para facilitar el trabajo del equipo, aporta toda la información posible.\n\n' +
+        '<b>📚 LIBROS DIGITALES</b>\n' +
+        '▪️ Título y autor.\n▪️ Saga o colección.\n▪️ Número de libros.\n▪️ Indica si buscas audiolibro.\n\n' +
+        '<b>🎬 PELÍCULAS Y SERIES</b>\n' +
+        '▪️ Título.\n▪️ Película o serie.\n▪️ Número de temporadas, si corresponde.\n\n' +
+        '<b>🎮 MULTIPLATAFORMA</b>\n' +
+        '▪️ Nombre del contenido.\n▪️ Sistema: Android o Windows.\n' +
+        '▪️ Estado: original o modificada.\n\n' +
         '📌 Antes de pedir, comprueba que el contenido no esté publicado. Cuantos más datos aportes, más fácil será ayudarte.',
       keyboard: [
         [{ text: '📝 Ir a PEDIDOS', url: 'https://t.me/c/3939759339/8780' }],
@@ -261,10 +261,10 @@ function welcomeMenuPage(page, memberId) {
     },
     notices: {
       text:
-        '<b>📢 AVISOS OFICIALES DE NERIUM</b>\\n\\n' +
-        'En este apartado encontrarás comunicaciones importantes relacionadas con el funcionamiento, la organización y la seguridad de la comunidad.\\n\\n' +
-        '⚠️ Consulta las publicaciones oficiales, presta atención a las actualizaciones y sigue las indicaciones del equipo.\\n\\n' +
-        'También encontrarás avisos sobre la gestión de contenidos y derechos de autor.\\n\\n' +
+        '<b>📢 AVISOS OFICIALES DE NERIUM</b>\n\n' +
+        'En este apartado encontrarás comunicaciones importantes relacionadas con el funcionamiento, la organización y la seguridad de la comunidad.\n\n' +
+        '⚠️ Consulta las publicaciones oficiales, presta atención a las actualizaciones y sigue las indicaciones del equipo.\n\n' +
+        'También encontrarás avisos sobre la gestión de contenidos y derechos de autor.\n\n' +
         '<b>Gracias por colaborar con NERIUM. ❤️</b>',
       keyboard: [
         [{ text: '📢 Abrir avisos oficiales', url: 'https://t.me/c/3939759339/9201' }],
@@ -273,37 +273,37 @@ function welcomeMenuPage(page, memberId) {
     },
     staff: {
       text:
-        '<b>⚘ ¿TE GUSTARÍA SER DEL STAFF DE NERIUM?</b>\\n\\n' +
-        'NERIUM crece gracias a las personas que colaboran, aportan ideas y ayudan a mejorar la comunidad. Buscamos miembros interesados en participar en el desarrollo del proyecto.\\n\\n' +
-        '<b>¿QUÉ PUEDES HACER?</b>\\n' +
-        '▪️ Probar aplicaciones y compartir opiniones.\\n' +
-        '▪️ Proponer nuevos contenidos.\\n' +
-        '▪️ Detectar errores y enlaces caídos.\\n' +
-        '▪️ Sugerir mejoras para la comunidad.\\n' +
-        '▪️ Ayudar a mantener el orden y la organización.\\n\\n' +
-        '<b>¿NECESITAS EXPERIENCIA?</b>\\n' +
-        'No. No exigimos conocimientos avanzados ni actividad diaria. Valoramos el compromiso, el respeto y las ganas de colaborar.\\n\\n' +
-        '<b>¿QUÉ OFRECE NERIUM?</b>\\n' +
-        '▪️ Acceso anticipado a pruebas y contenidos.\\n' +
-        '▪️ Participación en decisiones.\\n' +
-        '▪️ Reconocimiento dentro de la comunidad.\\n' +
-        '▪️ Ambiente colaborativo y posibilidad de acceder a plataformas premium.\\n\\n' +
+        '<b>⚘ ¿TE GUSTARÍA SER DEL STAFF DE NERIUM?</b>\n\n' +
+        'NERIUM crece gracias a las personas que colaboran, aportan ideas y ayudan a mejorar la comunidad. Buscamos miembros interesados en participar en el desarrollo del proyecto.\n\n' +
+        '<b>¿QUÉ PUEDES HACER?</b>\n' +
+        '▪️ Probar aplicaciones y compartir opiniones.\n' +
+        '▪️ Proponer nuevos contenidos.\n' +
+        '▪️ Detectar errores y enlaces caídos.\n' +
+        '▪️ Sugerir mejoras para la comunidad.\n' +
+        '▪️ Ayudar a mantener el orden y la organización.\n\n' +
+        '<b>¿NECESITAS EXPERIENCIA?</b>\n' +
+        'No. No exigimos conocimientos avanzados ni actividad diaria. Valoramos el compromiso, el respeto y las ganas de colaborar.\n\n' +
+        '<b>¿QUÉ OFRECE NERIUM?</b>\n' +
+        '▪️ Acceso anticipado a pruebas y contenidos.\n' +
+        '▪️ Participación en decisiones.\n' +
+        '▪️ Reconocimiento dentro de la comunidad.\n' +
+        '▪️ Ambiente colaborativo y posibilidad de acceder a plataformas premium.\n\n' +
         '❤️ Cada aportación cuenta. Si te interesa formar parte del equipo, consulta la convocatoria fijada o comunica tu interés al equipo de STAFF.',
       keyboard: back
     },
     rules: {
       text:
-        '<b>🛡️ NORMAS DE CONVIVENCIA · NERIUM</b>\\n\\n' +
-        'Para mantener una comunidad organizada, segura y agradable, necesitamos la colaboración de todos.\\n\\n' +
-        '<b>1. RESPETO</b>\\nTrata a todos los miembros con educación. No se permiten insultos, acoso ni conflictos personales.\\n\\n' +
-        '<b>2. PUBLICACIONES</b>\\nPublica cada contenido en su sección correspondiente.\\n\\n' +
-        '<b>3. ENLACES</b>\\nNo publiques enlaces sospechosos, publicidad, spam o contenido malicioso.\\n\\n' +
-        '<b>4. PEDIDOS</b>\\nUtiliza la sección de PEDIDOS y proporciona la información necesaria.\\n\\n' +
-        '<b>5. CONVIVENCIA</b>\\nEvita mensajes repetitivos, flood y publicaciones que dificulten el funcionamiento del grupo.\\n\\n' +
-        '<b>6. INDICACIONES DEL STAFF</b>\\nRespeta las decisiones del equipo de moderación y utiliza los canales adecuados para comunicar incidencias.\\n\\n' +
-        '<b>7. SEGURIDAD</b>\\nNo compartas información privada de otros miembros ni contenido que pueda comprometer su seguridad.\\n\\n' +
-        '⚠️ El incumplimiento podrá dar lugar a avisos, eliminación de mensajes, restricciones temporales o expulsión, según la gravedad.\\n\\n' +
-        '<b>❤️ Gracias por ayudar a que NERIUM siga siendo una comunidad organizada y segura.\\n— Equipo NERIUM</b>',
+        '<b>🛡️ NORMAS DE CONVIVENCIA · NERIUM</b>\n\n' +
+        'Para mantener una comunidad organizada, segura y agradable, necesitamos la colaboración de todos.\n\n' +
+        '<b>1. RESPETO</b>\nTrata a todos los miembros con educación. No se permiten insultos, acoso ni conflictos personales.\n\n' +
+        '<b>2. PUBLICACIONES</b>\nPublica cada contenido en su sección correspondiente.\n\n' +
+        '<b>3. ENLACES</b>\nNo publiques enlaces sospechosos, publicidad, spam o contenido malicioso.\n\n' +
+        '<b>4. PEDIDOS</b>\nUtiliza la sección de PEDIDOS y proporciona la información necesaria.\n\n' +
+        '<b>5. CONVIVENCIA</b>\nEvita mensajes repetitivos, flood y publicaciones que dificulten el funcionamiento del grupo.\n\n' +
+        '<b>6. INDICACIONES DEL STAFF</b>\nRespeta las decisiones del equipo de moderación y utiliza los canales adecuados para comunicar incidencias.\n\n' +
+        '<b>7. SEGURIDAD</b>\nNo compartas información privada de otros miembros ni contenido que pueda comprometer su seguridad.\n\n' +
+        '⚠️ El incumplimiento podrá dar lugar a avisos, eliminación de mensajes, restricciones temporales o expulsión, según la gravedad.\n\n' +
+        '<b>❤️ Gracias por ayudar a que NERIUM siga siendo una comunidad organizada y segura.\n— Equipo NERIUM</b>',
       keyboard: back
     }
   };

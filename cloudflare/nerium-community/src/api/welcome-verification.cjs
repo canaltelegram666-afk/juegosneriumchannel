@@ -167,7 +167,30 @@ function renderWelcomeText(template, member) {
 }
 
 function menuCallback(page, memberId) {
-  return MENU_PREFIX + 'page:' + page + ':' + String(memberId || 0);
+  return MENU_PREFIX + 'open:' + page + ':' + String(memberId || 0);
+}
+
+function userPageCallback(page, ownerId) {
+  return MENU_PREFIX + 'user:page:' + page + ':' + String(ownerId || 0);
+}
+
+function userHomeKeyboard(ownerId) {
+  return {
+    inline_keyboard: [
+      [
+        { text: '📖 Guía de búsqueda', callback_data: userPageCallback('guide', ownerId) },
+        { text: '📚 Secciones', callback_data: userPageCallback('sections', ownerId) }
+      ],
+      [
+        { text: '📝 Cómo pedir', callback_data: userPageCallback('orders', ownerId) },
+        { text: '📢 Avisos', callback_data: userPageCallback('notices', ownerId) }
+      ],
+      [
+        { text: '⚘ Ser del STAFF', callback_data: userPageCallback('staff', ownerId) },
+        { text: '🛡️ Normas', callback_data: userPageCallback('rules', ownerId) }
+      ]
+    ]
+  };
 }
 
 function welcomeKeyboard(memberId) {
@@ -194,7 +217,7 @@ function welcomeKeyboard(memberId) {
 }
 
 function welcomeMenuPage(page, memberId) {
-  const back = [[{ text: '↩️ Volver a la bienvenida', callback_data: menuCallback('home', memberId) }]];
+  const back = [[{ text: '↩️ Volver al menú', callback_data: MENU_PREFIX + 'user:home:' + String(memberId || 0) }]];
   const pages = {
     guide: {
       text:
@@ -209,7 +232,7 @@ function welcomeMenuPage(page, memberId) {
         '<b>Ejemplo:</b> <code>#busco nombre del libro</code>\n\n' +
         '📌 Si no encuentras algo a la primera, prueba variantes y busca siempre en la sección correcta.',
       keyboard: [
-        [{ text: '📚 Ver todas las secciones', callback_data: menuCallback('sections', memberId) }],
+        [{ text: '📚 Ver todas las secciones', callback_data: userPageCallback('sections', memberId) }],
         ...back
       ]
     },
@@ -755,72 +778,96 @@ async function handleWelcomeMenuCallback(token, callback) {
 
   const data = String(callback.data || '').slice(MENU_PREFIX.length);
   const parts = data.split(':');
-  let page = 'guide';
-  let memberId = Number(callback.from?.id) || 0;
-  if (parts[0] === 'page') {
-    page = parts[1] || 'home';
-    memberId = Number(parts[2]) || memberId;
-  } else if (parts[0] === 'search') {
-    page = 'guide';
-  } else if (parts[0] === 'home') {
-    page = 'home';
-    memberId = Number(parts[1]) || memberId;
-  }
+  const actorId = Number(callback.from?.id) || 0;
+  const action = parts[0];
 
-  if (page === 'home') {
-    let member = callback.from || { id: memberId, first_name: 'amigo' };
-    if (memberId) {
-      try {
-        const current = await telegram(token, 'getChatMember', { chat_id: TG_GROUP, user_id: memberId });
-        if (current?.user) member = current.user;
-      } catch (error) {
-        console.warn('[NERIUM WELCOME] No se pudo recuperar el miembro para volver al menú:', error.message);
-      }
+  // Primera pulsación: crea un único mensaje de ayuda para quien ha pulsado.
+  // Las siguientes opciones editan ese mensaje, sin alterar la bienvenida común.
+  if (action === 'open' || action === 'search') {
+    const page = action === 'search' ? 'guide' : (parts[1] || 'guide');
+    const view = welcomeMenuPage(page, actorId);
+    if (!view) {
+      await answerCallback(token, callback.id, 'Esta opción no está disponible.', true);
+      return true;
     }
-    const settings = await getSettings();
-    const text = renderWelcomeText(settings.welcome_text, member);
-    await answerCallback(token, callback.id, 'Volviendo al menú principal.');
-    try {
-      await telegram(token, 'editMessageText', {
-        chat_id: message.chat.id,
-        message_id: message.message_id,
-        text,
-        parse_mode: 'HTML',
-        reply_markup: welcomeKeyboard(memberId || member.id),
-        disable_web_page_preview: true
-      });
-    } catch (error) {
-      if (!/message is not modified/i.test(error.message)) throw error;
-    }
-    return true;
-  }
-
-  const view = welcomeMenuPage(page, memberId);
-  if (!view) {
-    await answerCallback(token, callback.id, 'Esta opción no está disponible.', true);
-    return true;
-  }
-
-  await answerCallback(token, callback.id, 'Abriendo ' + ({
-    guide: 'la guía de búsqueda',
-    sections: 'las secciones',
-    orders: 'cómo pedir',
-    notices: 'los avisos',
-    staff: 'la información del STAFF',
-    rules: 'las normas'
-  }[page] || 'la opción') + '.');
-  try {
-    await telegram(token, 'editMessageText', {
+    await answerCallback(token, callback.id, 'Abriendo ' + ({
+      guide: 'la guía de búsqueda',
+      sections: 'las secciones',
+      orders: 'cómo pedir',
+      notices: 'los avisos',
+      staff: 'la información del STAFF',
+      rules: 'las normas'
+    }[page] || 'la opción') + '.');
+    await telegram(token, 'sendMessage', {
       chat_id: message.chat.id,
-      message_id: message.message_id,
+      ...(message.message_thread_id ? { message_thread_id: message.message_thread_id } : {}),
+      reply_to_message_id: message.message_id,
+      allow_sending_without_reply: true,
       text: view.text,
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: view.keyboard },
       disable_web_page_preview: true
     });
-  } catch (error) {
-    if (!/message is not modified/i.test(error.message)) throw error;
+    return true;
   }
+
+  if (action === 'user') {
+    const subAction = parts[1];
+    const ownerId = Number(subAction === 'page' ? parts[3] : parts[2]) || 0;
+    if (!ownerId || ownerId !== actorId) {
+      await answerCallback(token, callback.id, 'Este menú lo está consultando otro miembro. Abre el menú de bienvenida para crear el tuyo.', true);
+      return true;
+    }
+
+    if (subAction === 'home') {
+      await answerCallback(token, callback.id, 'Menú de opciones.');
+      try {
+        await telegram(token, 'editMessageText', {
+          chat_id: message.chat.id,
+          message_id: message.message_id,
+          text: '<b>📚 EXPLORA NERIUM</b>\\n\\nSelecciona otra opción para consultar la información de la comunidad.',
+          parse_mode: 'HTML',
+          reply_markup: userHomeKeyboard(ownerId),
+          disable_web_page_preview: true
+        });
+      } catch (error) {
+        if (!/message is not modified/i.test(error.message)) throw error;
+      }
+      return true;
+    }
+
+    if (subAction === 'page') {
+      const page = parts[2];
+      const view = welcomeMenuPage(page, ownerId);
+      if (!view) {
+        await answerCallback(token, callback.id, 'Esta opción no está disponible.', true);
+        return true;
+      }
+      await answerCallback(token, callback.id, 'Abriendo ' + ({
+        guide: 'la guía de búsqueda',
+        sections: 'las secciones',
+        orders: 'cómo pedir',
+        notices: 'los avisos',
+        staff: 'la información del STAFF',
+        rules: 'las normas'
+      }[page] || 'la opción') + '.');
+      try {
+        await telegram(token, 'editMessageText', {
+          chat_id: message.chat.id,
+          message_id: message.message_id,
+          text: view.text,
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: view.keyboard },
+          disable_web_page_preview: true
+        });
+      } catch (error) {
+        if (!/message is not modified/i.test(error.message)) throw error;
+      }
+      return true;
+    }
+  }
+
+  await answerCallback(token, callback.id, 'Esta opción no está disponible.', true);
   return true;
 }
 

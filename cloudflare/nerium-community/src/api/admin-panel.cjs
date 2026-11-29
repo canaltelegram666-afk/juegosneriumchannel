@@ -895,10 +895,58 @@ async function handlePanelCallback(token, callback) {
   return true;
 }
 
+async function configureMemberJoinWebhook(token) {
+  const info = await telegram(token, 'getWebhookInfo', {});
+  if (!info?.url) {
+    throw new Error('Telegram no tiene una dirección webhook configurada. No se ha modificado nada.');
+  }
+  const defaultUpdates = [
+    'message', 'edited_message', 'channel_post', 'edited_channel_post',
+    'inline_query', 'chosen_inline_result', 'callback_query',
+    'shipping_query', 'pre_checkout_query', 'poll', 'poll_answer',
+    'my_chat_member', 'chat_join_request'
+  ];
+  const allowedUpdates = [...new Set([
+    ...(Array.isArray(info.allowed_updates) ? info.allowed_updates : defaultUpdates),
+    'message', 'callback_query', 'chat_member'
+  ])];
+  await telegram(token, 'setWebhook', {
+    url: info.url,
+    allowed_updates: allowedUpdates,
+    drop_pending_updates: false
+  });
+  return { allowedUpdates, webhookHost: new URL(info.url).host };
+}
+
 async function handleAdminPanelUpdate(update, options = {}) {
   const token = options.token || process.env.TG_TOKEN;
   const message = update?.message;
   const callback = update?.callback_query;
+
+  if (message && /^\/configurar_webhook(?:@\w+)?(?:\s|$)/i.test(String(message.text || '').trim())) {
+    if (String(message.chat?.id) !== STAFF_GROUP_ID) return false;
+    if (!isTargetStaffTopic(message)) {
+      await sendStaff(token, 'ℹ️ Ejecuta este comando desde el tema ' + STAFF_TOPIC_ID + ' de STAFF.');
+      return true;
+    }
+    try {
+      if (!(await isStaffTelegramAdmin(token, message.from?.id))) {
+        await sendStaff(token, '⛔ Solo los administradores de STAFF pueden configurar el webhook.');
+        return true;
+      }
+      const configured = await configureMemberJoinWebhook(token);
+      await sendStaff(token,
+        '✅ <b>Recepción de incorporaciones actualizada.</b>\n' +
+        'Telegram enviará los eventos <code>chat_member</code> al bot.\n' +
+        'Webhook: <code>' + escapeHtml(configured.webhookHost) + '</code>\n' +
+        'No se han eliminado actualizaciones pendientes.'
+      );
+    } catch (error) {
+      console.error('[NERIUM ADMIN] No se pudo actualizar el webhook:', error.message);
+      await sendStaff(token, '⚠️ No se pudo configurar el webhook: ' + escapeHtml(error.message));
+    }
+    return true;
+  }
 
   if (message && /^\/panel(?:@\w+)?(?:\s|$)/i.test(String(message.text || '').trim())) {
     if (String(message.chat?.id) !== STAFF_GROUP_ID) return false;

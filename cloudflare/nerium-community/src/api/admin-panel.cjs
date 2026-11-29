@@ -678,9 +678,9 @@ async function requestCommunitySettingChange(token, actorId, key, value, label) 
     parameters: { key, value }
   });
   await sendStaff(token,
-    '<b>NERIUM ADMIN · CONFIRMAR CONFIGURACIÓN</b>\\n\\n' +
-    '<b>Ajuste:</b> ' + escapeHtml(label) + '\\n' +
-    '<b>Nuevo valor:</b> <code>' + escapeHtml(typeof value === 'string' ? value : String(value)) + '</code>\\n\\n' +
+    '<b>NERIUM ADMIN · CONFIRMAR CONFIGURACIÓN</b>\n\n' +
+    '<b>Ajuste:</b> ' + escapeHtml(label) + '\n' +
+    '<b>Nuevo valor:</b> <code>' + escapeHtml(typeof value === 'string' ? value : String(value)) + '</code>\n\n' +
     '<i>La modificación solo se aplicará al confirmar.</i>',
     { reply_markup: confirmKeyboard(pending.id) }
   );
@@ -753,10 +753,10 @@ async function handlePanelCallback(token, callback) {
   if (action === 'welcome:preview') {
     const welcomeText = await getAdminSetting('welcome_text', '👋 ¡Bienvenido/a a NERIUM Community, {first_name}!');
     const preview = String(welcomeText)
-      .replace(/\\{first_name\\}/g, 'Comunidad')
-      .replace(/\\{username\\}/g, '@usuario')
-      .replace(/\\{user_id\\}/g, '123456789');
-    await sendStaff(token, '<b>👁️ Vista previa de bienvenida</b>\\n\\n' + escapeHtml(preview), {
+      .replace(/\{first_name\}/g, 'Comunidad')
+      .replace(/\{username\}/g, '@usuario')
+      .replace(/\{user_id\}/g, '123456789');
+    await sendStaff(token, '<b>👁️ Vista previa de bienvenida</b>\n\n' + escapeHtml(preview), {
       reply_markup: { inline_keyboard: [
         [
           { text: '📢 Canal oficial', url: 'https://t.me/+MmyGspGkWfBmNzY0' },
@@ -773,7 +773,7 @@ async function handlePanelCallback(token, callback) {
     await telegram(token, 'editMessageText', {
       chat_id: STAFF_GROUP_ID,
       message_id: message.message_id,
-      text: '<b>⏱️ Tiempo para completar el CAPTCHA</b>\\n\\nTiempo actual: <b>' + Number(current || 5) + ' minutos</b>.\\nSelecciona el nuevo plazo:',
+      text: '<b>⏱️ Tiempo para completar el CAPTCHA</b>\n\nTiempo actual: <b>' + Number(current || 5) + ' minutos</b>.\nSelecciona el nuevo plazo:',
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: [
         [1, 2, 3, 5, 10, 15].map(minutes => ({
@@ -934,7 +934,7 @@ async function handleAdminPanelUpdate(update, options = {}) {
     } catch (error) {
       console.error('[NERIUM ADMIN] Error al procesar el panel:', error.message);
       try {
-        await sendStaff(token, '⚠️ <b>No se pudo procesar la acción.</b>\\n' + escapeHtml(error.message));
+        await sendStaff(token, '⚠️ <b>No se pudo procesar la acción.</b>\n' + escapeHtml(error.message));
       } catch (_) {}
       return true;
     }

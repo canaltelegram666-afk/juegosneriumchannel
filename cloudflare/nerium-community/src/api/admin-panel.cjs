@@ -333,7 +333,7 @@ async function startInput(token, actorId, kind) {
         reply_markup: {
           force_reply: true,
           selective: true,
-          input_field_placeholder: 'ID / dominio y motivo'
+          input_field_placeholder: kind === 'welcome_text' ? 'Texto de bienvenida' : 'ID / dominio y motivo'
         }
       }
     );

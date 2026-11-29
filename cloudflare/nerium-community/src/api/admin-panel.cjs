@@ -781,7 +781,7 @@ async function handleAdminPanelUpdate(update, options = {}) {
     } catch (error) {
       console.error('[NERIUM ADMIN] Error al procesar el panel:', error.message);
       try {
-        await answerCallback(token, callback.id, 'No se pudo procesar la acción: ' + error.message, true);
+        await sendStaff(token, '⚠️ <b>No se pudo procesar la acción.</b>\\n' + escapeHtml(error.message));
       } catch (_) {}
       return true;
     }

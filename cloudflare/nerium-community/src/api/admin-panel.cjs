@@ -761,16 +761,16 @@ async function handlePanelCallback(token, callback) {
     await sendStaff(token, '<b>👁️ Vista previa de bienvenida</b>\n\n' + preview, {
       reply_markup: { inline_keyboard: [
         [
-          { text: '📖 Guía de búsqueda', callback_data: 'nerium_welcome:page:guide:123456789' },
-          { text: '📚 Secciones', callback_data: 'nerium_welcome:page:sections:123456789' }
+          { text: '📖 Guía de búsqueda', callback_data: 'nerium_welcome:open:guide:123456789' },
+          { text: '📚 Secciones', callback_data: 'nerium_welcome:open:sections:123456789' }
         ],
         [
-          { text: '📝 Cómo pedir', callback_data: 'nerium_welcome:page:orders:123456789' },
-          { text: '📢 Avisos', callback_data: 'nerium_welcome:page:notices:123456789' }
+          { text: '📝 Cómo pedir', callback_data: 'nerium_welcome:open:orders:123456789' },
+          { text: '📢 Avisos', callback_data: 'nerium_welcome:open:notices:123456789' }
         ],
         [
-          { text: '⚘ Ser del STAFF', callback_data: 'nerium_welcome:page:staff:123456789' },
-          { text: '🛡️ Normas', callback_data: 'nerium_welcome:page:rules:123456789' }
+          { text: '⚘ Ser del STAFF', callback_data: 'nerium_welcome:open:staff:123456789' },
+          { text: '🛡️ Normas', callback_data: 'nerium_welcome:open:rules:123456789' }
         ]
       ] }
     });

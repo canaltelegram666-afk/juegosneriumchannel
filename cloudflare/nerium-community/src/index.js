@@ -222,6 +222,9 @@ export default {
     return env.ASSETS.fetch(request);
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(startHandler.processChannelAlbums(12));
+    ctx.waitUntil(Promise.allSettled([
+      startHandler.processChannelAlbums(12),
+      startHandler.processExpiredMemberVerifications()
+    ]));
   }
 };

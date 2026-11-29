@@ -13,6 +13,7 @@ const GAMSGO_SUBSCRIPTION_ID = process.env.GAMSGO_SUBSCRIPTION_ID;
 const GAMSGO_TOPIC_ID = Number(process.env.GAMSGO_TOPIC_ID || 9324);
  
 const { procesarComandoEnlaces } = require('./enlaces-comandos.cjs');
+const { handleAdminPanelUpdate } = require('./admin-panel.cjs');
  
 const GAMSGO_BASE = 'https://delivery.gamsgo.pro/delivery_account';
  
@@ -1787,6 +1788,12 @@ module.exports = async (req, res) => {
   }
  
   const update = req.body;
+
+  // NERIUM ADMIN: panel restringido a administradores de Telegram de STAFF,
+  // exclusivamente dentro del tema 19003. Los demás updates siguen su flujo actual.
+  if (await handleAdminPanelUpdate(update, { token: TG_TOKEN })) {
+    return res.status(200).send('OK');
+  }
  
   if (
     !update.message &&

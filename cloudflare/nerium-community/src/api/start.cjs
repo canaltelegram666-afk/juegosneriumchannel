@@ -1797,7 +1797,9 @@ module.exports = async (req, res) => {
 
   // Protección opcional de enlaces no incluidos en la lista blanca.
   // Permanece desactivada hasta que un administrador de STAFF la active desde el panel.
-  await handleCommunityMessageModeration(update, { token: TG_TOKEN });
+  if (await handleCommunityMessageModeration(update, { token: TG_TOKEN })) {
+    return res.status(200).send('OK');
+  }
  
   if (
     !update.message &&

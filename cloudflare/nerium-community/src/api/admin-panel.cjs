@@ -718,13 +718,17 @@ async function handlePanelCallback(token, callback) {
       await finishPendingAction(id, callback.from.id, { status: 'completed' });
       await sendStaff(token, '✅ <b>NERIUM ADMIN</b>\n' + escapeHtml(result));
     } catch (error) {
-      await writeAudit(callback.from.id, pending.action, 'failed', {
-        target_telegram_id: pending.target_telegram_id,
-        domain: pending.domain,
-        reason: pending.reason,
-        error: error.message
-      });
-      await patchPending(id, callback.from.id, { status: 'completed' });
+      try {
+        await writeAudit(callback.from.id, pending.action, 'failed', {
+          target_telegram_id: pending.target_telegram_id,
+          domain: pending.domain,
+          reason: pending.reason,
+          error: error.message
+        });
+      } catch (auditError) {
+        console.error('[NERIUM ADMIN] No se pudo guardar el fallo en auditoría:', auditError.message);
+      }
+      await finishPendingAction(id, callback.from.id, { status: 'completed' });
       await sendStaff(token, '⚠️ <b>No se pudo completar la operación.</b>\n' + escapeHtml(error.message));
     }
     return true;
@@ -747,7 +751,7 @@ async function handleAdminPanelUpdate(update, options = {}) {
   const callback = update?.callback_query;
 
   if (message && /^\/panel(?:@\w+)?(?:\s|$)/i.test(String(message.text || '').trim())) {
-    if (String(message.chat?.id) !== STAFF_GROUP_ID) return true;
+    if (String(message.chat?.id) !== STAFF_GROUP_ID) return false;
     if (!isTargetStaffTopic(message)) {
       await sendStaff(token, 'ℹ️ El panel de NERIUM ADMIN solo se abre desde el tema ' + STAFF_TOPIC_ID + '.');
       return true;

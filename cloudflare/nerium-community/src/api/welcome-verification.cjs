@@ -17,15 +17,8 @@ const DEFAULT_WELCOME_TEXT =
   'Somos una comunidad dedicada a compartir contenido, descubrir aplicaciones, intercambiar conocimientos y participar en diferentes actividades.\n\n' +
   '<b>¿Es tu primera vez aquí?</b>\n\n' +
   'Puedes explorar nuestras secciones utilizando el siguiente menú. Elige lo que quieras conocer y descubre cómo funciona NERIUM.\n\n' +
-  '<b>📚 EXPLORA NERIUM</b>\n\n' +
-  '<b>📖 Guía de búsqueda</b>\nCómo encontrar contenido\n\n' +
-  '<b>📚 Secciones</b>\nConoce nuestros temas\n\n' +
-  '<b>📝 Cómo pedir</b>\nSolicitar contenido\n\n' +
-  '<b>📢 Avisos</b>\nInformación importante\n\n' +
-  '<b>⚘ Ser del STAFF</b>\nColaborar con NERIUM\n\n' +
-  '<b>🛡️ Normas</b>\nSeguridad y convivencia\n\n' +
   '🔐 Completa primero la verificación de seguridad para poder participar.\n\n' +
-  '<b>¡Disfruta de NERIUM! ❤️</b>';
+  '<b>¡Disfruta de NERIUM y explora su contenido! ❤️</b>';
 
 const RESTRICTED_PERMISSIONS = Object.freeze({
   can_send_messages: false,
@@ -181,12 +174,13 @@ function userHomeKeyboard(ownerId) {
         { text: '📖 Guía de búsqueda', callback_data: userPageCallback('guide', ownerId) },
         { text: '📚 Secciones', callback_data: userPageCallback('sections', ownerId) }
       ],
+      [{ text: '🎮 Juegos NERIUM', callback_data: userPageCallback('games', ownerId) }],
       [
         { text: '📝 Cómo pedir', callback_data: userPageCallback('orders', ownerId) },
         { text: '📢 Avisos', callback_data: userPageCallback('notices', ownerId) }
       ],
       [
-        { text: '⚘ Ser del STAFF', callback_data: userPageCallback('staff', ownerId) },
+        { text: '🧑‍💻 Ser parte del STAFF', callback_data: userPageCallback('staff', ownerId) },
         { text: '🛡️ Normas', callback_data: userPageCallback('rules', ownerId) }
       ]
     ]
@@ -200,12 +194,13 @@ function welcomeKeyboard(memberId) {
         { text: '📖 Guía de búsqueda', callback_data: menuCallback('guide', memberId) },
         { text: '📚 Secciones', callback_data: menuCallback('sections', memberId) }
       ],
+      [{ text: '🎮 Juegos NERIUM', callback_data: menuCallback('games', memberId) }],
       [
         { text: '📝 Cómo pedir', callback_data: menuCallback('orders', memberId) },
         { text: '📢 Avisos', callback_data: menuCallback('notices', memberId) }
       ],
       [
-        { text: '⚘ Ser del STAFF', callback_data: menuCallback('staff', memberId) },
+        { text: '🧑‍💻 Ser parte del STAFF', callback_data: menuCallback('staff', memberId) },
         { text: '🛡️ Normas', callback_data: menuCallback('rules', memberId) }
       ],
       [
@@ -296,23 +291,40 @@ function welcomeMenuPage(page, memberId) {
     },
     staff: {
       text:
-        '<b>⚘ ¿TE GUSTARÍA SER DEL STAFF DE NERIUM?</b>\n\n' +
-        'NERIUM crece gracias a las personas que colaboran, aportan ideas y ayudan a mejorar la comunidad. Buscamos miembros interesados en participar en el desarrollo del proyecto.\n\n' +
-        '<b>¿QUÉ PUEDES HACER?</b>\n' +
+        '<b>🧑‍💻 FORMA PARTE DEL STAFF NERIUM</b>\n\n' +
+        '¿Te gustaría ayudar a que NERIUM siga creciendo? La comunidad también se construye con las ideas, el tiempo y la colaboración de sus miembros.\n\n' +
+        '<b>🤝 ¿CÓMO PUEDES COLABORAR?</b>\n' +
         '▪️ Probar aplicaciones y compartir opiniones.\n' +
-        '▪️ Proponer nuevos contenidos.\n' +
+        '▪️ Proponer nuevos contenidos e ideas.\n' +
         '▪️ Detectar errores y enlaces caídos.\n' +
-        '▪️ Sugerir mejoras para la comunidad.\n' +
-        '▪️ Ayudar a mantener el orden y la organización.\n\n' +
-        '<b>¿NECESITAS EXPERIENCIA?</b>\n' +
-        'No. No exigimos conocimientos avanzados ni actividad diaria. Valoramos el compromiso, el respeto y las ganas de colaborar.\n\n' +
-        '<b>¿QUÉ OFRECE NERIUM?</b>\n' +
-        '▪️ Acceso anticipado a pruebas y contenidos.\n' +
-        '▪️ Participación en decisiones.\n' +
+        '▪️ Sugerir mejoras y ayudar a organizar la comunidad.\n\n' +
+        '<b>✨ ¿QUÉ BUSCAMOS?</b>\n' +
+        'Personas respetuosas, participativas y con ganas de aportar. No necesitas conocimientos avanzados ni estar conectado a diario.\n\n' +
+        '<b>🎁 ¿QUÉ TE OFRECE NERIUM?</b>\n' +
+        '▪️ Participar en decisiones y propuestas.\n' +
+        '▪️ Acceder a pruebas y contenidos.\n' +
         '▪️ Reconocimiento dentro de la comunidad.\n' +
-        '▪️ Ambiente colaborativo y posibilidad de acceder a plataformas premium.\n\n' +
-        '❤️ Cada aportación cuenta. Si te interesa formar parte del equipo, consulta la convocatoria fijada o comunica tu interés al equipo de STAFF.',
+        '▪️ Un entorno colaborativo y la posibilidad de acceder a proyectos y plataformas premium.\n\n' +
+        '<b>❤️ ¡Cada aportación cuenta!</b>\n' +
+        'Si te interesa, consulta la convocatoria fijada o comunica tu interés al equipo de STAFF.',
       keyboard: back
+    },
+    games: {
+      text:
+        '<b>🎮 JUEGOS NERIUM · ¡ANÍMATE A PARTICIPAR!</b>\n\n' +
+        '¿Te apetece desconectar un rato, probar algo diferente y formar parte de las actividades de la comunidad? Entra al menú de juegos y descubre nuestras experiencias.\n\n' +
+        '<b>🌺 FLOR DE LA MUERTE</b>\n' +
+        'Participa en su dinámica y descubre cómo evoluciona tu flor.\n\n' +
+        '<b>🐉 DRAGÓN DEL GRUPO</b>\n' +
+        'Cuida a la mascota, consigue puntos y prueba sus minijuegos.\n\n' +
+        '<b>✨ ¡EMPIEZA CUANDO QUIERAS!</b>\n' +
+        'No necesitas experiencia: abre un juego, descubre su dinámica y disfruta participando con NERIUM.',
+      keyboard: [
+        [{ text: '🎮 Abrir menú de juegos', url: 'https://juegosneriumchannel.netlify.app/' }],
+        [{ text: '🌺 Flor de la Muerte', url: 'https://juegosneriumchannel.netlify.app/flor/' }],
+        [{ text: '🐉 Dragón del Grupo', url: 'https://juegosneriumchannel.netlify.app/mascota/' }],
+        ...back
+      ]
     },
     rules: {
       text:
@@ -795,7 +807,8 @@ async function handleWelcomeMenuCallback(token, callback) {
       sections: 'las secciones',
       orders: 'cómo pedir',
       notices: 'los avisos',
-      staff: 'la información del STAFF',
+      staff: 'las oportunidades para colaborar con STAFF',
+      games: 'el menú de juegos',
       rules: 'las normas'
     }[page] || 'la opción') + '.');
     await telegram(token, 'sendMessage', {
@@ -848,7 +861,8 @@ async function handleWelcomeMenuCallback(token, callback) {
         sections: 'las secciones',
         orders: 'cómo pedir',
         notices: 'los avisos',
-        staff: 'la información del STAFF',
+        staff: 'las oportunidades para colaborar con STAFF',
+        games: 'el menú de juegos',
         rules: 'las normas'
       }[page] || 'la opción') + '.');
       try {

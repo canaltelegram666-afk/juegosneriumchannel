@@ -179,10 +179,8 @@ function userHomeKeyboard(ownerId) {
         { text: '📝 Cómo pedir', callback_data: userPageCallback('orders', ownerId) },
         { text: '📢 Avisos', callback_data: userPageCallback('notices', ownerId) }
       ],
-      [
-        { text: '🧑‍💻 Ser parte del STAFF', callback_data: userPageCallback('staff', ownerId) },
-        { text: '🛡️ Normas', callback_data: userPageCallback('rules', ownerId) }
-      ]
+      [{ text: '🧑‍💻 Ser parte del STAFF', callback_data: userPageCallback('staff', ownerId) }],
+      [{ text: '🛡️ Normas', callback_data: userPageCallback('rules', ownerId) }]
     ]
   };
 }
@@ -199,10 +197,8 @@ function welcomeKeyboard(memberId) {
         { text: '📝 Cómo pedir', callback_data: menuCallback('orders', memberId) },
         { text: '📢 Avisos', callback_data: menuCallback('notices', memberId) }
       ],
-      [
-        { text: '🧑‍💻 Ser parte del STAFF', callback_data: menuCallback('staff', memberId) },
-        { text: '🛡️ Normas', callback_data: menuCallback('rules', memberId) }
-      ],
+      [{ text: '🧑‍💻 Ser parte del STAFF', callback_data: menuCallback('staff', memberId) }],
+      [{ text: '🛡️ Normas', callback_data: menuCallback('rules', memberId) }],
       [
         { text: '📢 Canal oficial', url: 'https://t.me/+MmyGspGkWfBmNzY0' },
         { text: '👥 Grupo NERIUM', url: 'https://t.me/+C81R_k4QaDpkNzhk' }

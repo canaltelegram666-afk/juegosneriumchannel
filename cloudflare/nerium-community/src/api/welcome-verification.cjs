@@ -10,9 +10,22 @@ const MENU_PREFIX = 'nerium_welcome:';
 const MAX_ATTEMPTS = 3;
 
 const DEFAULT_WELCOME_TEXT =
-  '👋 ¡Bienvenido/a a NERIUM Community, {first_name}!\n\n' +
-  'Consulta el canal oficial y los recursos de la comunidad. Para buscar publicaciones, escribe #busco seguido del título, autor o palabras clave.\n\n' +
-  '¡Que disfrutes de la comunidad!';
+  '<b>NERIUM COMMUNITY</b>\\n' +
+  '<i>Bienvenida</i>\\n\\n' +
+  '<b>👋 ¡Bienvenido/a a NERIUM GROUP, {mention}!</b>\\n\\n' +
+  'Nos alegra tenerte aquí.\\n\\n' +
+  'Somos una comunidad dedicada a compartir contenido, descubrir aplicaciones, intercambiar conocimientos y participar en diferentes actividades.\\n\\n' +
+  '<b>¿Es tu primera vez aquí?</b>\\n\\n' +
+  'Puedes explorar nuestras secciones utilizando el siguiente menú. Elige lo que quieras conocer y descubre cómo funciona NERIUM.\\n\\n' +
+  '<b>📚 EXPLORA NERIUM</b>\\n\\n' +
+  '<b>📖 Guía de búsqueda</b>\\nCómo encontrar contenido\\n\\n' +
+  '<b>📚 Secciones</b>\\nConoce nuestros temas\\n\\n' +
+  '<b>📝 Cómo pedir</b>\\nSolicitar contenido\\n\\n' +
+  '<b>📢 Avisos</b>\\nInformación importante\\n\\n' +
+  '<b>⚘ Ser del STAFF</b>\\nColaborar con NERIUM\\n\\n' +
+  '<b>🛡️ Normas</b>\\nSeguridad y convivencia\\n\\n' +
+  '🔐 Completa primero la verificación de seguridad para poder participar.\\n\\n' +
+  '<b>¡Disfruta de NERIUM! ❤️</b>';
 
 const RESTRICTED_PERMISSIONS = Object.freeze({
   can_send_messages: false,
@@ -140,24 +153,161 @@ async function getSettings() {
 }
 
 function renderWelcomeText(template, member) {
-  const firstName = String(member.first_name || 'amigo').slice(0, 80);
-  const username = member.username ? '@' + String(member.username).slice(0, 64) : '';
+  const firstName = escapeHtml(String(member.first_name || 'amigo').slice(0, 80));
+  const username = member.username ? '@' + escapeHtml(String(member.username).slice(0, 64)) : '';
+  const userId = String(member.id || '');
+  const mention = userId
+    ? '<a href="tg://user?id=' + encodeURIComponent(userId) + '">' + firstName + '</a>'
+    : firstName;
   return String(template || DEFAULT_WELCOME_TEXT)
-    .replace(/\{first_name\}/g, firstName)
-    .replace(/\{username\}/g, username)
-    .replace(/\{user_id\}/g, String(member.id));
+    .replace(/\\{first_name\\}/g, firstName)
+    .replace(/\\{username\\}/g, username)
+    .replace(/\\{user_id\\}/g, userId)
+    .replace(/\\{mention\\}/g, mention);
 }
 
-function welcomeKeyboard() {
+function menuCallback(page, memberId) {
+  return MENU_PREFIX + 'page:' + page + ':' + String(memberId || 0);
+}
+
+function welcomeKeyboard(memberId) {
   return {
     inline_keyboard: [
       [
+        { text: '📖 Guía de búsqueda', callback_data: menuCallback('guide', memberId) },
+        { text: '📚 Secciones', callback_data: menuCallback('sections', memberId) }
+      ],
+      [
+        { text: '📝 Cómo pedir', callback_data: menuCallback('orders', memberId) },
+        { text: '📢 Avisos', callback_data: menuCallback('notices', memberId) }
+      ],
+      [
+        { text: '⚘ Ser del STAFF', callback_data: menuCallback('staff', memberId) },
+        { text: '🛡️ Normas', callback_data: menuCallback('rules', memberId) }
+      ],
+      [
         { text: '📢 Canal oficial', url: 'https://t.me/+MmyGspGkWfBmNzY0' },
         { text: '👥 Grupo NERIUM', url: 'https://t.me/+C81R_k4QaDpkNzhk' }
-      ],
-      [{ text: '🔎 Cómo buscar recursos', callback_data: MENU_PREFIX + 'search' }]
+      ]
     ]
   };
+}
+
+function welcomeMenuPage(page, memberId) {
+  const back = [[{ text: '↩️ Volver a la bienvenida', callback_data: menuCallback('home', memberId) }]];
+  const pages = {
+    guide: {
+      text:
+        '<b>📖 GUÍA PARA BUSCAR CONTENIDO</b>\\n\\n' +
+        '¿Buscas algo específico? Utiliza el buscador de Telegram y prueba estas recomendaciones.\\n\\n' +
+        '<b>🔎 CÓMO BUSCAR</b>\\n' +
+        '▪️ Escribe <code>#busco</code> seguido del título, autor o palabras clave.\\n' +
+        '▪️ Prueba con y sin tildes.\\n' +
+        '▪️ Revisa posibles errores ortográficos.\\n' +
+        '▪️ Busca solo una parte del nombre o título.\\n' +
+        '▪️ Prueba distintas formas de escribirlo y abreviaturas.\\n\\n' +
+        '<b>Ejemplo:</b> <code>#busco nombre del libro</code>\\n\\n' +
+        '📌 Si no encuentras algo a la primera, prueba variantes y busca siempre en la sección correcta.',
+      keyboard: [
+        [{ text: '📚 Ver todas las secciones', callback_data: menuCallback('sections', memberId) }],
+        ...back
+      ]
+    },
+    sections: {
+      text:
+        '<b>📚 SECCIONES DE NERIUM</b>\\n\\n' +
+        'La comunidad está organizada por temas para que encuentres cada publicación en el lugar adecuado.\\n\\n' +
+        'Selecciona una sección para abrir directamente su tema:',
+      keyboard: [
+        [
+          { text: '💬 Chat general', url: 'https://t.me/c/3939759339/1' },
+          { text: '📝 Pedidos', url: 'https://t.me/c/3939759339/8780' }
+        ],
+        [
+          { text: '📱 Aplicaciones', url: 'https://t.me/c/3939759339/8764' },
+          { text: '💻 Informática', url: 'https://t.me/c/3939759339/8769' }
+        ],
+        [
+          { text: '🎬 Multimedia', url: 'https://t.me/c/3939759339/8785' },
+          { text: '📖 Libros digitales', url: 'https://t.me/c/3939759339/8767' }
+        ],
+        [
+          { text: '🎲 Dinámicas', url: 'https://t.me/c/3939759339/8783' },
+          { text: '📰 Noticias y curiosidades', url: 'https://t.me/c/3939759339/8777' }
+        ],
+        [
+          { text: '📢 Avisos', url: 'https://t.me/c/3939759339/9201' },
+          { text: '🔑 Solicitudes de códigos', url: 'https://t.me/c/3939759339/9324' }
+        ],
+        ...back
+      ]
+    },
+    orders: {
+      text:
+        '<b>📝 CÓMO REALIZAR UN PEDIDO</b>\\n\\n' +
+        '¿No encuentras lo que buscas? Puedes solicitarlo en la sección PEDIDOS. Para facilitar el trabajo del equipo, aporta toda la información posible.\\n\\n' +
+        '<b>📚 LIBROS DIGITALES</b>\\n' +
+        '▪️ Título y autor.\\n▪️ Saga o colección.\\n▪️ Número de libros.\\n▪️ Indica si buscas audiolibro.\\n\\n' +
+        '<b>🎬 PELÍCULAS Y SERIES</b>\\n' +
+        '▪️ Título.\\n▪️ Película o serie.\\n▪️ Número de temporadas, si corresponde.\\n\\n' +
+        '<b>🎮 MULTIPLATAFORMA</b>\\n' +
+        '▪️ Nombre del contenido.\\n▪️ Sistema: Android o Windows.\\n' +
+        '▪️ Estado: original o modificada.\\n\\n' +
+        '📌 Antes de pedir, comprueba que el contenido no esté publicado. Cuantos más datos aportes, más fácil será ayudarte.',
+      keyboard: [
+        [{ text: '📝 Ir a PEDIDOS', url: 'https://t.me/c/3939759339/8780' }],
+        ...back
+      ]
+    },
+    notices: {
+      text:
+        '<b>📢 AVISOS OFICIALES DE NERIUM</b>\\n\\n' +
+        'En este apartado encontrarás comunicaciones importantes relacionadas con el funcionamiento, la organización y la seguridad de la comunidad.\\n\\n' +
+        '⚠️ Consulta las publicaciones oficiales, presta atención a las actualizaciones y sigue las indicaciones del equipo.\\n\\n' +
+        'También encontrarás avisos sobre la gestión de contenidos y derechos de autor.\\n\\n' +
+        '<b>Gracias por colaborar con NERIUM. ❤️</b>',
+      keyboard: [
+        [{ text: '📢 Abrir avisos oficiales', url: 'https://t.me/c/3939759339/9201' }],
+        ...back
+      ]
+    },
+    staff: {
+      text:
+        '<b>⚘ ¿TE GUSTARÍA SER DEL STAFF DE NERIUM?</b>\\n\\n' +
+        'NERIUM crece gracias a las personas que colaboran, aportan ideas y ayudan a mejorar la comunidad. Buscamos miembros interesados en participar en el desarrollo del proyecto.\\n\\n' +
+        '<b>¿QUÉ PUEDES HACER?</b>\\n' +
+        '▪️ Probar aplicaciones y compartir opiniones.\\n' +
+        '▪️ Proponer nuevos contenidos.\\n' +
+        '▪️ Detectar errores y enlaces caídos.\\n' +
+        '▪️ Sugerir mejoras para la comunidad.\\n' +
+        '▪️ Ayudar a mantener el orden y la organización.\\n\\n' +
+        '<b>¿NECESITAS EXPERIENCIA?</b>\\n' +
+        'No. No exigimos conocimientos avanzados ni actividad diaria. Valoramos el compromiso, el respeto y las ganas de colaborar.\\n\\n' +
+        '<b>¿QUÉ OFRECE NERIUM?</b>\\n' +
+        '▪️ Acceso anticipado a pruebas y contenidos.\\n' +
+        '▪️ Participación en decisiones.\\n' +
+        '▪️ Reconocimiento dentro de la comunidad.\\n' +
+        '▪️ Ambiente colaborativo y posibilidad de acceder a plataformas premium.\\n\\n' +
+        '❤️ Cada aportación cuenta. Si te interesa formar parte del equipo, consulta la convocatoria fijada o comunica tu interés al equipo de STAFF.',
+      keyboard: back
+    },
+    rules: {
+      text:
+        '<b>🛡️ NORMAS DE CONVIVENCIA · NERIUM</b>\\n\\n' +
+        'Para mantener una comunidad organizada, segura y agradable, necesitamos la colaboración de todos.\\n\\n' +
+        '<b>1. RESPETO</b>\\nTrata a todos los miembros con educación. No se permiten insultos, acoso ni conflictos personales.\\n\\n' +
+        '<b>2. PUBLICACIONES</b>\\nPublica cada contenido en su sección correspondiente.\\n\\n' +
+        '<b>3. ENLACES</b>\\nNo publiques enlaces sospechosos, publicidad, spam o contenido malicioso.\\n\\n' +
+        '<b>4. PEDIDOS</b>\\nUtiliza la sección de PEDIDOS y proporciona la información necesaria.\\n\\n' +
+        '<b>5. CONVIVENCIA</b>\\nEvita mensajes repetitivos, flood y publicaciones que dificulten el funcionamiento del grupo.\\n\\n' +
+        '<b>6. INDICACIONES DEL STAFF</b>\\nRespeta las decisiones del equipo de moderación y utiliza los canales adecuados para comunicar incidencias.\\n\\n' +
+        '<b>7. SEGURIDAD</b>\\nNo compartas información privada de otros miembros ni contenido que pueda comprometer su seguridad.\\n\\n' +
+        '⚠️ El incumplimiento podrá dar lugar a avisos, eliminación de mensajes, restricciones temporales o expulsión, según la gravedad.\\n\\n' +
+        '<b>❤️ Gracias por ayudar a que NERIUM siga siendo una comunidad organizada y segura.\\n— Equipo NERIUM</b>',
+      keyboard: back
+    }
+  };
+  return pages[page] || null;
 }
 
 async function sendStaff(token, message) {
@@ -177,7 +327,8 @@ async function sendWelcome(token, chatId, member, template) {
   return telegram(token, 'sendMessage', {
     chat_id: chatId,
     text,
-    reply_markup: welcomeKeyboard(),
+    parse_mode: 'HTML',
+    reply_markup: welcomeKeyboard(member.id),
     disable_web_page_preview: true
   });
 }
@@ -598,18 +749,76 @@ async function handleWelcomeMenuCallback(token, callback) {
     await answerCallback(token, callback.id, 'Este menú pertenece a NERIUM GROUP.', true);
     return true;
   }
-  await answerCallback(token, callback.id, 'Aquí tienes la ayuda.');
-  return telegram(token, 'sendMessage', {
-    chat_id: message.chat.id,
-    ...(message.message_thread_id ? { message_thread_id: message.message_thread_id } : {}),
-    text:
-      '🔎 <b>Buscador de NERIUM</b>\n\n' +
-      'Escribe <code>#busco</code> seguido del título, autor o palabras clave.\n\n' +
-      'Ejemplo: <code>#busco Hades, el dios menos malo de Pol Gise</code>',
-    parse_mode: 'HTML',
-    reply_to_message_id: message.message_id,
-    allow_sending_without_reply: true
-  });
+
+  const data = String(callback.data || '').slice(MENU_PREFIX.length);
+  const parts = data.split(':');
+  let page = 'guide';
+  let memberId = Number(callback.from?.id) || 0;
+  if (parts[0] === 'page') {
+    page = parts[1] || 'home';
+    memberId = Number(parts[2]) || memberId;
+  } else if (parts[0] === 'search') {
+    page = 'guide';
+  } else if (parts[0] === 'home') {
+    page = 'home';
+    memberId = Number(parts[1]) || memberId;
+  }
+
+  if (page === 'home') {
+    let member = callback.from || { id: memberId, first_name: 'amigo' };
+    if (memberId) {
+      try {
+        const current = await telegram(token, 'getChatMember', { chat_id: TG_GROUP, user_id: memberId });
+        if (current?.user) member = current.user;
+      } catch (error) {
+        console.warn('[NERIUM WELCOME] No se pudo recuperar el miembro para volver al menú:', error.message);
+      }
+    }
+    const settings = await getSettings();
+    const text = renderWelcomeText(settings.welcome_text, member);
+    await answerCallback(token, callback.id, 'Volviendo al menú principal.');
+    try {
+      await telegram(token, 'editMessageText', {
+        chat_id: message.chat.id,
+        message_id: message.message_id,
+        text,
+        parse_mode: 'HTML',
+        reply_markup: welcomeKeyboard(memberId || member.id),
+        disable_web_page_preview: true
+      });
+    } catch (error) {
+      if (!/message is not modified/i.test(error.message)) throw error;
+    }
+    return true;
+  }
+
+  const view = welcomeMenuPage(page, memberId);
+  if (!view) {
+    await answerCallback(token, callback.id, 'Esta opción no está disponible.', true);
+    return true;
+  }
+
+  await answerCallback(token, callback.id, 'Abriendo ' + ({
+    guide: 'la guía de búsqueda',
+    sections: 'las secciones',
+    orders: 'cómo pedir',
+    notices: 'los avisos',
+    staff: 'la información del STAFF',
+    rules: 'las normas'
+  }[page] || 'la opción') + '.');
+  try {
+    await telegram(token, 'editMessageText', {
+      chat_id: message.chat.id,
+      message_id: message.message_id,
+      text: view.text,
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: view.keyboard },
+      disable_web_page_preview: true
+    });
+  } catch (error) {
+    if (!/message is not modified/i.test(error.message)) throw error;
+  }
+  return true;
 }
 
 async function processExpiredMemberVerifications(options = {}) {

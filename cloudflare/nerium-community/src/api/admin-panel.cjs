@@ -716,7 +716,11 @@ async function handlePanelCallback(token, callback) {
     try {
       const result = await executePendingAction(token, pending);
       await finishPendingAction(id, callback.from.id, { status: 'completed' });
-      await sendStaff(token, '✅ <b>NERIUM ADMIN</b>\n' + escapeHtml(result));
+      try {
+        await sendStaff(token, '✅ <b>NERIUM ADMIN</b>\n' + escapeHtml(result));
+      } catch (notifyError) {
+        console.error('[NERIUM ADMIN] Operación completada, pero falló el aviso a STAFF:', notifyError.message);
+      }
     } catch (error) {
       try {
         await writeAudit(callback.from.id, pending.action, 'failed', {
@@ -854,18 +858,26 @@ async function handleCommunityMessageModeration(update, options = {}) {
       chat_id: TARGET_GROUP_ID,
       message_id: message.message_id
     });
-    await writeAudit(0, 'auto_delete_unapproved_link', 'success', {
-      target_telegram_id: message.from.id,
-      blocked_domains: blocked,
-      message_id: message.message_id,
-      chat_id: TARGET_GROUP_ID
-    });
-    await sendStaff(token,
-      '🛡️ <b>Protección de enlaces</b>\n' +
-      'Se eliminó un mensaje con dominios no autorizados.\n' +
-      '<b>Usuario:</b> <code>' + message.from.id + '</code>\n' +
-      '<b>Dominios:</b> ' + blocked.map(escapeHtml).join(', ')
-    );
+    try {
+      await writeAudit(0, 'auto_delete_unapproved_link', 'success', {
+        target_telegram_id: message.from.id,
+        blocked_domains: blocked,
+        message_id: message.message_id,
+        chat_id: TARGET_GROUP_ID
+      });
+    } catch (auditError) {
+      console.error('[NERIUM ADMIN] Mensaje eliminado, pero falló la auditoría:', auditError.message);
+    }
+    try {
+      await sendStaff(token,
+        '🛡️ <b>Protección de enlaces</b>\n' +
+        'Se eliminó un mensaje con dominios no autorizados.\n' +
+        '<b>Usuario:</b> <code>' + message.from.id + '</code>\n' +
+        '<b>Dominios:</b> ' + blocked.map(escapeHtml).join(', ')
+      );
+    } catch (notifyError) {
+      console.error('[NERIUM ADMIN] Mensaje eliminado, pero falló el aviso a STAFF:', notifyError.message);
+    }
     return true;
   } catch (error) {
     console.error('[NERIUM ADMIN] Protección de enlaces falló:', error.message);

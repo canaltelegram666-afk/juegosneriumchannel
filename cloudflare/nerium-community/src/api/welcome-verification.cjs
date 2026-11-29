@@ -232,6 +232,15 @@ async function updateVerification(row, values, expectedStatus = null) {
   });
 }
 
+async function deleteWelcomeMessage(token, row) {
+  if (!row.welcome_message_id) return;
+  try {
+    await telegram(token, 'deleteMessage', { chat_id: row.chat_id, message_id: row.welcome_message_id });
+  } catch (error) {
+    console.warn('[NERIUM WELCOME] No se pudo eliminar el mensaje de bienvenida:', error.message);
+  }
+}
+
 async function deleteVerificationMessages(token, row) {
   for (const messageId of [row.challenge_message_id, row.welcome_message_id]) {
     if (!messageId) continue;
@@ -392,6 +401,19 @@ async function handleNewMembers(token, message) {
 
 async function handleLeftMember(token, message) {
   if (!message?.chat || String(message.chat.id) !== TG_GROUP || !message.left_chat_member) return false;
+  const departedId = message.left_chat_member.id;
+  if (departedId) {
+    const pendingRows = await dbRest(
+      'nerium_member_verifications?select=chat_id,telegram_id,challenge_token,attempts,welcome_message_id,challenge_message_id,restore_permissions' +
+      '&chat_id=eq.' + encodeURIComponent(message.chat.id) +
+      '&telegram_id=eq.' + encodeURIComponent(departedId) +
+      '&status=eq.pending&limit=1'
+    );
+    if (pendingRows?.[0]) {
+      await updateVerification(pendingRows[0], { status: 'expired' }, 'pending');
+      await deleteVerificationMessages(token, pendingRows[0]);
+    }
+  }
   const settings = await getSettings();
   if (!settings.cleanup_service_messages) return true;
   try {
@@ -480,10 +502,10 @@ async function handleCaptchaCallback(token, callback) {
     try {
       const outcome = await removeUnverifiedMember(token, claimed);
       await updateVerification(claimed, { status: 'expired' }, 'processing');
-      await deleteVerificationMessages(token, claimed);
       await editChallenge(token, claimed, outcome === 'admin_exempted'
         ? 'ℹ️ La verificación ha caducado, pero los administradores están exentos.'
         : '⌛ El tiempo de verificación ha terminado. Puedes volver a entrar e intentarlo de nuevo.');
+      await deleteWelcomeMessage(token, claimed);
     } catch (error) {
       await updateVerification(claimed, { status: 'failed' }, 'processing');
       try { await sendStaff(token, '⚠️ No se pudo retirar a un miembro cuya verificación había caducado: ' + escapeHtml(error.message)); } catch (_) {}
@@ -503,10 +525,10 @@ async function handleCaptchaCallback(token, callback) {
       try {
         const outcome = await removeUnverifiedMember(token, claimed);
         await updateVerification(claimed, { status: outcome === 'admin_exempted' ? 'verified' : 'kicked' }, 'processing');
-        await deleteVerificationMessages(token, claimed);
         await editChallenge(token, claimed, outcome === 'admin_exempted'
           ? 'ℹ️ Los administradores están exentos de esta verificación.'
           : '⛔ Has agotado los intentos. Has sido retirado del grupo; puedes volver a entrar para intentarlo de nuevo.');
+        await deleteWelcomeMessage(token, claimed);
       } catch (error) {
         await updateVerification(claimed, { status: 'failed' }, 'processing');
         try { await sendStaff(token, '⚠️ No se pudo retirar a un miembro tras agotar los intentos del CAPTCHA: ' + escapeHtml(error.message)); } catch (_) {}

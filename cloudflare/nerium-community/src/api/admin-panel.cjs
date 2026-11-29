@@ -589,6 +589,19 @@ async function claimPendingAction(id, actorId) {
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
+async function finishPendingAction(id, actorId, values) {
+  return dbRest(
+    'nerium_admin_pending_actions?id=eq.' + encodeURIComponent(id) +
+      '&actor_telegram_id=eq.' + encodeURIComponent(actorId) +
+      '&status=eq.processing',
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ ...values, updated_at: new Date().toISOString() })
+    }
+  );
+}
+
 async function cancelPendingAction(id, actorId) {
   return patchPending(id, actorId, { status: 'cancelled' });
 }
@@ -615,7 +628,7 @@ async function handlePanelCallback(token, callback) {
   if (action.startsWith('section:')) {
     const key = action.slice('section:'.length);
     if (!SECTIONS[key]) {
-      await answerCallback(token, callback.id, 'Apartado no válido.', true);
+      await sendStaff(token, '⚠️ Apartado no válido.');
       return true;
     }
     await telegram(token, 'editMessageText', {
@@ -693,12 +706,12 @@ async function handlePanelCallback(token, callback) {
     const id = action.slice('confirm:'.length);
     const pending = await claimPendingAction(id, callback.from.id);
     if (!pending) {
-      await answerCallback(token, callback.id, 'La operación ha caducado o ya se ha procesado.', true);
+      await sendStaff(token, '⌛ La operación ha caducado o ya se ha procesado. Inicia una nueva desde el panel.');
       return true;
     }
     try {
       const result = await executePendingAction(token, pending);
-      await patchPending(id, callback.from.id, { status: 'completed' });
+      await finishPendingAction(id, callback.from.id, { status: 'completed' });
       await sendStaff(token, '✅ <b>NERIUM ADMIN</b>\n' + escapeHtml(result));
     } catch (error) {
       await writeAudit(callback.from.id, pending.action, 'failed', {
@@ -716,11 +729,11 @@ async function handlePanelCallback(token, callback) {
   if (action.startsWith('cancel:')) {
     const id = action.slice('cancel:'.length);
     const rows = await cancelPendingAction(id, callback.from.id);
-    await answerCallback(token, callback.id, rows?.length ? 'Operación cancelada.' : 'La solicitud ya no está pendiente.', true);
+    await sendStaff(token, rows?.length ? '✖️ Operación cancelada.' : 'ℹ️ La solicitud ya no estaba pendiente.');
     return true;
   }
 
-  await answerCallback(token, callback.id, 'Acción no reconocida.', true);
+  await sendStaff(token, '⚠️ Acción del panel no reconocida.');
   return true;
 }
 

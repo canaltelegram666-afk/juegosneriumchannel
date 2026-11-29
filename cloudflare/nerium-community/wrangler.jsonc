@@ -9,6 +9,8 @@
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "vars": {
     "TG_GROUP": "-1003939759339",
+    "TG_STAFF_GROUP_ID": "-1003826009296",
+    "TG_STAFF_TOPIC_ID": "19003",
     "TG_SOURCE_CHANNEL": "-1003590165312",
     "TG_FORWARD_ENABLED": "false"
   },
@@ -18,6 +20,8 @@
     "vars": {
       "APP_ENV": "preview",
       "TG_GROUP": "-1003939759339",
+      "TG_STAFF_GROUP_ID": "-1003826009296",
+      "TG_STAFF_TOPIC_ID": "19003",
       "TG_SOURCE_CHANNEL": "-1003590165312",
       "TG_FORWARD_ENABLED": "false"
     }

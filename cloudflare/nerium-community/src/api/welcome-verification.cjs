@@ -1,0 +1,667 @@
+'use strict';
+
+const { dbRest } = require('./db.cjs');
+
+const TG_GROUP = String(process.env.TG_GROUP || '');
+const STAFF_GROUP_ID = String(process.env.TG_STAFF_GROUP_ID || '-1003826009296');
+const STAFF_TOPIC_ID = Number(process.env.TG_STAFF_TOPIC_ID || 19003);
+const CAPTCHA_PREFIX = 'nerium_captcha:';
+const MENU_PREFIX = 'nerium_welcome:';
+const MAX_ATTEMPTS = 3;
+
+const DEFAULT_WELCOME_TEXT =
+  '👋 ¡Bienvenido/a a NERIUM Community, {first_name}!\n\n' +
+  'Consulta el canal oficial y los recursos de la comunidad. Para buscar publicaciones, escribe #busco seguido del título, autor o palabras clave.\n\n' +
+  '¡Que disfrutes de la comunidad!';
+
+const RESTRICTED_PERMISSIONS = Object.freeze({
+  can_send_messages: false,
+  can_send_audios: false,
+  can_send_documents: false,
+  can_send_photos: false,
+  can_send_videos: false,
+  can_send_video_notes: false,
+  can_send_voice_notes: false,
+  can_send_polls: false,
+  can_send_other_messages: false,
+  can_add_web_page_previews: false,
+  can_change_info: false,
+  can_invite_users: false,
+  can_pin_messages: false,
+  can_manage_topics: false
+});
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"]/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;'
+  })[char]);
+}
+
+function parseJson(value, fallback = null) {
+  if (value && typeof value === 'object') return value;
+  if (typeof value !== 'string') return fallback;
+  try { return JSON.parse(value); } catch (_) { return fallback; }
+}
+
+function asBoolean(value, fallback = false) {
+  if (typeof value === 'boolean') return value;
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return fallback;
+}
+
+function randomInt(min, max) {
+  const bytes = new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+  return min + (bytes[0] % (max - min + 1));
+}
+
+function randomToken() {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+}
+
+function makeChallenge() {
+  const left = randomInt(2, 9);
+  const right = randomInt(2, 9);
+  const answer = left + right;
+  const choices = new Set([answer]);
+  while (choices.size < 4) {
+    const candidate = answer + randomInt(-5, 5);
+    if (candidate >= 2 && candidate <= 18) choices.add(candidate);
+  }
+  const shuffled = [...choices];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swap = randomInt(0, index);
+    [shuffled[index], shuffled[swap]] = [shuffled[swap], shuffled[index]];
+  }
+  return { question: left + ' + ' + right, answer, choices: shuffled };
+}
+
+async function telegram(token, method, payload) {
+  if (!token) throw new Error('Falta TG_TOKEN.');
+  const response = await fetch('https://api.telegram.org/bot' + token + '/' + method, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok) {
+    throw new Error(result.description || 'Telegram ' + method + ' falló.');
+  }
+  return result.result;
+}
+
+async function assertBotPermissions(token, requirements = {}) {
+  if (!TG_GROUP) throw new Error('TG_GROUP no está configurado.');
+  const me = await telegram(token, 'getMe', {});
+  const member = await telegram(token, 'getChatMember', {
+    chat_id: TG_GROUP,
+    user_id: me.id
+  });
+  const creator = member.status === 'creator';
+  if (!creator && member.status !== 'administrator') {
+    throw new Error('El bot debe ser administrador de NERIUM GROUP.');
+  }
+  if (requirements.restrict && !creator && member.can_restrict_members !== true) {
+    throw new Error('El bot necesita el permiso «Restringir usuarios» para activar el CAPTCHA.');
+  }
+  if (requirements.deleteMessages && !creator && member.can_delete_messages !== true) {
+    throw new Error('El bot necesita el permiso «Eliminar mensajes» para limpiar avisos de entrada y salida.');
+  }
+  return { me, member };
+}
+
+async function assertMemberVerificationReady(token) {
+  await assertBotPermissions(token, { restrict: true });
+  const chat = await telegram(token, 'getChat', { chat_id: TG_GROUP });
+  if (!chat.permissions || typeof chat.permissions !== 'object' || !Object.keys(chat.permissions).length) {
+    throw new Error('Telegram no ha devuelto los permisos predeterminados del grupo. No se puede garantizar la restauración segura de permisos tras el CAPTCHA.');
+  }
+  return chat.permissions;
+}
+
+async function getSettings() {
+  const rows = await dbRest('nerium_admin_settings?select=key,value&limit=100');
+  const settings = new Map((rows || []).map(row => [row.key, row.value]));
+  return {
+    welcome_enabled: asBoolean(settings.get('welcome_enabled'), true),
+    welcome_text: typeof settings.get('welcome_text') === 'string'
+      ? settings.get('welcome_text')
+      : DEFAULT_WELCOME_TEXT,
+    member_verification_enabled: asBoolean(settings.get('member_verification_enabled'), false),
+    member_verification_timeout_minutes: Math.max(1, Math.min(15, Number(settings.get('member_verification_timeout_minutes')) || 5)),
+    cleanup_service_messages: asBoolean(settings.get('cleanup_service_messages'), false)
+  };
+}
+
+function renderWelcomeText(template, member) {
+  const firstName = String(member.first_name || 'amigo').slice(0, 80);
+  const username = member.username ? '@' + String(member.username).slice(0, 64) : '';
+  return String(template || DEFAULT_WELCOME_TEXT)
+    .replace(/\{first_name\}/g, firstName)
+    .replace(/\{username\}/g, username)
+    .replace(/\{user_id\}/g, String(member.id));
+}
+
+function welcomeKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: '📢 Canal oficial', url: 'https://t.me/+MmyGspGkWfBmNzY0' },
+        { text: '👥 Grupo NERIUM', url: 'https://t.me/+C81R_k4QaDpkNzhk' }
+      ],
+      [{ text: '🔎 Cómo buscar recursos', callback_data: MENU_PREFIX + 'search' }]
+    ]
+  };
+}
+
+async function sendStaff(token, message) {
+  if (!STAFF_GROUP_ID || !STAFF_TOPIC_ID) return null;
+  return telegram(token, 'sendMessage', {
+    chat_id: STAFF_GROUP_ID,
+    message_thread_id: STAFF_TOPIC_ID,
+    text: message,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true
+  });
+}
+
+async function sendWelcome(token, chatId, member, template) {
+  const text = renderWelcomeText(template, member);
+  if (!text.trim()) return null;
+  return telegram(token, 'sendMessage', {
+    chat_id: chatId,
+    text,
+    reply_markup: welcomeKeyboard(),
+    disable_web_page_preview: true
+  });
+}
+
+async function restoreMemberPermissions(token, row) {
+  let permissions = parseJson(row.restore_permissions, null);
+  if (!permissions || !Object.keys(permissions).length) {
+    const chat = await telegram(token, 'getChat', { chat_id: row.chat_id });
+    permissions = chat.permissions;
+  }
+  if (!permissions || !Object.keys(permissions).length) {
+    throw new Error('No se pudieron recuperar los permisos predeterminados del grupo.');
+  }
+  return telegram(token, 'restrictChatMember', {
+    chat_id: row.chat_id,
+    user_id: row.telegram_id,
+    permissions,
+    use_independent_chat_permissions: true
+  });
+}
+
+async function removeUnverifiedMember(token, row) {
+  const member = await telegram(token, 'getChatMember', {
+    chat_id: row.chat_id,
+    user_id: row.telegram_id
+  });
+  if (member.status === 'creator' || member.status === 'administrator') {
+    await restoreMemberPermissions(token, row);
+    return 'admin_exempted';
+  }
+  await telegram(token, 'banChatMember', {
+    chat_id: row.chat_id,
+    user_id: row.telegram_id
+  });
+  await telegram(token, 'unbanChatMember', {
+    chat_id: row.chat_id,
+    user_id: row.telegram_id,
+    only_if_banned: true
+  });
+  return 'removed';
+}
+
+async function updateVerification(row, values, expectedStatus = null) {
+  let path = 'nerium_member_verifications?chat_id=eq.' + encodeURIComponent(row.chat_id) +
+    '&telegram_id=eq.' + encodeURIComponent(row.telegram_id) +
+    '&challenge_token=eq.' + encodeURIComponent(row.challenge_token);
+  if (expectedStatus) path += '&status=eq.' + encodeURIComponent(expectedStatus);
+  return dbRest(path, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: { ...values, updated_at: new Date().toISOString() }
+  });
+}
+
+async function deleteVerificationMessages(token, row) {
+  for (const messageId of [row.challenge_message_id, row.welcome_message_id]) {
+    if (!messageId) continue;
+    try {
+      await telegram(token, 'deleteMessage', {
+        chat_id: row.chat_id,
+        message_id: messageId
+      });
+    } catch (error) {
+      console.warn('[NERIUM WELCOME] No se pudo limpiar un mensaje:', error.message);
+    }
+  }
+}
+
+async function handleNewMember(token, chatId, member, settings) {
+  if (!member?.id || member.is_bot) return;
+  let memberStatus = null;
+  try {
+    memberStatus = await telegram(token, 'getChatMember', {
+      chat_id: chatId,
+      user_id: member.id
+    });
+  } catch (error) {
+    console.warn('[NERIUM WELCOME] No se pudo consultar el nuevo miembro:', error.message);
+  }
+  const isAdmin = memberStatus?.status === 'creator' || memberStatus?.status === 'administrator';
+
+  let welcomeMessage = null;
+  if (settings.welcome_enabled) {
+    try {
+      welcomeMessage = await sendWelcome(token, chatId, member, settings.welcome_text);
+    } catch (error) {
+      console.error('[NERIUM WELCOME] No se pudo enviar la bienvenida:', error.message);
+    }
+  }
+
+  if (!settings.member_verification_enabled || isAdmin) return;
+
+  let row = null;
+  let restricted = false;
+  let permissions = null;
+  try {
+    permissions = await assertMemberVerificationReady(token);
+    const challenge = makeChallenge();
+    const tokenValue = randomToken();
+    const expiresAt = new Date(Date.now() + settings.member_verification_timeout_minutes * 60 * 1000).toISOString();
+
+    const inserted = await dbRest('nerium_member_verifications?on_conflict=chat_id,telegram_id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+      body: {
+        chat_id: chatId,
+        telegram_id: member.id,
+        username: member.username || null,
+        first_name: member.first_name || null,
+        challenge_token: tokenValue,
+        challenge_answer: challenge.answer,
+        attempts: 0,
+        status: 'pending',
+        expires_at: expiresAt,
+        welcome_message_id: welcomeMessage?.message_id || null,
+        challenge_message_id: null,
+        restore_permissions: permissions,
+        verified_at: null,
+        updated_at: new Date().toISOString()
+      }
+    });
+    row = inserted?.[0] || {
+      chat_id: chatId,
+      telegram_id: member.id,
+      challenge_token: tokenValue,
+      restore_permissions: permissions
+    };
+
+    await telegram(token, 'restrictChatMember', {
+      chat_id: chatId,
+      user_id: member.id,
+      permissions: RESTRICTED_PERMISSIONS,
+      use_independent_chat_permissions: true
+    });
+    restricted = true;
+
+    const keyboard = {
+      inline_keyboard: [
+        challenge.choices.slice(0, 2).map(choice => ({
+          text: String(choice),
+          callback_data: CAPTCHA_PREFIX + tokenValue + ':' + choice
+        })),
+        challenge.choices.slice(2, 4).map(choice => ({
+          text: String(choice),
+          callback_data: CAPTCHA_PREFIX + tokenValue + ':' + choice
+        }))
+      ]
+    };
+    const challengeMessage = await telegram(token, 'sendMessage', {
+      chat_id: chatId,
+      text:
+        '🧩 <b>Verificación de acceso</b>\n\n' +
+        'Para participar en NERIUM, resuelve esta operación:\n\n' +
+        '<b>' + challenge.question + ' = ?</b>\n\n' +
+        'Pulsa la respuesta correcta. Tienes ' +
+        settings.member_verification_timeout_minutes +
+        ' minutos y ' + MAX_ATTEMPTS + ' intentos.',
+      parse_mode: 'HTML',
+      reply_markup: keyboard
+    });
+    await updateVerification(row, {
+      challenge_message_id: challengeMessage.message_id,
+      welcome_message_id: welcomeMessage?.message_id || null
+    }, 'pending');
+    row.challenge_message_id = challengeMessage.message_id;
+    row.welcome_message_id = welcomeMessage?.message_id || null;
+  } catch (error) {
+    if (restricted && row) {
+      try { await restoreMemberPermissions(token, row); } catch (restoreError) {
+        console.error('[NERIUM WELCOME] No se pudieron restaurar permisos tras un error:', restoreError.message);
+      }
+    }
+    if (row) {
+      try { await updateVerification(row, { status: 'failed' }); } catch (_) {}
+    }
+    console.error('[NERIUM CAPTCHA] No se pudo iniciar la verificación:', error.message);
+    try {
+      await sendStaff(token,
+        '⚠️ <b>NERIUM CAPTCHA no pudo activarse para un nuevo miembro.</b>\n' +
+        'Usuario: <code>' + member.id + '</code>\n' +
+        escapeHtml(error.message) +
+        '\nEl bot no ha mantenido una restricción parcial.'
+      );
+    } catch (_) {}
+  }
+}
+
+async function handleNewMembers(token, message) {
+  if (!message?.chat || String(message.chat.id) !== TG_GROUP) return false;
+  const members = Array.isArray(message.new_chat_members) ? message.new_chat_members : [];
+  if (!members.length) return false;
+  const settings = await getSettings();
+
+  for (const member of members) {
+    await handleNewMember(token, message.chat.id, member, settings);
+  }
+
+  if (settings.cleanup_service_messages) {
+    try {
+      await assertBotPermissions(token, { deleteMessages: true });
+      await telegram(token, 'deleteMessage', {
+        chat_id: message.chat.id,
+        message_id: message.message_id
+      });
+    } catch (error) {
+      console.error('[NERIUM WELCOME] No se pudo eliminar el aviso de entrada:', error.message);
+      try { await sendStaff(token, '⚠️ No se pudo limpiar un aviso de entrada: ' + escapeHtml(error.message)); } catch (_) {}
+    }
+  }
+  return true;
+}
+
+async function handleLeftMember(token, message) {
+  if (!message?.chat || String(message.chat.id) !== TG_GROUP || !message.left_chat_member) return false;
+  const settings = await getSettings();
+  if (!settings.cleanup_service_messages) return true;
+  try {
+    await assertBotPermissions(token, { deleteMessages: true });
+    await telegram(token, 'deleteMessage', {
+      chat_id: message.chat.id,
+      message_id: message.message_id
+    });
+  } catch (error) {
+    console.error('[NERIUM WELCOME] No se pudo eliminar el aviso de salida:', error.message);
+    try { await sendStaff(token, '⚠️ No se pudo limpiar un aviso de salida: ' + escapeHtml(error.message)); } catch (_) {}
+  }
+  return true;
+}
+
+async function answerCallback(token, callbackId, text, showAlert = false) {
+  return telegram(token, 'answerCallbackQuery', {
+    callback_query_id: callbackId,
+    text,
+    show_alert: showAlert
+  });
+}
+
+async function editChallenge(token, row, text) {
+  if (!row.challenge_message_id) return;
+  try {
+    await telegram(token, 'editMessageText', {
+      chat_id: row.chat_id,
+      message_id: row.challenge_message_id,
+      text,
+      reply_markup: { inline_keyboard: [] }
+    });
+  } catch (error) {
+    console.warn('[NERIUM CAPTCHA] No se pudo actualizar el mensaje de verificación:', error.message);
+  }
+}
+
+async function claimVerification(row) {
+  const path = 'nerium_member_verifications?chat_id=eq.' + encodeURIComponent(row.chat_id) +
+    '&telegram_id=eq.' + encodeURIComponent(row.telegram_id) +
+    '&challenge_token=eq.' + encodeURIComponent(row.challenge_token) +
+    '&status=eq.pending&attempts=eq.' + encodeURIComponent(row.attempts);
+  const rows = await dbRest(path, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: { status: 'processing', updated_at: new Date().toISOString() }
+  });
+  return rows?.[0] || null;
+}
+
+async function handleCaptchaCallback(token, callback) {
+  const data = String(callback.data || '');
+  const parts = data.split(':');
+  const tokenValue = parts[1] || '';
+  const selected = Number(parts[2]);
+  const message = callback.message;
+  const actorId = Number(callback.from?.id);
+  if (!tokenValue || !Number.isSafeInteger(selected) || !message?.chat?.id || !actorId) {
+    await answerCallback(token, callback.id, 'Verificación no válida.', true);
+    return true;
+  }
+  if (String(message.chat.id) !== TG_GROUP) {
+    await answerCallback(token, callback.id, 'Este CAPTCHA no corresponde a NERIUM GROUP.', true);
+    return true;
+  }
+
+  const rows = await dbRest(
+    'nerium_member_verifications?select=chat_id,telegram_id,challenge_token,challenge_answer,attempts,status,expires_at,welcome_message_id,challenge_message_id,restore_permissions' +
+    '&chat_id=eq.' + encodeURIComponent(message.chat.id) +
+    '&telegram_id=eq.' + encodeURIComponent(actorId) +
+    '&challenge_token=eq.' + encodeURIComponent(tokenValue) +
+    '&status=eq.pending&limit=1'
+  );
+  const row = rows?.[0];
+  if (!row || Number(row.challenge_message_id) !== Number(message.message_id)) {
+    await answerCallback(token, callback.id, 'Esta verificación ya no está pendiente o no te pertenece.', true);
+    return true;
+  }
+
+  if (Date.parse(row.expires_at) <= Date.now()) {
+    const claimed = await claimVerification(row);
+    if (!claimed) {
+      await answerCallback(token, callback.id, 'La verificación ya se está procesando.', true);
+      return true;
+    }
+    try {
+      const outcome = await removeUnverifiedMember(token, claimed);
+      await updateVerification(claimed, { status: 'expired' }, 'processing');
+      await deleteVerificationMessages(token, claimed);
+      await editChallenge(token, claimed, outcome === 'admin_exempted'
+        ? 'ℹ️ La verificación ha caducado, pero los administradores están exentos.'
+        : '⌛ El tiempo de verificación ha terminado. Puedes volver a entrar e intentarlo de nuevo.');
+    } catch (error) {
+      await updateVerification(claimed, { status: 'failed' }, 'processing');
+      try { await sendStaff(token, '⚠️ No se pudo retirar a un miembro cuya verificación había caducado: ' + escapeHtml(error.message)); } catch (_) {}
+    }
+    await answerCallback(token, callback.id, 'El tiempo de verificación ha terminado.', true);
+    return true;
+  }
+
+  if (selected !== Number(row.challenge_answer)) {
+    const nextAttempts = Number(row.attempts || 0) + 1;
+    if (nextAttempts >= MAX_ATTEMPTS) {
+      const claimed = await claimVerification(row);
+      if (!claimed) {
+        await answerCallback(token, callback.id, 'La verificación ya se está procesando.', true);
+        return true;
+      }
+      try {
+        const outcome = await removeUnverifiedMember(token, claimed);
+        await updateVerification(claimed, { status: outcome === 'admin_exempted' ? 'verified' : 'kicked' }, 'processing');
+        await deleteVerificationMessages(token, claimed);
+        await editChallenge(token, claimed, outcome === 'admin_exempted'
+          ? 'ℹ️ Los administradores están exentos de esta verificación.'
+          : '⛔ Has agotado los intentos. Has sido retirado del grupo; puedes volver a entrar para intentarlo de nuevo.');
+      } catch (error) {
+        await updateVerification(claimed, { status: 'failed' }, 'processing');
+        try { await sendStaff(token, '⚠️ No se pudo retirar a un miembro tras agotar los intentos del CAPTCHA: ' + escapeHtml(error.message)); } catch (_) {}
+      }
+      await answerCallback(token, callback.id, 'Has agotado los intentos de verificación.', true);
+      return true;
+    }
+
+    const changed = await dbRest(
+      'nerium_member_verifications?chat_id=eq.' + encodeURIComponent(row.chat_id) +
+      '&telegram_id=eq.' + encodeURIComponent(row.telegram_id) +
+      '&challenge_token=eq.' + encodeURIComponent(row.challenge_token) +
+      '&status=eq.pending&attempts=eq.' + encodeURIComponent(row.attempts),
+      {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: { attempts: nextAttempts, updated_at: new Date().toISOString() }
+      }
+    );
+    await answerCallback(token, callback.id, changed?.length
+      ? 'Respuesta incorrecta. Te quedan ' + (MAX_ATTEMPTS - nextAttempts) + ' intentos.'
+      : 'La verificación ya se está procesando.', true);
+    return true;
+  }
+
+  const claimed = await claimVerification(row);
+  if (!claimed) {
+    await answerCallback(token, callback.id, 'La verificación ya se está procesando.', true);
+    return true;
+  }
+  try {
+    await restoreMemberPermissions(token, claimed);
+    await updateVerification(claimed, {
+      status: 'verified',
+      verified_at: new Date().toISOString()
+    }, 'processing');
+    await editChallenge(token, claimed, '✅ Verificación completada. ¡Ya puedes participar en NERIUM!');
+    await answerCallback(token, callback.id, '✅ ¡Verificación completada!');
+  } catch (error) {
+    await updateVerification(claimed, { status: 'pending' }, 'processing');
+    await answerCallback(token, callback.id, 'No se pudo completar la verificación. Inténtalo de nuevo.', true);
+    try { await sendStaff(token, '⚠️ Error al restaurar los permisos de un miembro verificado: ' + escapeHtml(error.message)); } catch (_) {}
+  }
+  return true;
+}
+
+async function handleWelcomeMenuCallback(token, callback) {
+  const message = callback.message;
+  if (!message?.chat?.id) {
+    await answerCallback(token, callback.id, 'Mensaje no disponible.', true);
+    return true;
+  }
+  if (String(message.chat.id) !== TG_GROUP) {
+    await answerCallback(token, callback.id, 'Este menú pertenece a NERIUM GROUP.', true);
+    return true;
+  }
+  await answerCallback(token, callback.id, 'Aquí tienes la ayuda.');
+  return telegram(token, 'sendMessage', {
+    chat_id: message.chat.id,
+    ...(message.message_thread_id ? { message_thread_id: message.message_thread_id } : {}),
+    text:
+      '🔎 <b>Buscador de NERIUM</b>\n\n' +
+      'Escribe <code>#busco</code> seguido del título, autor o palabras clave.\n\n' +
+      'Ejemplo: <code>#busco Hades, el dios menos malo de Pol Gise</code>',
+    parse_mode: 'HTML',
+    reply_to_message_id: message.message_id,
+    allow_sending_without_reply: true
+  });
+}
+
+async function processExpiredMemberVerifications(options = {}) {
+  const token = options.token || process.env.TG_TOKEN;
+  if (!TG_GROUP) return { expired: 0, failed: 0 };
+  const now = new Date().toISOString();
+  const rows = await dbRest(
+    'nerium_member_verifications?select=chat_id,telegram_id,challenge_token,attempts,status,expires_at,welcome_message_id,challenge_message_id,restore_permissions' +
+    '&chat_id=eq.' + encodeURIComponent(TG_GROUP) +
+    '&status=eq.pending&expires_at=lte.' + encodeURIComponent(now) +
+    '&limit=100'
+  );
+  let expired = 0;
+  let failed = 0;
+  for (const row of rows || []) {
+    const claimed = await claimVerification(row);
+    if (!claimed) continue;
+    try {
+      const outcome = await removeUnverifiedMember(token, claimed);
+      await updateVerification(claimed, { status: outcome === 'admin_exempted' ? 'verified' : 'expired' }, 'processing');
+      await deleteVerificationMessages(token, claimed);
+      expired += 1;
+    } catch (error) {
+      failed += 1;
+      await updateVerification(claimed, { status: 'failed' }, 'processing');
+      console.error('[NERIUM CAPTCHA] No se pudo procesar una verificación caducada:', error.message);
+    }
+  }
+  if (expired || failed) {
+    try {
+      await sendStaff(token,
+        '🧩 <b>NERIUM CAPTCHA · revisión automática</b>\n' +
+        'Verificaciones caducadas procesadas: <b>' + expired + '</b>\n' +
+        'Errores que requieren revisión: <b>' + failed + '</b>'
+      );
+    } catch (error) {
+      console.error('[NERIUM CAPTCHA] No se pudo informar a STAFF:', error.message);
+    }
+  }
+  return { expired, failed };
+}
+
+async function handleWelcomeVerificationUpdate(update, options = {}) {
+  const token = options.token || process.env.TG_TOKEN;
+  const callback = update?.callback_query;
+  if (callback && String(callback.data || '').startsWith(CAPTCHA_PREFIX)) {
+    try {
+      return await handleCaptchaCallback(token, callback);
+    } catch (error) {
+      console.error('[NERIUM CAPTCHA] Error procesando callback:', error.message);
+      try { await answerCallback(token, callback.id, 'No se pudo procesar la verificación. Inténtalo de nuevo.', true); } catch (_) {}
+      return true;
+    }
+  }
+  if (callback && String(callback.data || '').startsWith(MENU_PREFIX)) {
+    try {
+      await handleWelcomeMenuCallback(token, callback);
+    } catch (error) {
+      console.error('[NERIUM WELCOME] Error procesando menú:', error.message);
+    }
+    return true;
+  }
+
+  const message = update?.message;
+  if (message?.new_chat_members?.length) {
+    try {
+      return await handleNewMembers(token, message);
+    } catch (error) {
+      console.error('[NERIUM WELCOME] Error procesando nuevas incorporaciones:', error.message);
+      try { await sendStaff(token, '⚠️ Error al procesar una bienvenida: ' + escapeHtml(error.message)); } catch (_) {}
+      return true;
+    }
+  }
+  if (message?.left_chat_member) {
+    try { return await handleLeftMember(token, message); }
+    catch (error) {
+      console.error('[NERIUM WELCOME] Error procesando salida:', error.message);
+      return true;
+    }
+  }
+  return false;
+}
+
+module.exports = {
+  handleWelcomeVerificationUpdate,
+  processExpiredMemberVerifications,
+  assertBotPermissions,
+  assertMemberVerificationReady,
+  DEFAULT_WELCOME_TEXT
+};

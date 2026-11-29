@@ -1,6 +1,7 @@
 'use strict';
 
 const { dbRest } = require('./db.cjs');
+const { assertBotPermissions, assertMemberVerificationReady } = require('./welcome-verification.cjs');
 
 const STAFF_GROUP_ID = String(process.env.TG_STAFF_GROUP_ID || '-1003826009296');
 const STAFF_TOPIC_ID = Number(process.env.TG_STAFF_TOPIC_ID || 19003);
@@ -25,8 +26,8 @@ const SECTIONS = Object.freeze({
   },
   welcome: {
     title: '👋 Bienvenida y verificación',
-    description: 'Aquí se administrarán el texto de bienvenida, el menú interactivo, CAPTCHA y limpieza de avisos de entrada y salida.',
-    status: 'En preparación'
+    description: 'Texto de bienvenida editable, menú interactivo, CAPTCHA configurable y limpieza de avisos de entrada y salida.',
+    status: 'Operativa · configurable desde STAFF'
   },
   reports: {
     title: '🚨 Reportes',
@@ -68,7 +69,8 @@ const INPUT_PROMPTS = Object.freeze({
   unmute: 'Escribe el ID numérico de Telegram y el motivo del desbloqueo de escritura.',
   unban: 'Escribe el ID numérico de Telegram y el motivo del desbloqueo.',
   whitelist_add: 'Escribe el dominio (sin protocolo ni ruta) y un motivo. Ejemplo: <code>example.com Fuente oficial</code>',
-  whitelist_remove: 'Escribe el dominio que quieres retirar de la lista blanca. Ejemplo: <code>example.com</code>'
+  whitelist_remove: 'Escribe el dominio que quieres retirar de la lista blanca. Ejemplo: <code>example.com</code>',
+  welcome_text: 'Escribe el nuevo texto de bienvenida (máximo 3500 caracteres). Puedes usar {first_name}, {username} y {user_id}.'
 });
 
 function escapeHtml(value) {
@@ -151,6 +153,21 @@ function sectionKeyboard(key) {
       ]
     };
   }
+  if (key === 'welcome') {
+    return {
+      inline_keyboard: [
+        [
+          { text: '✏️ Editar bienvenida', callback_data: PANEL_PREFIX + 'welcome:edit' },
+          { text: '👁️ Vista previa', callback_data: PANEL_PREFIX + 'welcome:preview' }
+        ],
+        [{ text: '👋 Activar / desactivar bienvenida', callback_data: PANEL_PREFIX + 'welcome:toggle' }],
+        [{ text: '🧩 Activar / desactivar CAPTCHA', callback_data: PANEL_PREFIX + 'welcome:verification' }],
+        [{ text: '⏱️ Tiempo de verificación', callback_data: PANEL_PREFIX + 'welcome:timeout' }],
+        [{ text: '🧹 Limpiar avisos de entrada y salida', callback_data: PANEL_PREFIX + 'welcome:cleanup' }],
+        [{ text: '⬅️ Volver al panel', callback_data: PANEL_PREFIX + 'home' }]
+      ]
+    };
+  }
   if (key === 'whitelist') {
     return {
       inline_keyboard: [
@@ -182,7 +199,7 @@ function homeText() {
     '🔐 Acceso restringido a administradores de Telegram de NERIUM STAFF.',
     '📍 Grupo STAFF · Tema ' + STAFF_TOPIC_ID,
     '',
-    '<i>Moderación y lista blanca ya disponen de operaciones confirmadas y registro de auditoría. El resto de apartados se habilitará progresivamente.</i>'
+    '<i>Moderación, lista blanca y bienvenida ya disponen de controles operativos. El CAPTCHA y la limpieza se activan de forma independiente desde STAFF.</i>'
   ].join('\n');
 }
 
@@ -190,6 +207,11 @@ async function getLinkProtectionEnabled() {
   const rows = await dbRest('nerium_admin_settings?select=value&key=eq.link_protection_enabled&limit=1');
   const value = rows?.[0]?.value;
   return value === true || value === 'true';
+}
+
+async function getAdminSetting(key, fallback) {
+  const rows = await dbRest('nerium_admin_settings?select=value&key=eq.' + encodeURIComponent(key) + '&limit=1');
+  return rows?.[0]?.value ?? fallback;
 }
 
 async function sectionText(key) {
@@ -221,6 +243,21 @@ async function sectionText(key) {
       '<b>Dominios autorizados:</b> ' + (domains?.length || 0),
       '',
       '<i>La lista empieza vacía. Si activas la protección sin añadir dominios, todos los enlaces de usuarios no administradores se eliminarán del grupo principal. Añade primero las fuentes autorizadas.</i>'
+    );
+  } else if (key === 'welcome') {
+    const welcomeEnabled = await getAdminSetting('welcome_enabled', true);
+    const verificationEnabled = await getAdminSetting('member_verification_enabled', false);
+    const timeout = await getAdminSetting('member_verification_timeout_minutes', 5);
+    const cleanupEnabled = await getAdminSetting('cleanup_service_messages', false);
+    lines.push(
+      '',
+      '<b>Mensaje de bienvenida:</b> ' + (welcomeEnabled === true ? '🟢 Activado' : '⚪ Desactivado'),
+      '<b>CAPTCHA:</b> ' + (verificationEnabled === true ? '🟢 Activado' : '⚪ Desactivado'),
+      '<b>Tiempo para verificar:</b> ' + Number(timeout || 5) + ' minutos',
+      '<b>Limpieza de avisos:</b> ' + (cleanupEnabled === true ? '🟢 Activada' : '⚪ Desactivada'),
+      '',
+      '<i>El CAPTCHA restringe temporalmente los permisos de los nuevos miembros, ofrece tres intentos y retira a quien no verifique dentro del plazo. Para activarlo, el bot necesita permiso de administrador para restringir usuarios.</i>',
+      '<i>La limpieza requiere permiso para eliminar mensajes.</i>'
     );
   } else if (key === 'audit') {
     lines.push('', 'Consulta las últimas operaciones desde Moderación → Últimas acciones.');
@@ -263,7 +300,7 @@ async function createPendingAction(actorId, action, values = {}) {
       target_telegram_id: values.target_telegram_id || null,
       domain: values.domain || null,
       reason: values.reason || null,
-      parameters: JSON.stringify(values.parameters || {})
+      parameters: values.parameters || {}
     })
   });
   if (!Array.isArray(rows) || !rows[0]?.id) throw new Error('No se pudo crear la acción pendiente.');
@@ -301,7 +338,7 @@ async function startInput(token, actorId, kind) {
       }
     );
     await patchPending(pending.id, actorId, {
-      parameters: JSON.stringify({ kind, prompt_message_id: prompt.message_id })
+      parameters: { kind, prompt_message_id: prompt.message_id }
     });
   } catch (error) {
     await dbRest('nerium_admin_pending_actions?id=eq.' + encodeURIComponent(pending.id), {
@@ -335,6 +372,10 @@ function normalizeDomain(value) {
 
 function parseInput(kind, text) {
   const value = String(text || '').trim();
+  if (kind === 'welcome_text') {
+    if (!value || value.length > 3500) throw new Error('El texto de bienvenida debe tener entre 1 y 3500 caracteres.');
+    return { value };
+  }
   if (!value || value.length > 1000) throw new Error('La respuesta está vacía o es demasiado larga.');
   const parts = value.split(/\s+/);
   if (kind.startsWith('whitelist_')) {
@@ -388,20 +429,24 @@ async function handleInputReply(token, message) {
   try {
     const parsed = parseInput(kind, message.text || '');
     const changed = await patchPending(pending.id, message.from.id, {
-      action: kind,
+      action: kind === 'welcome_text' ? 'set_community_setting' : kind,
       target_telegram_id: parsed.target_telegram_id || null,
       domain: parsed.domain || null,
       reason: parsed.reason || null,
-      parameters: JSON.stringify(parsed.parameters || {})
+      parameters: kind === 'welcome_text'
+        ? { key: 'welcome_text', value: parsed.value }
+        : (parsed.parameters || {})
     });
     if (!changed?.length) {
       await sendStaff(token, '⌛ Esta solicitud ya no está pendiente. Abre de nuevo el apartado para iniciar otra.');
       return true;
     }
 
-    const summary = kind.startsWith('whitelist_')
-      ? '<b>Dominio:</b> ' + escapeHtml(parsed.domain)
-      : '<b>Usuario:</b> <code>' + parsed.target_telegram_id + '</code>';
+    const summary = kind === 'welcome_text'
+      ? '<b>Nuevo texto de bienvenida:</b>\n' + escapeHtml(parsed.value.slice(0, 500)) + (parsed.value.length > 500 ? '…' : '')
+      : kind.startsWith('whitelist_')
+        ? '<b>Dominio:</b> ' + escapeHtml(parsed.domain)
+        : '<b>Usuario:</b> <code>' + parsed.target_telegram_id + '</code>';
     const details = [
       '<b>NERIUM ADMIN · CONFIRMACIÓN</b>',
       '',
@@ -429,7 +474,7 @@ async function writeAudit(actorId, action, status, details = {}) {
       action,
       status,
       reason: details.reason || null,
-      details: JSON.stringify(details)
+      details
     })
   });
 }
@@ -504,6 +549,24 @@ async function executeModeration(token, pending) {
 }
 
 async function executePendingAction(token, pending) {
+  if (pending.action === 'set_community_setting') {
+    const key = pending.parameters?.key;
+    const value = pending.parameters?.value;
+    const allowedKeys = ['welcome_enabled', 'welcome_text', 'member_verification_enabled', 'member_verification_timeout_minutes', 'cleanup_service_messages'];
+    if (!allowedKeys.includes(key)) throw new Error('Ajuste de comunidad no permitido.');
+    if (key === 'welcome_text' && (typeof value !== 'string' || !value.trim() || value.length > 3500)) throw new Error('El texto de bienvenida no es válido.');
+    if (key === 'member_verification_timeout_minutes' && ![1, 2, 3, 5, 10, 15].includes(Number(value))) throw new Error('El tiempo de verificación no es válido.');
+    if (key === 'member_verification_enabled' && value === true) await assertMemberVerificationReady(token);
+    if (key === 'cleanup_service_messages' && value === true) await assertBotPermissions(token, { deleteMessages: true });
+    await dbRest('nerium_admin_settings?on_conflict=key', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+      body: { key, value, updated_by: pending.actor_telegram_id, updated_at: new Date().toISOString() }
+    });
+    await writeAudit(pending.actor_telegram_id, 'community_setting_updated', 'success', { setting: key, value });
+    return 'Configuración actualizada: ' + key + '.';
+  }
+
   if (['warn', 'mute', 'unmute', 'kick', 'ban', 'unban'].includes(pending.action)) {
     const result = await executeModeration(token, pending);
     await writeAudit(pending.actor_telegram_id, pending.action, 'success', {
@@ -560,12 +623,12 @@ async function executePendingAction(token, pending) {
     await dbRest('nerium_admin_settings?on_conflict=key', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
-      body: JSON.stringify({
+      body: {
         key: 'link_protection_enabled',
-        value: JSON.stringify(enabled),
+        value: enabled,
         updated_by: pending.actor_telegram_id,
         updated_at: new Date().toISOString()
-      })
+      }
     });
     await writeAudit(pending.actor_telegram_id, 'link_protection_' + (enabled ? 'enabled' : 'disabled'), 'success', {
       enabled
@@ -610,6 +673,19 @@ async function cancelPendingAction(id, actorId) {
   return patchPending(id, actorId, { status: 'cancelled' });
 }
 
+async function requestCommunitySettingChange(token, actorId, key, value, label) {
+  const pending = await createPendingAction(actorId, 'set_community_setting', {
+    parameters: { key, value }
+  });
+  await sendStaff(token,
+    '<b>NERIUM ADMIN · CONFIRMAR CONFIGURACIÓN</b>\\n\\n' +
+    '<b>Ajuste:</b> ' + escapeHtml(label) + '\\n' +
+    '<b>Nuevo valor:</b> <code>' + escapeHtml(typeof value === 'string' ? value : String(value)) + '</code>\\n\\n' +
+    '<i>La modificación solo se aplicará al confirmar.</i>',
+    { reply_markup: confirmKeyboard(pending.id) }
+  );
+}
+
 async function handlePanelCallback(token, callback) {
   const message = callback.message;
   if (!isTargetStaffTopic(message)) {
@@ -648,6 +724,75 @@ async function handlePanelCallback(token, callback) {
   if (action.startsWith('input:')) {
     const kind = action.slice('input:'.length);
     await startInput(token, callback.from.id, kind);
+    return true;
+  }
+
+  if (action === 'welcome:toggle') {
+    const current = await getAdminSetting('welcome_enabled', true);
+    await requestCommunitySettingChange(token, callback.from.id, 'welcome_enabled', current !== true, 'Mensaje de bienvenida');
+    return true;
+  }
+
+  if (action === 'welcome:verification') {
+    const current = await getAdminSetting('member_verification_enabled', false);
+    await requestCommunitySettingChange(token, callback.from.id, 'member_verification_enabled', current !== true, 'CAPTCHA de nuevos miembros');
+    return true;
+  }
+
+  if (action === 'welcome:cleanup') {
+    const current = await getAdminSetting('cleanup_service_messages', false);
+    await requestCommunitySettingChange(token, callback.from.id, 'cleanup_service_messages', current !== true, 'Limpieza de avisos de entrada y salida');
+    return true;
+  }
+
+  if (action === 'welcome:edit') {
+    await startInput(token, callback.from.id, 'welcome_text');
+    return true;
+  }
+
+  if (action === 'welcome:preview') {
+    const welcomeText = await getAdminSetting('welcome_text', '👋 ¡Bienvenido/a a NERIUM Community, {first_name}!');
+    const preview = String(welcomeText)
+      .replace(/\\{first_name\\}/g, 'Comunidad')
+      .replace(/\\{username\\}/g, '@usuario')
+      .replace(/\\{user_id\\}/g, '123456789');
+    await sendStaff(token, '<b>👁️ Vista previa de bienvenida</b>\\n\\n' + escapeHtml(preview), {
+      reply_markup: { inline_keyboard: [
+        [
+          { text: '📢 Canal oficial', url: 'https://t.me/+MmyGspGkWfBmNzY0' },
+          { text: '👥 Grupo NERIUM', url: 'https://t.me/+C81R_k4QaDpkNzhk' }
+        ],
+        [{ text: '🔎 Cómo buscar recursos', callback_data: 'nerium_welcome:search' }]
+      ] }
+    });
+    return true;
+  }
+
+  if (action === 'welcome:timeout') {
+    const current = await getAdminSetting('member_verification_timeout_minutes', 5);
+    await telegram(token, 'editMessageText', {
+      chat_id: STAFF_GROUP_ID,
+      message_id: message.message_id,
+      text: '<b>⏱️ Tiempo para completar el CAPTCHA</b>\\n\\nTiempo actual: <b>' + Number(current || 5) + ' minutos</b>.\\nSelecciona el nuevo plazo:',
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: [
+        [1, 2, 3, 5, 10, 15].map(minutes => ({
+          text: (Number(current) === minutes ? '✓ ' : '') + minutes + ' min',
+          callback_data: PANEL_PREFIX + 'welcome:timeout:' + minutes
+        })),
+        [{ text: '⬅️ Volver a Bienvenida', callback_data: PANEL_PREFIX + 'section:welcome' }]
+      ] }
+    });
+    return true;
+  }
+
+  if (action.startsWith('welcome:timeout:')) {
+    const minutes = Number(action.slice('welcome:timeout:'.length));
+    if (![1, 2, 3, 5, 10, 15].includes(minutes)) {
+      await sendStaff(token, '⚠️ Tiempo de verificación no válido.');
+      return true;
+    }
+    await requestCommunitySettingChange(token, callback.from.id, 'member_verification_timeout_minutes', minutes, 'Tiempo de verificación (minutos)');
     return true;
   }
 

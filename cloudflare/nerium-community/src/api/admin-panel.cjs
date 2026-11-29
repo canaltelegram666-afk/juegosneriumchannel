@@ -257,7 +257,8 @@ async function sectionText(key) {
       '<b>Limpieza de avisos:</b> ' + (cleanupEnabled === true ? '🟢 Activada' : '⚪ Desactivada'),
       '',
       '<i>El CAPTCHA restringe temporalmente los permisos de los nuevos miembros, ofrece tres intentos y retira a quien no verifique dentro del plazo. Para activarlo, el bot necesita permiso de administrador para restringir usuarios.</i>',
-      '<i>La limpieza requiere permiso para eliminar mensajes.</i>'
+      '<i>La limpieza requiere permiso para eliminar mensajes.</i>',
+      '<i>Al desactivar el CAPTCHA, las nuevas incorporaciones dejan de pasar la prueba; quienes ya estén pendientes conservan su proceso hasta verificar o caducar.</i>'
     );
   } else if (key === 'audit') {
     lines.push('', 'Consulta las últimas operaciones desde Moderación → Últimas acciones.');

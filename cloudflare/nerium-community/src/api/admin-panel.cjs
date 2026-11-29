@@ -769,10 +769,8 @@ async function handlePanelCallback(token, callback) {
           { text: '📢 Avisos', callback_data: 'nerium_welcome:open:notices:123456789' }
         ],
         [{ text: '🎮 Juegos NERIUM', callback_data: 'nerium_welcome:open:games:123456789' }],
-        [
-          { text: '🧑‍💻 Ser parte del STAFF', callback_data: 'nerium_welcome:open:staff:123456789' },
-          { text: '🛡️ Normas', callback_data: 'nerium_welcome:open:rules:123456789' }
-        ]
+        [{ text: '🧑‍💻 Ser parte del STAFF', callback_data: 'nerium_welcome:open:staff:123456789' }],
+        [{ text: '🛡️ Normas', callback_data: 'nerium_welcome:open:rules:123456789' }]
       ] }
     });
     return true;

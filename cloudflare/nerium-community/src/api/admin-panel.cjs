@@ -1,7 +1,7 @@
 'use strict';
 
 const { dbRest } = require('./db.cjs');
-const { assertBotPermissions, assertMemberVerificationReady } = require('./welcome-verification.cjs');
+const { assertBotPermissions, assertMemberVerificationReady, DEFAULT_WELCOME_TEXT } = require('./welcome-verification.cjs');
 
 const STAFF_GROUP_ID = String(process.env.TG_STAFF_GROUP_ID || '-1003826009296');
 const STAFF_TOPIC_ID = Number(process.env.TG_STAFF_TOPIC_ID || 19003);
@@ -752,7 +752,7 @@ async function handlePanelCallback(token, callback) {
   }
 
   if (action === 'welcome:preview') {
-    const welcomeText = await getAdminSetting('welcome_text', '👋 ¡Bienvenido/a a NERIUM GROUP, {mention}!');
+    const welcomeText = await getAdminSetting('welcome_text', DEFAULT_WELCOME_TEXT);
     const preview = String(welcomeText)
       .replace(/\{first_name\}/g, 'Comunidad')
       .replace(/\{username\}/g, '@usuario')
@@ -768,8 +768,9 @@ async function handlePanelCallback(token, callback) {
           { text: '📝 Cómo pedir', callback_data: 'nerium_welcome:open:orders:123456789' },
           { text: '📢 Avisos', callback_data: 'nerium_welcome:open:notices:123456789' }
         ],
+        [{ text: '🎮 Juegos NERIUM', callback_data: 'nerium_welcome:open:games:123456789' }],
         [
-          { text: '⚘ Ser del STAFF', callback_data: 'nerium_welcome:open:staff:123456789' },
+          { text: '🧑‍💻 Ser parte del STAFF', callback_data: 'nerium_welcome:open:staff:123456789' },
           { text: '🛡️ Normas', callback_data: 'nerium_welcome:open:rules:123456789' }
         ]
       ] }

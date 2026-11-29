@@ -1,23 +1,22 @@
 'use strict';
 
-// NERIUM ADMIN — panel inicial de navegación.
-// Las acciones sensibles no se habilitan en esta fase: primero se establece
-// una puerta de acceso basada en el rol real de administrador de Telegram.
+const { dbRest } = require('./db.cjs');
 
 const STAFF_GROUP_ID = String(process.env.TG_STAFF_GROUP_ID || '-1003826009296');
 const STAFF_TOPIC_ID = Number(process.env.TG_STAFF_TOPIC_ID || 19003);
+const TARGET_GROUP_ID = Number(process.env.TG_GROUP || 0);
 const PANEL_PREFIX = 'nerium_admin:';
 
 const SECTIONS = Object.freeze({
   moderation: {
     title: '🛡️ Moderación',
-    description: 'Aquí se centralizarán las advertencias, silencios, expulsiones, historial y revisión de sanciones.',
-    status: 'En preparación'
+    description: 'Advertencias, silencios temporales, expulsiones, bloqueos y desbloqueos del grupo.',
+    status: 'Operativa · requiere confirmación'
   },
   whitelist: {
     title: '🔗 Lista blanca',
-    description: 'Aquí se revisarán los enlaces detectados y se podrá autorizar un dominio con confirmación y registro del administrador responsable.',
-    status: 'En preparación · Lista inicialmente vacía'
+    description: 'Dominios autorizados y protección opcional de enlaces no incluidos en la lista.',
+    status: 'Operativa · protección desactivada por defecto'
   },
   filters: {
     title: '⚙️ Filtros automáticos',
@@ -52,7 +51,7 @@ const SECTIONS = Object.freeze({
   audit: {
     title: '📜 Registro de acciones',
     description: 'Aquí quedará constancia de quién realizó cada acción administrativa, cuándo, por qué y con qué resultado.',
-    status: 'En preparación'
+    status: 'Consulta disponible para moderación y whitelist'
   },
   settings: {
     title: '🔧 Configuración',
@@ -60,6 +59,23 @@ const SECTIONS = Object.freeze({
     status: 'En preparación'
   }
 });
+
+const INPUT_PROMPTS = Object.freeze({
+  warn: 'Escribe el ID numérico de Telegram y, después, el motivo. Ejemplo: <code>123456789 Publicidad repetida</code>',
+  mute: 'Escribe el ID numérico, los minutos (1–10080) y el motivo. Ejemplo: <code>123456789 60 Flood</code>',
+  kick: 'Escribe el ID numérico de Telegram y el motivo. La expulsión permitirá que el usuario vuelva a entrar.',
+  ban: 'Escribe el ID numérico de Telegram y el motivo. El bloqueo será permanente hasta que STAFF lo retire.',
+  unmute: 'Escribe el ID numérico de Telegram y el motivo del desbloqueo de escritura.',
+  unban: 'Escribe el ID numérico de Telegram y el motivo del desbloqueo.',
+  whitelist_add: 'Escribe el dominio (sin protocolo ni ruta) y un motivo. Ejemplo: <code>example.com Fuente oficial</code>',
+  whitelist_remove: 'Escribe el dominio que quieres retirar de la lista blanca. Ejemplo: <code>example.com</code>'
+});
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"]/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'
+  })[char]);
+}
 
 function isTargetStaffTopic(message) {
   return Boolean(
@@ -92,6 +108,16 @@ async function isStaffTelegramAdmin(token, userId) {
   return member.status === 'creator' || member.status === 'administrator';
 }
 
+async function sendStaff(token, text, extra = {}) {
+  return telegram(token, 'sendMessage', {
+    chat_id: STAFF_GROUP_ID,
+    message_thread_id: STAFF_TOPIC_ID,
+    text,
+    parse_mode: 'HTML',
+    ...extra
+  });
+}
+
 function homeKeyboard() {
   const entries = Object.entries(SECTIONS);
   const rows = [];
@@ -104,7 +130,40 @@ function homeKeyboard() {
   return { inline_keyboard: rows };
 }
 
-function sectionKeyboard() {
+function sectionKeyboard(key) {
+  if (key === 'moderation') {
+    return {
+      inline_keyboard: [
+        [
+          { text: '⚠️ Advertir', callback_data: PANEL_PREFIX + 'input:warn' },
+          { text: '🔇 Silenciar', callback_data: PANEL_PREFIX + 'input:mute' }
+        ],
+        [
+          { text: '👢 Expulsar', callback_data: PANEL_PREFIX + 'input:kick' },
+          { text: '⛔ Bloquear', callback_data: PANEL_PREFIX + 'input:ban' }
+        ],
+        [
+          { text: '🔊 Quitar silencio', callback_data: PANEL_PREFIX + 'input:unmute' },
+          { text: '♻️ Desbloquear', callback_data: PANEL_PREFIX + 'input:unban' }
+        ],
+        [{ text: '📜 Últimas acciones', callback_data: PANEL_PREFIX + 'history' }],
+        [{ text: '⬅️ Volver al panel', callback_data: PANEL_PREFIX + 'home' }]
+      ]
+    };
+  }
+  if (key === 'whitelist') {
+    return {
+      inline_keyboard: [
+        [
+          { text: '➕ Añadir dominio', callback_data: PANEL_PREFIX + 'input:whitelist_add' },
+          { text: '➖ Retirar dominio', callback_data: PANEL_PREFIX + 'input:whitelist_remove' }
+        ],
+        [{ text: '📋 Ver lista blanca', callback_data: PANEL_PREFIX + 'whitelist:list' }],
+        [{ text: '🛡️ Activar / desactivar protección', callback_data: PANEL_PREFIX + 'whitelist:toggle' }],
+        [{ text: '⬅️ Volver al panel', callback_data: PANEL_PREFIX + 'home' }]
+      ]
+    };
+  }
   return {
     inline_keyboard: [[{
       text: '⬅️ Volver al panel',
@@ -118,25 +177,57 @@ function homeText() {
     '🐉 <b>NERIUM ADMIN</b>',
     '<b>Panel de control</b>',
     '',
-    'Selecciona el área que quieres consultar.',
+    'Selecciona el área que quieres gestionar.',
     '',
     '🔐 Acceso restringido a administradores de Telegram de NERIUM STAFF.',
-    '📍 Grupo STAFF · Tema 19003',
+    '📍 Grupo STAFF · Tema ' + STAFF_TOPIC_ID,
     '',
-    '<i>Panel inicial: las secciones están en preparación. Ninguna acción de moderación o configuración se ejecuta todavía desde estos botones.</i>'
+    '<i>Moderación y lista blanca ya disponen de operaciones confirmadas y registro de auditoría. El resto de apartados se habilitará progresivamente.</i>'
   ].join('\n');
 }
 
-function sectionText(section) {
-  return [
+async function getLinkProtectionEnabled() {
+  const rows = await dbRest('nerium_admin_settings?select=value&key=eq.link_protection_enabled&limit=1');
+  const value = rows?.[0]?.value;
+  return value === true || value === 'true';
+}
+
+async function sectionText(key) {
+  const section = SECTIONS[key];
+  if (!section) return 'Apartado no válido.';
+  const lines = [
     '<b>' + section.title + '</b>',
     '',
     section.description,
     '',
-    '<b>Estado:</b> ' + section.status,
-    '',
-    '<i>Este apartado se habilitará en una siguiente fase. Por ahora es solo informativo.</i>'
-  ].join('\n');
+    '<b>Estado:</b> ' + section.status
+  ];
+  if (key === 'moderation') {
+    lines.push(
+      '',
+      '• Advertencias registradas en auditoría y notificadas por privado cuando Telegram lo permite.',
+      '• Silencios temporales de hasta 7 días.',
+      '• Expulsión reversible, bloqueo permanente y desbloqueo.',
+      '• Cada operación requiere una segunda confirmación.',
+      '',
+      '<i>Las acciones se aplican en el grupo principal configurado en TG_GROUP.</i>'
+    );
+  } else if (key === 'whitelist') {
+    const enabled = await getLinkProtectionEnabled();
+    const domains = await dbRest('nerium_link_whitelist?select=domain&order=domain.asc&limit=100');
+    lines.push(
+      '',
+      '<b>Protección de enlaces:</b> ' + (enabled ? '🟢 ACTIVADA' : '⚪ DESACTIVADA'),
+      '<b>Dominios autorizados:</b> ' + (domains?.length || 0),
+      '',
+      '<i>La lista empieza vacía. Si activas la protección sin añadir dominios, todos los enlaces de usuarios no administradores se eliminarán del grupo principal. Añade primero las fuentes autorizadas.</i>'
+    );
+  } else if (key === 'audit') {
+    lines.push('', 'Consulta las últimas operaciones desde Moderación → Últimas acciones.');
+  } else {
+    lines.push('', '<i>Este apartado se habilitará en una siguiente fase.</i>');
+  }
+  return lines.join('\n');
 }
 
 async function showHome(token, chatId, messageId) {
@@ -162,6 +253,477 @@ async function answerCallback(token, callbackQueryId, text, showAlert = false) {
   });
 }
 
+async function createPendingAction(actorId, action, values = {}) {
+  const rows = await dbRest('nerium_admin_pending_actions', {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
+      actor_telegram_id: actorId,
+      action,
+      target_telegram_id: values.target_telegram_id || null,
+      domain: values.domain || null,
+      reason: values.reason || null,
+      parameters: JSON.stringify(values.parameters || {})
+    })
+  });
+  if (!Array.isArray(rows) || !rows[0]?.id) throw new Error('No se pudo crear la acción pendiente.');
+  return rows[0];
+}
+
+async function patchPending(id, actorId, values) {
+  return dbRest(
+    'nerium_admin_pending_actions?id=eq.' + encodeURIComponent(id) +
+      '&actor_telegram_id=eq.' + encodeURIComponent(actorId) +
+      '&status=eq.pending',
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ ...values, updated_at: new Date().toISOString() })
+    }
+  );
+}
+
+async function startInput(token, actorId, kind) {
+  if (!INPUT_PROMPTS[kind]) throw new Error('Tipo de acción no permitido.');
+  const pending = await createPendingAction(actorId, 'input', { parameters: { kind } });
+  try {
+    const prompt = await sendStaff(
+      token,
+      '<b>NERIUM ADMIN · ' + escapeHtml(kind.replace(/_/g, ' ').toUpperCase()) + '</b>\n\n' +
+        INPUT_PROMPTS[kind] +
+        '\n\n<i>Responde directamente a este mensaje. La operación no se ejecutará hasta que confirmes el resumen.</i>',
+      {
+        reply_markup: {
+          force_reply: true,
+          selective: true,
+          input_field_placeholder: 'ID / dominio y motivo'
+        }
+      }
+    );
+    await patchPending(pending.id, actorId, {
+      parameters: JSON.stringify({ kind, prompt_message_id: prompt.message_id })
+    });
+  } catch (error) {
+    await dbRest('nerium_admin_pending_actions?id=eq.' + encodeURIComponent(pending.id), {
+      method: 'DELETE'
+    });
+    throw error;
+  }
+}
+
+function normalizeDomain(value) {
+  const input = String(value || '').trim().toLowerCase();
+  if (!input || input.length > 253 || /[\s/@?#]/.test(input)) {
+    throw new Error('Escribe solo un dominio, por ejemplo example.com.');
+  }
+  let hostname;
+  try {
+    const parsed = new URL('https://' + input);
+    if (parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.port || parsed.username || parsed.password) {
+      throw new Error('Formato no válido.');
+    }
+    hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  } catch (_) {
+    throw new Error('Dominio no válido. Usa el formato example.com.');
+  }
+  if (!hostname.includes('.') || hostname.length > 253 ||
+      !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(hostname)) {
+    throw new Error('Dominio no válido. Usa un nombre de dominio completo, como example.com.');
+  }
+  return hostname;
+}
+
+function parseInput(kind, text) {
+  const value = String(text || '').trim();
+  if (!value || value.length > 1000) throw new Error('La respuesta está vacía o es demasiado larga.');
+  const parts = value.split(/\s+/);
+  if (kind.startsWith('whitelist_')) {
+    const domain = normalizeDomain(parts.shift());
+    const reason = parts.join(' ').trim().slice(0, 500);
+    if (kind === 'whitelist_add' && !reason) throw new Error('Indica también por qué se autoriza el dominio.');
+    return { domain, reason };
+  }
+  const id = Number(parts.shift());
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('El primer dato debe ser un ID numérico de Telegram válido.');
+  if (kind === 'mute') {
+    let duration = 60;
+    if (parts[0] && /^\d+$/.test(parts[0])) duration = Number(parts.shift());
+    if (!Number.isSafeInteger(duration) || duration < 1 || duration > 10080) {
+      throw new Error('El silencio debe durar entre 1 y 10080 minutos.');
+    }
+    const reason = parts.join(' ').trim().slice(0, 500) || 'Sin motivo especificado';
+    return { target_telegram_id: id, reason, parameters: { duration_minutes: duration } };
+  }
+  const reason = parts.join(' ').trim().slice(0, 500) || 'Sin motivo especificado';
+  return { target_telegram_id: id, reason };
+}
+
+function confirmKeyboard(id) {
+  return {
+    inline_keyboard: [[
+      { text: '✅ Confirmar operación', callback_data: PANEL_PREFIX + 'confirm:' + id, style: 'success' },
+      { text: '✖️ Cancelar', callback_data: PANEL_PREFIX + 'cancel:' + id, style: 'danger' }
+    ]]
+  };
+}
+
+async function handleInputReply(token, message) {
+  if (!isTargetStaffTopic(message) || !message.from?.id || !message.reply_to_message?.message_id) return false;
+  const pendingRows = await dbRest(
+    'nerium_admin_pending_actions?select=id,action,parameters,expires_at&actor_telegram_id=eq.' +
+      encodeURIComponent(message.from.id) + '&status=eq.pending&order=created_at.desc&limit=10'
+  );
+  const pending = (pendingRows || []).find(row =>
+    row.action === 'input' &&
+    Number(row.parameters?.prompt_message_id) === Number(message.reply_to_message.message_id) &&
+    Date.parse(row.expires_at) > Date.now()
+  );
+  if (!pending) return false;
+
+  const kind = pending.parameters?.kind;
+  try {
+    const parsed = parseInput(kind, message.text || '');
+    const changed = await patchPending(pending.id, message.from.id, {
+      action: kind,
+      target_telegram_id: parsed.target_telegram_id || null,
+      domain: parsed.domain || null,
+      reason: parsed.reason || null,
+      parameters: JSON.stringify(parsed.parameters || {})
+    });
+    if (!changed?.length) {
+      await sendStaff(token, '⌛ Esta solicitud ya no está pendiente. Abre de nuevo el apartado para iniciar otra.');
+      return true;
+    }
+
+    const summary = kind.startsWith('whitelist_')
+      ? '<b>Dominio:</b> ' + escapeHtml(parsed.domain)
+      : '<b>Usuario:</b> <code>' + parsed.target_telegram_id + '</code>';
+    const details = [
+      '<b>NERIUM ADMIN · CONFIRMACIÓN</b>',
+      '',
+      '<b>Operación:</b> ' + escapeHtml(kind.replace(/_/g, ' ').toUpperCase()),
+      summary,
+      parsed.parameters?.duration_minutes ? '<b>Duración:</b> ' + parsed.parameters.duration_minutes + ' minutos' : '',
+      '<b>Motivo:</b> ' + escapeHtml(parsed.reason || 'Sin motivo'),
+      '',
+      '<i>Comprueba los datos antes de confirmar. La operación solo se ejecutará al pulsar el botón verde.</i>'
+    ].filter(Boolean).join('\n');
+    await sendStaff(token, details, { reply_markup: confirmKeyboard(pending.id) });
+  } catch (error) {
+    await sendStaff(token, '⚠️ ' + escapeHtml(error.message) + '\n\nResponde de nuevo al mensaje de solicitud con los datos corregidos.');
+  }
+  return true;
+}
+
+async function writeAudit(actorId, action, status, details = {}) {
+  return dbRest('nerium_admin_audit', {
+    method: 'POST',
+    body: JSON.stringify({
+      chat_id: TARGET_GROUP_ID,
+      actor_telegram_id: actorId || 0,
+      target_telegram_id: details.target_telegram_id || null,
+      action,
+      status,
+      reason: details.reason || null,
+      details: JSON.stringify(details)
+    })
+  });
+}
+
+async function executeModeration(token, pending) {
+  const action = pending.action;
+  const target = Number(pending.target_telegram_id);
+  const reason = pending.reason || 'Sin motivo especificado';
+  if (!Number.isSafeInteger(target) || target <= 0) throw new Error('El ID del usuario no es válido.');
+  if (!TARGET_GROUP_ID) throw new Error('Falta TG_GROUP: no se ha configurado el grupo que recibirá la moderación.');
+
+  if (action === 'warn') {
+    let notified = false;
+    let notificationError = null;
+    try {
+      await telegram(token, 'sendMessage', {
+        chat_id: target,
+        text: '⚠️ Aviso de moderación de NERIUM COMMUNITY.\nMotivo: ' + reason +
+          '\nSi necesitas aclaraciones, contacta con el equipo STAFF.'
+      });
+      notified = true;
+    } catch (error) {
+      notificationError = error.message;
+    }
+    return { action, target_telegram_id: target, reason, notified, notificationError };
+  }
+
+  if (action === 'mute') {
+    const minutes = Math.max(1, Math.min(10080, Number(pending.parameters?.duration_minutes) || 60));
+    const untilDate = Math.floor(Date.now() / 1000) + minutes * 60;
+    await telegram(token, 'restrictChatMember', {
+      chat_id: TARGET_GROUP_ID,
+      user_id: target,
+      until_date: untilDate,
+      use_independent_chat_permissions: true,
+      permissions: { can_send_messages: false }
+    });
+    return { action, target_telegram_id: target, reason, duration_minutes: minutes, until_date: untilDate };
+  }
+
+  if (action === 'unmute') {
+    const chat = await telegram(token, 'getChat', { chat_id: TARGET_GROUP_ID });
+    const permissions = chat.permissions && typeof chat.permissions === 'object'
+      ? chat.permissions
+      : { can_send_messages: true };
+    await telegram(token, 'restrictChatMember', {
+      chat_id: TARGET_GROUP_ID,
+      user_id: target,
+      permissions,
+      use_independent_chat_permissions: true
+    });
+    return { action, target_telegram_id: target, reason };
+  }
+
+  if (action === 'kick') {
+    await telegram(token, 'banChatMember', { chat_id: TARGET_GROUP_ID, user_id: target });
+    await telegram(token, 'unbanChatMember', { chat_id: TARGET_GROUP_ID, user_id: target, only_if_banned: true });
+    return { action, target_telegram_id: target, reason, can_rejoin: true };
+  }
+
+  if (action === 'ban') {
+    await telegram(token, 'banChatMember', { chat_id: TARGET_GROUP_ID, user_id: target });
+    return { action, target_telegram_id: target, reason, permanent: true };
+  }
+
+  if (action === 'unban') {
+    await telegram(token, 'unbanChatMember', { chat_id: TARGET_GROUP_ID, user_id: target, only_if_banned: true });
+    return { action, target_telegram_id: target, reason };
+  }
+
+  throw new Error('Operación de moderación no reconocida.');
+}
+
+async function executePendingAction(token, pending) {
+  if (['warn', 'mute', 'unmute', 'kick', 'ban', 'unban'].includes(pending.action)) {
+    const result = await executeModeration(token, pending);
+    await writeAudit(pending.actor_telegram_id, pending.action, 'success', {
+      ...result,
+      target_telegram_id: Number(pending.target_telegram_id),
+      reason: pending.reason
+    });
+    const labels = {
+      warn: 'Aviso registrado',
+      mute: 'Usuario silenciado',
+      unmute: 'Silencio retirado',
+      kick: 'Usuario expulsado; puede volver a entrar',
+      ban: 'Usuario bloqueado',
+      unban: 'Bloqueo retirado'
+    };
+    return labels[pending.action] + (pending.action === 'warn' && !result.notified
+      ? ' (no se pudo entregar el aviso privado)'
+      : '') + '.';
+  }
+
+  if (pending.action === 'whitelist_add') {
+    const rows = await dbRest('nerium_link_whitelist?on_conflict=domain', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+      body: JSON.stringify({
+        domain: pending.domain,
+        added_by: pending.actor_telegram_id,
+        reason: pending.reason || null
+      })
+    });
+    await writeAudit(pending.actor_telegram_id, 'whitelist_add', 'success', {
+      domain: pending.domain,
+      reason: pending.reason,
+      already_existed: !rows?.length
+    });
+    return rows?.length ? 'Dominio añadido a la lista blanca.' : 'El dominio ya estaba autorizado; no se duplicó.';
+  }
+
+  if (pending.action === 'whitelist_remove') {
+    const rows = await dbRest(
+      'nerium_link_whitelist?domain=eq.' + encodeURIComponent(pending.domain),
+      { method: 'DELETE', headers: { Prefer: 'return=representation' } }
+    );
+    await writeAudit(pending.actor_telegram_id, 'whitelist_remove', 'success', {
+      domain: pending.domain,
+      reason: pending.reason,
+      existed: Boolean(rows?.length)
+    });
+    return rows?.length ? 'Dominio retirado de la lista blanca.' : 'El dominio no estaba en la lista blanca.';
+  }
+
+  if (pending.action === 'toggle_link_protection') {
+    const enabled = pending.parameters?.enabled === true;
+    await dbRest('nerium_admin_settings?on_conflict=key', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({
+        key: 'link_protection_enabled',
+        value: JSON.stringify(enabled),
+        updated_by: pending.actor_telegram_id,
+        updated_at: new Date().toISOString()
+      })
+    });
+    await writeAudit(pending.actor_telegram_id, 'link_protection_' + (enabled ? 'enabled' : 'disabled'), 'success', {
+      enabled
+    });
+    return enabled
+      ? 'Protección de enlaces ACTIVADA. Los enlaces de dominios no autorizados se eliminarán.'
+      : 'Protección de enlaces DESACTIVADA.';
+  }
+
+  throw new Error('Operación pendiente no reconocida.');
+}
+
+async function claimPendingAction(id, actorId) {
+  const now = new Date().toISOString();
+  const rows = await dbRest(
+    'nerium_admin_pending_actions?id=eq.' + encodeURIComponent(id) +
+      '&actor_telegram_id=eq.' + encodeURIComponent(actorId) +
+      '&status=eq.pending&expires_at=gt.' + encodeURIComponent(now),
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ status: 'processing', updated_at: now })
+    }
+  );
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+async function cancelPendingAction(id, actorId) {
+  return patchPending(id, actorId, { status: 'cancelled' });
+}
+
+async function handlePanelCallback(token, callback) {
+  const message = callback.message;
+  if (!isTargetStaffTopic(message)) {
+    await answerCallback(token, callback.id, 'Este panel solo funciona en NERIUM STAFF · tema ' + STAFF_TOPIC_ID + '.', true);
+    return true;
+  }
+  if (!(await isStaffTelegramAdmin(token, callback.from?.id))) {
+    await answerCallback(token, callback.id, 'Acceso reservado a administradores de NERIUM STAFF.', true);
+    return true;
+  }
+
+  const action = String(callback.data).slice(PANEL_PREFIX.length);
+  await answerCallback(token, callback.id, 'Procesando…');
+
+  if (action === 'home') {
+    await showHome(token, STAFF_GROUP_ID, message.message_id);
+    return true;
+  }
+
+  if (action.startsWith('section:')) {
+    const key = action.slice('section:'.length);
+    if (!SECTIONS[key]) {
+      await answerCallback(token, callback.id, 'Apartado no válido.', true);
+      return true;
+    }
+    await telegram(token, 'editMessageText', {
+      chat_id: STAFF_GROUP_ID,
+      message_id: message.message_id,
+      text: await sectionText(key),
+      parse_mode: 'HTML',
+      reply_markup: sectionKeyboard(key)
+    });
+    return true;
+  }
+
+  if (action.startsWith('input:')) {
+    const kind = action.slice('input:'.length);
+    await startInput(token, callback.from.id, kind);
+    return true;
+  }
+
+  if (action === 'history') {
+    const rows = await dbRest(
+      'nerium_admin_audit?select=actor_telegram_id,target_telegram_id,action,status,reason,created_at&order=created_at.desc&limit=12'
+    );
+    const lines = ['<b>📜 Últimas acciones administrativas</b>', ''];
+    if (!rows?.length) lines.push('Todavía no hay operaciones registradas.');
+    for (const row of rows || []) {
+      lines.push(
+        '• <b>' + escapeHtml(row.action) + '</b> · ' + escapeHtml(row.status) +
+        '\n  Usuario: <code>' + escapeHtml(row.target_telegram_id || '—') + '</code>' +
+        '\n  Admin: <code>' + escapeHtml(row.actor_telegram_id) + '</code>' +
+        '\n  ' + escapeHtml(new Date(row.created_at).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' }))
+      );
+    }
+    await sendStaff(token, lines.join('\n'), {
+      reply_markup: { inline_keyboard: [[{ text: '⬅️ Volver a Moderación', callback_data: PANEL_PREFIX + 'section:moderation' }]] }
+    });
+    return true;
+  }
+
+  if (action === 'whitelist:list') {
+    const rows = await dbRest('nerium_link_whitelist?select=domain,added_by,reason,created_at&order=domain.asc&limit=100');
+    const enabled = await getLinkProtectionEnabled();
+    const lines = [
+      '<b>🔗 Lista blanca de dominios</b>',
+      '<b>Protección:</b> ' + (enabled ? '🟢 Activada' : '⚪ Desactivada'),
+      ''
+    ];
+    if (!rows?.length) lines.push('La lista está vacía.');
+    for (const row of rows || []) {
+      lines.push('• <code>' + escapeHtml(row.domain) + '</code>' +
+        (row.reason ? ' — ' + escapeHtml(row.reason) : ''));
+    }
+    await sendStaff(token, lines.join('\n'), {
+      reply_markup: { inline_keyboard: [[{ text: '⬅️ Volver a Lista blanca', callback_data: PANEL_PREFIX + 'section:whitelist' }]] }
+    });
+    return true;
+  }
+
+  if (action === 'whitelist:toggle') {
+    const enabled = !(await getLinkProtectionEnabled());
+    const pending = await createPendingAction(callback.from.id, 'toggle_link_protection', {
+      parameters: { enabled }
+    });
+    const warning = enabled
+      ? '\n\n⚠️ La lista blanca está inicialmente vacía: al activar ahora, se eliminarán todos los enlaces de dominios no autorizados enviados por usuarios no administradores. Añade primero los dominios permitidos.'
+      : '';
+    await sendStaff(token,
+      '<b>Confirmar protección de enlaces</b>\n\n' +
+      'Nuevo estado: <b>' + (enabled ? 'ACTIVADA' : 'DESACTIVADA') + '</b>.' + warning,
+      { reply_markup: confirmKeyboard(pending.id) }
+    );
+    return true;
+  }
+
+  if (action.startsWith('confirm:')) {
+    const id = action.slice('confirm:'.length);
+    const pending = await claimPendingAction(id, callback.from.id);
+    if (!pending) {
+      await answerCallback(token, callback.id, 'La operación ha caducado o ya se ha procesado.', true);
+      return true;
+    }
+    try {
+      const result = await executePendingAction(token, pending);
+      await patchPending(id, callback.from.id, { status: 'completed' });
+      await sendStaff(token, '✅ <b>NERIUM ADMIN</b>\n' + escapeHtml(result));
+    } catch (error) {
+      await writeAudit(callback.from.id, pending.action, 'failed', {
+        target_telegram_id: pending.target_telegram_id,
+        domain: pending.domain,
+        reason: pending.reason,
+        error: error.message
+      });
+      await patchPending(id, callback.from.id, { status: 'completed' });
+      await sendStaff(token, '⚠️ <b>No se pudo completar la operación.</b>\n' + escapeHtml(error.message));
+    }
+    return true;
+  }
+
+  if (action.startsWith('cancel:')) {
+    const id = action.slice('cancel:'.length);
+    const rows = await cancelPendingAction(id, callback.from.id);
+    await answerCallback(token, callback.id, rows?.length ? 'Operación cancelada.' : 'La solicitud ya no está pendiente.', true);
+    return true;
+  }
+
+  await answerCallback(token, callback.id, 'Acción no reconocida.', true);
+  return true;
+}
+
 async function handleAdminPanelUpdate(update, options = {}) {
   const token = options.token || process.env.TG_TOKEN;
   const message = update?.message;
@@ -169,89 +731,141 @@ async function handleAdminPanelUpdate(update, options = {}) {
 
   if (message && /^\/panel(?:@\w+)?(?:\s|$)/i.test(String(message.text || '').trim())) {
     if (String(message.chat?.id) !== STAFF_GROUP_ID) return true;
-
     if (!isTargetStaffTopic(message)) {
-      await telegram(token, 'sendMessage', {
-        chat_id: STAFF_GROUP_ID,
-        message_thread_id: STAFF_TOPIC_ID,
-        text: 'ℹ️ El panel de NERIUM ADMIN solo se abre desde el tema de moderación 19003.'
-      });
+      await sendStaff(token, 'ℹ️ El panel de NERIUM ADMIN solo se abre desde el tema ' + STAFF_TOPIC_ID + '.');
       return true;
     }
-
     try {
       if (!(await isStaffTelegramAdmin(token, message.from?.id))) {
-        await telegram(token, 'sendMessage', {
-          chat_id: STAFF_GROUP_ID,
-          message_thread_id: STAFF_TOPIC_ID,
-          text: '⛔ No tienes permisos para abrir NERIUM ADMIN. Solo pueden acceder los administradores de Telegram de STAFF.'
-        });
+        await sendStaff(token, '⛔ No tienes permisos para abrir NERIUM ADMIN. Solo pueden acceder los administradores de Telegram de STAFF.');
         return true;
       }
       await showHome(token, STAFF_GROUP_ID);
     } catch (error) {
       console.error('[NERIUM ADMIN] No se pudo abrir el panel:', error.message);
-      await telegram(token, 'sendMessage', {
-        chat_id: STAFF_GROUP_ID,
-        message_thread_id: STAFF_TOPIC_ID,
-        text: '⚠️ No se pudo verificar tu acceso o abrir el panel. Comprueba que NERIUM COMMUNITY puede consultar los administradores de STAFF.'
-      });
+      await sendStaff(token, '⚠️ No se pudo verificar tu acceso o abrir el panel. Comprueba los permisos del bot en STAFF.');
     }
     return true;
   }
 
-  if (!callback || !String(callback.data || '').startsWith(PANEL_PREFIX)) return false;
-
-  const callbackMessage = callback.message;
-  if (!isTargetStaffTopic(callbackMessage)) {
-    await answerCallback(token, callback.id, 'Este panel solo funciona en NERIUM STAFF · tema 19003.', true);
-    return true;
-  }
-
-  try {
-    if (!(await isStaffTelegramAdmin(token, callback.from?.id))) {
-      await answerCallback(token, callback.id, 'Acceso reservado a administradores de NERIUM STAFF.', true);
-      return true;
-    }
-
-    const action = String(callback.data).slice(PANEL_PREFIX.length);
-    if (action === 'home') {
-      await answerCallback(token, callback.id, 'Panel principal');
-      await showHome(token, STAFF_GROUP_ID, callbackMessage.message_id);
-      return true;
-    }
-
-    if (action.startsWith('section:')) {
-      const key = action.slice('section:'.length);
-      const section = SECTIONS[key];
-      if (!section) {
-        await answerCallback(token, callback.id, 'Apartado no válido.', true);
+  if (message && isTargetStaffTopic(message) && message.reply_to_message) {
+    try {
+      if (!(await isStaffTelegramAdmin(token, message.from?.id))) {
+        await sendStaff(token, '⛔ No tienes permisos para responder a solicitudes del panel.');
         return true;
       }
-      await answerCallback(token, callback.id, section.title);
-      await telegram(token, 'editMessageText', {
-        chat_id: STAFF_GROUP_ID,
-        message_id: callbackMessage.message_id,
-        text: sectionText(section),
-        parse_mode: 'HTML',
-        reply_markup: sectionKeyboard()
-      });
+      if (await handleInputReply(token, message)) return true;
+    } catch (error) {
+      console.error('[NERIUM ADMIN] Error procesando datos del formulario:', error.message);
+      await sendStaff(token, '⚠️ No se pudo procesar la respuesta: ' + escapeHtml(error.message));
       return true;
     }
+  }
 
-    await answerCallback(token, callback.id, 'Acción no reconocida.', true);
+  if (callback && String(callback.data || '').startsWith(PANEL_PREFIX)) {
+    try {
+      return await handlePanelCallback(token, callback);
+    } catch (error) {
+      console.error('[NERIUM ADMIN] Error al procesar el panel:', error.message);
+      try {
+        await answerCallback(token, callback.id, 'No se pudo procesar la acción: ' + error.message, true);
+      } catch (_) {}
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function extractMessageUrls(message) {
+  const output = new Set();
+  const sources = [
+    { text: message?.text || '', entities: message?.entities || [] },
+    { text: message?.caption || '', entities: message?.caption_entities || [] }
+  ];
+  for (const source of sources) {
+    for (const entity of source.entities) {
+      if (entity.type === 'text_link' && entity.url) output.add(entity.url);
+      if (entity.type === 'url') {
+        const url = source.text.slice(entity.offset, entity.offset + entity.length);
+        if (url) output.add(url);
+      }
+    }
+    for (const match of source.text.match(/https?:\/\/[^\s<>"']+/gi) || []) {
+      output.add(match.replace(/[),.!?;:]+$/, ''));
+    }
+  }
+  return [...output].filter(value => /^https?:\/\//i.test(value));
+}
+
+function domainFromUrl(value) {
+  try {
+    return new URL(value).hostname.toLowerCase().replace(/\.$/, '');
+  } catch (_) {
+    return null;
+  }
+}
+
+function isWhitelistedDomain(domain, allowed) {
+  return Boolean(domain && allowed.some(root => domain === root || domain.endsWith('.' + root)));
+}
+
+async function handleCommunityMessageModeration(update, options = {}) {
+  const token = options.token || process.env.TG_TOKEN;
+  const message = update?.message || update?.edited_message;
+  if (!message || String(message.chat?.id) !== String(TARGET_GROUP_ID)) return false;
+  if (message.from?.is_bot || message.sender_chat || !message.from?.id) return false;
+
+  const urls = extractMessageUrls(message);
+  if (!urls.length) return false;
+
+  try {
+    if (!(await getLinkProtectionEnabled())) return false;
+    const allowedRows = await dbRest('nerium_link_whitelist?select=domain&limit=5000');
+    const allowed = (allowedRows || []).map(row => row.domain);
+    const domains = [...new Set(urls.map(domainFromUrl).filter(Boolean))];
+    const blocked = domains.filter(domain => !isWhitelistedDomain(domain, allowed));
+    if (!blocked.length) return false;
+
+    const member = await telegram(token, 'getChatMember', {
+      chat_id: TARGET_GROUP_ID,
+      user_id: message.from.id
+    });
+    if (['creator', 'administrator'].includes(member.status)) return false;
+
+    await telegram(token, 'deleteMessage', {
+      chat_id: TARGET_GROUP_ID,
+      message_id: message.message_id
+    });
+    await writeAudit(0, 'auto_delete_unapproved_link', 'success', {
+      target_telegram_id: message.from.id,
+      blocked_domains: blocked,
+      message_id: message.message_id,
+      chat_id: TARGET_GROUP_ID
+    });
+    await sendStaff(token,
+      '🛡️ <b>Protección de enlaces</b>\n' +
+      'Se eliminó un mensaje con dominios no autorizados.\n' +
+      '<b>Usuario:</b> <code>' + message.from.id + '</code>\n' +
+      '<b>Dominios:</b> ' + blocked.map(escapeHtml).join(', ')
+    );
     return true;
   } catch (error) {
-    console.error('[NERIUM ADMIN] Error al procesar el panel:', error.message);
+    console.error('[NERIUM ADMIN] Protección de enlaces falló:', error.message);
     try {
-      await answerCallback(token, callback.id, 'No se pudo procesar la acción. Inténtalo de nuevo.', true);
+      await writeAudit(0, 'auto_delete_unapproved_link', 'failed', {
+        target_telegram_id: message.from.id,
+        message_id: message.message_id,
+        error: error.message
+      });
     } catch (_) {}
-    return true;
+    return false;
   }
 }
 
 module.exports = {
   handleAdminPanelUpdate,
+  handleCommunityMessageModeration,
   isStaffTelegramAdmin,
   isTargetStaffTopic
 };

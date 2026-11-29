@@ -838,7 +838,7 @@ async function handleWelcomeMenuCallback(token, callback) {
         await telegram(token, 'editMessageText', {
           chat_id: message.chat.id,
           message_id: message.message_id,
-          text: '<b>📚 EXPLORA NERIUM</b>\\n\\nSelecciona otra opción para consultar la información de la comunidad.',
+          text: '<b>📚 EXPLORA NERIUM</b>\n\nSelecciona otra opción para consultar la información de la comunidad.',
           parse_mode: 'HTML',
           reply_markup: userHomeKeyboard(ownerId),
           disable_web_page_preview: true

@@ -14,7 +14,7 @@
     "TG_SOURCE_CHANNEL": "-1003590165312",
     "TG_FORWARD_ENABLED": "false"
   },
-  "triggers": { "crons": ["*/15 * * * *"] },
+  "triggers": { "crons": ["*/1 * * * *"] },
   "observability": { "enabled": true },
   "previews": {
     "vars": {

@@ -13,7 +13,7 @@ const GAMSGO_SUBSCRIPTION_ID = process.env.GAMSGO_SUBSCRIPTION_ID;
 const GAMSGO_TOPIC_ID = Number(process.env.GAMSGO_TOPIC_ID || 9324);
  
 const { procesarComandoEnlaces } = require('./enlaces-comandos.cjs');
-const { handleAdminPanelUpdate } = require('./admin-panel.cjs');
+const { handleAdminPanelUpdate, handleCommunityMessageModeration } = require('./admin-panel.cjs');
  
 const GAMSGO_BASE = 'https://delivery.gamsgo.pro/delivery_account';
  
@@ -1794,6 +1794,10 @@ module.exports = async (req, res) => {
   if (await handleAdminPanelUpdate(update, { token: TG_TOKEN })) {
     return res.status(200).send('OK');
   }
+
+  // Protección opcional de enlaces no incluidos en la lista blanca.
+  // Permanece desactivada hasta que un administrador de STAFF la active desde el panel.
+  await handleCommunityMessageModeration(update, { token: TG_TOKEN });
  
   if (
     !update.message &&

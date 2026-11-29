@@ -183,10 +183,10 @@ async function sendWelcome(token, chatId, member, template) {
 }
 
 async function restoreMemberPermissions(token, row) {
-  let permissions = parseJson(row.restore_permissions, null);
+  const chat = await telegram(token, 'getChat', { chat_id: row.chat_id });
+  let permissions = chat.permissions;
   if (!permissions || !Object.keys(permissions).length) {
-    const chat = await telegram(token, 'getChat', { chat_id: row.chat_id });
-    permissions = chat.permissions;
+    permissions = parseJson(row.restore_permissions, null);
   }
   if (!permissions || !Object.keys(permissions).length) {
     throw new Error('No se pudieron recuperar los permisos predeterminados del grupo.');
@@ -281,7 +281,7 @@ async function handleNewMember(token, chatId, member, settings) {
   if (!memberStatus) {
     try {
       await sendStaff(token,
-        '⚠️ <b>No se inició el CAPTCHA para un nuevo miembro.</b>\\n' +
+        '⚠️ <b>No se inició el CAPTCHA para un nuevo miembro.</b>\n' +
         'No se pudo consultar su estado en Telegram, así que no se aplicó ninguna restricción. Usuario: <code>' + member.id + '</code>'
       );
     } catch (_) {}

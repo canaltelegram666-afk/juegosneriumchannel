@@ -70,7 +70,7 @@ const INPUT_PROMPTS = Object.freeze({
   unban: 'Escribe el ID numérico de Telegram y el motivo del desbloqueo.',
   whitelist_add: 'Escribe el dominio (sin protocolo ni ruta) y un motivo. Ejemplo: <code>example.com Fuente oficial</code>',
   whitelist_remove: 'Escribe el dominio que quieres retirar de la lista blanca. Ejemplo: <code>example.com</code>',
-  welcome_text: 'Escribe el nuevo texto de bienvenida (máximo 3500 caracteres). Puedes usar {first_name}, {username} y {user_id}.'
+  welcome_text: 'Escribe el nuevo texto de bienvenida (máximo 3500 caracteres). Puedes usar {mention}, {first_name}, {username} y {user_id}.'
 });
 
 function escapeHtml(value) {
@@ -752,18 +752,26 @@ async function handlePanelCallback(token, callback) {
   }
 
   if (action === 'welcome:preview') {
-    const welcomeText = await getAdminSetting('welcome_text', '👋 ¡Bienvenido/a a NERIUM Community, {first_name}!');
+    const welcomeText = await getAdminSetting('welcome_text', '👋 ¡Bienvenido/a a NERIUM GROUP, {mention}!');
     const preview = String(welcomeText)
       .replace(/\{first_name\}/g, 'Comunidad')
       .replace(/\{username\}/g, '@usuario')
-      .replace(/\{user_id\}/g, '123456789');
-    await sendStaff(token, '<b>👁️ Vista previa de bienvenida</b>\n\n' + escapeHtml(preview), {
+      .replace(/\{user_id\}/g, '123456789')
+      .replace(/\{mention\}/g, '<a href="tg://user?id=123456789">Comunidad</a>');
+    await sendStaff(token, '<b>👁️ Vista previa de bienvenida</b>\n\n' + preview, {
       reply_markup: { inline_keyboard: [
         [
-          { text: '📢 Canal oficial', url: 'https://t.me/+MmyGspGkWfBmNzY0' },
-          { text: '👥 Grupo NERIUM', url: 'https://t.me/+C81R_k4QaDpkNzhk' }
+          { text: '📖 Guía de búsqueda', callback_data: 'nerium_welcome:page:guide:123456789' },
+          { text: '📚 Secciones', callback_data: 'nerium_welcome:page:sections:123456789' }
         ],
-        [{ text: '🔎 Cómo buscar recursos', callback_data: 'nerium_welcome:search' }]
+        [
+          { text: '📝 Cómo pedir', callback_data: 'nerium_welcome:page:orders:123456789' },
+          { text: '📢 Avisos', callback_data: 'nerium_welcome:page:notices:123456789' }
+        ],
+        [
+          { text: '⚘ Ser del STAFF', callback_data: 'nerium_welcome:page:staff:123456789' },
+          { text: '🛡️ Normas', callback_data: 'nerium_welcome:page:rules:123456789' }
+        ]
       ] }
     });
     return true;

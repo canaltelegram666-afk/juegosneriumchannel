@@ -14,6 +14,7 @@ const GAMSGO_TOPIC_ID = Number(process.env.GAMSGO_TOPIC_ID || 9324);
  
 const { procesarComandoEnlaces } = require('./enlaces-comandos.cjs');
 const { handleAdminPanelUpdate, handleCommunityMessageModeration } = require('./admin-panel.cjs');
+const { handleWelcomeVerificationUpdate, processExpiredMemberVerifications } = require('./welcome-verification.cjs');
  
 const GAMSGO_BASE = 'https://delivery.gamsgo.pro/delivery_account';
  
@@ -1795,6 +1796,11 @@ module.exports = async (req, res) => {
     return res.status(200).send('OK');
   }
 
+  // Bienvenida, CAPTCHA y limpieza de mensajes de servicio de NERIUM GROUP.
+  if (await handleWelcomeVerificationUpdate(update, { token: TG_TOKEN })) {
+    return res.status(200).send('OK');
+  }
+
   // Protección opcional de enlaces no incluidos en la lista blanca.
   // Permanece desactivada hasta que un administrador de STAFF la active desde el panel.
   if (await handleCommunityMessageModeration(update, { token: TG_TOKEN })) {
@@ -2252,6 +2258,10 @@ module.exports = async (req, res) => {
 };
 
 // Procesador de álbumes llamado por el cron de Neon.
+module.exports.processExpiredMemberVerifications = async function processExpiredMemberVerificationsJob() {
+  return processExpiredMemberVerifications({ token: TG_TOKEN });
+};
+
 module.exports.processChannelAlbums = async function processChannelAlbums(quietSeconds = 12) {
   const safeQuietSeconds = Math.max(3, Math.min(60, Math.trunc(Number(quietSeconds) || 12)));
   const ready = await dbRpc('tg_list_ready_channel_media_albums', {

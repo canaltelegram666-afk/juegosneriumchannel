@@ -278,6 +278,15 @@ async function handleNewMember(token, chatId, member, settings) {
   }
 
   if (!settings.member_verification_enabled || isAdmin) return;
+  if (!memberStatus) {
+    try {
+      await sendStaff(token,
+        '⚠️ <b>No se inició el CAPTCHA para un nuevo miembro.</b>\\n' +
+        'No se pudo consultar su estado en Telegram, así que no se aplicó ninguna restricción. Usuario: <code>' + member.id + '</code>'
+      );
+    } catch (_) {}
+    return;
+  }
 
   let row = null;
   let restricted = false;

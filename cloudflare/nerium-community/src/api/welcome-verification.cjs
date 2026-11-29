@@ -745,7 +745,10 @@ async function handleWelcomeMenuCallback(token, callback) {
     await answerCallback(token, callback.id, 'Mensaje no disponible.', true);
     return true;
   }
-  if (String(message.chat.id) !== TG_GROUP) {
+  const isCommunityMenu = String(message.chat.id) === TG_GROUP;
+  const isStaffPreview = String(message.chat.id) === STAFF_GROUP_ID &&
+    Number(message.message_thread_id) === STAFF_TOPIC_ID;
+  if (!isCommunityMenu && !isStaffPreview) {
     await answerCallback(token, callback.id, 'Este menú pertenece a NERIUM GROUP.', true);
     return true;
   }

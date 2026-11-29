@@ -363,8 +363,10 @@ async function handleNewMember(token, chatId, member, settings) {
     row.challenge_message_id = challengeMessage.message_id;
     row.welcome_message_id = welcomeMessage?.message_id || null;
   } catch (error) {
+    let restorationError = null;
     if (restricted && row) {
       try { await restoreMemberPermissions(token, row); } catch (restoreError) {
+        restorationError = restoreError;
         console.error('[NERIUM WELCOME] No se pudieron restaurar permisos tras un error:', restoreError.message);
       }
     }
@@ -377,7 +379,9 @@ async function handleNewMember(token, chatId, member, settings) {
         '⚠️ <b>NERIUM CAPTCHA no pudo activarse para un nuevo miembro.</b>\n' +
         'Usuario: <code>' + member.id + '</code>\n' +
         escapeHtml(error.message) +
-        '\nEl bot no ha mantenido una restricción parcial.'
+        (restorationError
+          ? '\n⛔ No se pudieron restaurar sus permisos: ' + escapeHtml(restorationError.message) + '. Revisa manualmente al usuario.'
+          : '\nSe restauraron los permisos originales del usuario.')
       );
     } catch (_) {}
   }

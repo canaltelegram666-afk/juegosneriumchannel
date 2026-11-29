@@ -652,6 +652,44 @@ async function processExpiredMemberVerifications(options = {}) {
   return { expired, failed };
 }
 
+function isTelegramMemberPresent(member) {
+  if (!member) return false;
+  if (['creator', 'administrator', 'member'].includes(member.status)) return true;
+  return member.status === 'restricted' && member.is_member === true;
+}
+
+async function handleChatMemberUpdate(token, update) {
+  const event = update?.chat_member;
+  const chat = event?.chat;
+  const previous = event?.old_chat_member;
+  const current = event?.new_chat_member;
+  const member = current?.user;
+  if (!chat || String(chat.id) !== TG_GROUP || !member?.id || member.is_bot) return false;
+
+  const wasMember = isTelegramMemberPresent(previous);
+  const isMember = isTelegramMemberPresent(current);
+  if (!wasMember && isMember) {
+    const settings = await getSettings();
+    await handleNewMember(token, chat.id, member, settings);
+    return true;
+  }
+
+  if (wasMember && !isMember) {
+    const pendingRows = await dbRest(
+      'nerium_member_verifications?select=chat_id,telegram_id,challenge_token,attempts,welcome_message_id,challenge_message_id,restore_permissions' +
+      '&chat_id=eq.' + encodeURIComponent(chat.id) +
+      '&telegram_id=eq.' + encodeURIComponent(member.id) +
+      '&status=eq.pending&limit=1'
+    );
+    if (pendingRows?.[0]) {
+      await updateVerification(pendingRows[0], { status: 'expired' }, 'pending');
+      await deleteVerificationMessages(token, pendingRows[0]);
+    }
+    return true;
+  }
+  return false;
+}
+
 async function handleWelcomeVerificationUpdate(update, options = {}) {
   const token = options.token || process.env.TG_TOKEN;
   const callback = update?.callback_query;
@@ -673,16 +711,20 @@ async function handleWelcomeVerificationUpdate(update, options = {}) {
     return true;
   }
 
-  const message = update?.message;
-  if (message?.new_chat_members?.length) {
+  // Las altas se procesan mediante chat_member, que también llega cuando Telegram
+  // oculta los mensajes de servicio «se unió al grupo». Así evitamos duplicar
+  // bienvenidas/CAPTCHA cuando Telegram también genera new_chat_members.
+  if (update?.chat_member) {
     try {
-      return await handleNewMembers(token, message);
+      return await handleChatMemberUpdate(token, update);
     } catch (error) {
-      console.error('[NERIUM WELCOME] Error procesando nuevas incorporaciones:', error.message);
-      try { await sendStaff(token, '⚠️ Error al procesar una bienvenida: ' + escapeHtml(error.message)); } catch (_) {}
+      console.error('[NERIUM WELCOME] Error procesando cambio de miembro:', error.message);
+      try { await sendStaff(token, '⚠️ Error procesando una incorporación: ' + escapeHtml(error.message)); } catch (_) {}
       return true;
     }
   }
+
+  const message = update?.message;
   if (message?.left_chat_member) {
     try { return await handleLeftMember(token, message); }
     catch (error) {

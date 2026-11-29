@@ -21,7 +21,8 @@ const RPC_FUNCTIONS = new Set([
 const TABLES = new Set([
   'tg_group_messages', 'gamsgo_auth',
   'nerium_admin_audit', 'nerium_link_whitelist',
-  'nerium_admin_pending_actions', 'nerium_admin_settings'
+  'nerium_admin_pending_actions', 'nerium_admin_settings',
+  'nerium_member_verifications'
 ]);
 
 function ident(value) {

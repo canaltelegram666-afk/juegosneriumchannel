@@ -15,7 +15,13 @@ if not page.is_file():
     raise SystemExit("Firebase mirror is missing mascota/index.html")
 
 html = page.read_text(encoding="utf-8")
-if "function renderActions(){\n  const user=profile?.user||{};" in html:
+if (
+    "wheel_extra_spins" in html
+    and "Disponible · 1 tirada diaria" in html
+    and "function renderWheel" in html
+):
+    print("Dragon roulette status is already patched in the published page.")
+elif "function renderActions(){\n  const user=profile?.user||{};" in html:
     print("Dragon roulette status is already patched.")
 elif "function renderActions(){const user=profile?.user||{};" in html:
     old = """function renderActions(){const user=profile?.user||{};document.querySelectorAll('[data-action]').forEach(btn=>{const rule=actionRules[btn.dataset.action];if(!rule)return;const last=user[rule.field],done=completedToday(last),small=btn.querySelector('small');btn.disabled=busy||!profile||done;if(small)small.textContent=done?'Reinicia 00:00 UTC · '+formatRemaining(nextUtcResetMs()):'Disponible'});$('openWheel').disabled=busy||!profile;renderWheel()}"""

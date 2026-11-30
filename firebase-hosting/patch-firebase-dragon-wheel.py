@@ -62,6 +62,7 @@ if "wheelModal" not in html or "id=\"openWheel\"" not in html or 'id="leaderboar
     raise SystemExit("The downloaded page does not look like the expected NERIUM Dragon game.")
 
 # Diagnostic release: keep a snapshot of the exact Firebase HTML before patching.
+# The production page can use a newer markup than the legacy repository copy.
 ranking_script = r"""<script id="nerium-dragon-ranking-pagination-v1">
 (() => {
   const tg = window.Telegram && window.Telegram.WebApp;

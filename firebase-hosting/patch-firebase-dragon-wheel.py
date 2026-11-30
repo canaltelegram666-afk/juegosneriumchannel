@@ -71,3 +71,5 @@ with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["node", "--check", str(js)], check=True)
 
 print("Dragon page validated; inline JavaScript syntax is OK.")
+
+# Validation workflow is configured for Firebase Hosting.

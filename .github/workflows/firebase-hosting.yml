@@ -46,6 +46,14 @@ jobs:
           test -s "$RUNNER_TEMP/nerium-site/flor/index.html"
           test -s "$RUNNER_TEMP/nerium-site/mascota/index.html"
 
+      - name: Upload live Firebase snapshot for diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: NERIUM-FIREBASE-LIVE-SNAPSHOT
+          path: ${{ runner.temp }}/nerium-site
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Apply and validate the Dragon roulette status update
         run: python firebase-hosting/patch-firebase-dragon-wheel.py "$RUNNER_TEMP/nerium-site"
 

@@ -21,7 +21,7 @@ Este flujo permite publicar NERIUM GAMES en Firebase Hosting sin tener que encen
 3. Pulsa **Run workflow → Run workflow**.
 4. Espera a que el trabajo termine en verde.
 
-El flujo descarga primero las páginas y recursos que ya están publicados en Firebase, modifica únicamente el estado del botón de la ruleta en `/mascota/`, valida el JavaScript y vuelve a publicar el sitio completo. Así no sustituye ni elimina las páginas de Flor, el menú, imágenes u otros recursos.
+Después de guardar el secreto, ejecuta una primera publicación manual desde Actions. A partir de entonces, cualquier cambio en `firebase-hosting/` se publicará automáticamente. El flujo descarga primero las páginas y recursos que ya están publicados en Firebase, modifica únicamente el estado del botón de la ruleta en `/mascota/`, valida el JavaScript y vuelve a publicar el sitio completo. Así no sustituye ni elimina las páginas de Flor, el menú, imágenes u otros recursos.
 
 ## Seguridad
 

@@ -6,7 +6,6 @@ on:
       - main
       - cloudflare/preview-verify-2026-11-27
     paths:
-      - "cloudflare/nerium-community/**"
       - "cloudflare/nerium-flor/**"
       - "cloudflare/nerium-dragon/**"
       - "index.html"
@@ -43,7 +42,6 @@ jobs:
       max-parallel: 1
       matrix:
         worker:
-          - nerium-community
           - nerium-flor
           - nerium-dragon
     defaults:
@@ -96,8 +94,6 @@ jobs:
         if: steps.worker_changes.outputs.changed == 'true'
       - run: node --check src/index.js
         if: steps.worker_changes.outputs.changed == 'true'
-      - if: steps.worker_changes.outputs.changed == 'true' && matrix.worker == 'nerium-community'
-        run: node --check src/api/start.cjs && node --check src/api/db.cjs
       - run: npm run build
         if: steps.worker_changes.outputs.changed == 'true'
       - name: Deploy to Cloudflare Production

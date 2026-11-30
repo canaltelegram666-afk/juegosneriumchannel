@@ -1,7 +1,7 @@
-/ https://nerium-community.canaltelegram666.workers.dev/ 302!
-/flor https://nerium-flor.canaltelegram666.workers.dev/ 302!
-/flor/ https://nerium-flor.canaltelegram666.workers.dev/ 302!
-/flor/* https://nerium-flor.canaltelegram666.workers.dev/:splat 302!
-/mascota https://nerium-dragon.canaltelegram666.workers.dev/ 302!
-/mascota/ https://nerium-dragon.canaltelegram666.workers.dev/ 302!
-/mascota/* https://nerium-dragon.canaltelegram666.workers.dev/:splat 302!
+/ https://nerium-juegos-dbed3.web.app/ 301!
+/flor https://nerium-juegos-dbed3.web.app/flor/ 301!
+/flor/ https://nerium-juegos-dbed3.web.app/flor/ 301!
+/flor/* https://nerium-juegos-dbed3.web.app/flor/:splat 301!
+/mascota https://nerium-juegos-dbed3.web.app/mascota/ 301!
+/mascota/ https://nerium-juegos-dbed3.web.app/mascota/ 301!
+/mascota/* https://nerium-juegos-dbed3.web.app/mascota/:splat 301!

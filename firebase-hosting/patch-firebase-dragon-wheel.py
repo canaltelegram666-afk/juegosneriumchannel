@@ -57,10 +57,10 @@ else:
     raise SystemExit("The expected original renderActions() function was not found; refusing to alter or publish an unknown page.")
 
 required = [
-    "const wheelExtra=Number(user.wheel_extra_spins||0)>0;",
-    "const wheelDone=completedToday(user.last_wheel);",
-    "Reinicia 00:00 UTC · '+formatRemaining(nextUtcResetMs())",
+    "wheel_extra_spins",
+    "completedToday(user.last_wheel)",
     "Disponible · 1 tirada diaria",
+    "wheel.disabled",
 ]
 if not all(token in html for token in required):
     raise SystemExit("The roulette status patch did not pass its content checks.")

@@ -1041,8 +1041,18 @@ async function handleCommunityMessageModeration(update, options = {}) {
   const urls = extractMessageUrls(message);
   if (!urls.length) return false;
 
+  const auditDetails = {
+    target_telegram_id: message.from.id,
+    username: message.from.username || null,
+    display_name: [message.from.first_name, message.from.last_name].filter(Boolean).join(' ') || null,
+    original_message_id: message.message_id,
+    chat_id: TARGET_GROUP_ID,
+    original_thread_id: message.message_thread_id || null
+  };
+
   try {
     if (!(await getLinkProtectionEnabled())) return false;
+
     const allowedRows = await dbRest('nerium_link_whitelist?select=domain&limit=5000');
     const allowed = (allowedRows || []).map(row => row.domain);
     const domains = [...new Set(urls.map(domainFromUrl).filter(Boolean))];
@@ -1055,37 +1065,109 @@ async function handleCommunityMessageModeration(update, options = {}) {
     });
     if (['creator', 'administrator'].includes(member.status)) return false;
 
-    await telegram(token, 'deleteMessage', {
-      chat_id: TARGET_GROUP_ID,
+    auditDetails.blocked_domains = blocked;
+    auditDetails.detected_urls = urls;
+
+    // Copiamos el mensaje completo al tema de STAFF antes de retirar el original.
+    const staffCopy = await telegram(token, 'copyMessage', {
+      chat_id: STAFF_GROUP_ID,
+      message_thread_id: STAFF_TOPIC_ID,
+      from_chat_id: message.chat.id,
       message_id: message.message_id
     });
-    try {
-      await writeAudit(0, 'auto_delete_unapproved_link', 'success', {
-        target_telegram_id: message.from.id,
-        blocked_domains: blocked,
-        message_id: message.message_id,
-        chat_id: TARGET_GROUP_ID
-      });
-    } catch (auditError) {
-      console.error('[NERIUM ADMIN] Mensaje eliminado, pero falló la auditoría:', auditError.message);
+    if (!staffCopy?.message_id) {
+      throw new Error('Telegram no devolvió el ID de la copia del mensaje para STAFF.');
     }
+
+    auditDetails.staff_copy_message_id = staffCopy.message_id;
+    const staffInternalId = STAFF_GROUP_ID.replace(/^-100/, '');
+    const staffCopyLink = STAFF_GROUP_ID.startsWith('-100')
+      ? 'https://t.me/c/' + staffInternalId + '/' + staffCopy.message_id
+      : null;
+    auditDetails.staff_copy_link = staffCopyLink;
+
+    const displayName = [message.from.first_name, message.from.last_name]
+      .filter(Boolean)
+      .join(' ') || 'Usuario sin nombre';
+    const username = message.from.username
+      ? '@' + message.from.username
+      : 'No tiene username';
+    const messageDate = message.date
+      ? new Date(Number(message.date) * 1000).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })
+      : 'No disponible';
+    const urlList = urls
+      .map(value => escapeHtml(value.length > 220 ? value.slice(0, 217) + '...' : value))
+      .join('\n')
+      .slice(0, 1300) || 'No disponible';
+    const blockedList = blocked.map(escapeHtml).join(', ').slice(0, 900);
+    const copyLinkText = staffCopyLink
+      ? '<a href="' + escapeHtml(staffCopyLink) + '">Abrir copia del mensaje en STAFF</a>'
+      : 'La copia del mensaje está justo encima de este aviso.';
+
+    const reportText =
+      '🛡️ <b>PROTECCIÓN DE ENLACES · INCIDENCIA</b>\n\n' +
+      '<b>Usuario:</b> <a href="tg://user?id=' + message.from.id + '">' + escapeHtml(displayName) + '</a>\n' +
+      '<b>Username:</b> ' + escapeHtml(username) + '\n' +
+      '<b>ID:</b> <code>' + message.from.id + '</code>\n' +
+      '<b>Fecha:</b> ' + escapeHtml(messageDate) + '\n' +
+      '<b>Mensaje original:</b> ' + copyLinkText + '\n\n' +
+      '<b>Dominios no autorizados:</b> ' + blockedList + '\n' +
+      '<b>Enlaces detectados:</b>\n<code>' + urlList + '</code>\n\n' +
+      '<i>Se ha copiado el mensaje original para que STAFF pueda revisar el contenido y decidir si autoriza alguno de estos dominios.</i>';
+
+    // Si no se puede enviar el aviso con los datos del infractor, no borramos el original.
+    const staffNotice = await sendStaff(token, reportText, {
+      reply_to_message_id: staffCopy.message_id,
+      disable_web_page_preview: true
+    });
+
     try {
-      await sendStaff(token,
-        '🛡️ <b>Protección de enlaces</b>\n' +
-        'Se eliminó un mensaje con dominios no autorizados.\n' +
-        '<b>Usuario:</b> <code>' + message.from.id + '</code>\n' +
-        '<b>Dominios:</b> ' + blocked.map(escapeHtml).join(', ')
-      );
-    } catch (notifyError) {
-      console.error('[NERIUM ADMIN] Mensaje eliminado, pero falló el aviso a STAFF:', notifyError.message);
+      await telegram(token, 'deleteMessage', {
+        chat_id: TARGET_GROUP_ID,
+        message_id: message.message_id
+      });
+    } catch (deleteError) {
+      try {
+        await telegram(token, 'editMessageText', {
+          chat_id: STAFF_GROUP_ID,
+          message_id: staffNotice.message_id,
+          text: reportText + '\n\n⚠️ <b>No se pudo eliminar el mensaje original:</b> ' + escapeHtml(deleteError.message),
+          parse_mode: 'HTML',
+          disable_web_page_preview: true
+        });
+      } catch (_) {}
+      try {
+        await writeAudit(0, 'auto_delete_unapproved_link', 'failed', {
+          ...auditDetails,
+          error: 'La copia y el aviso a STAFF se enviaron, pero falló la eliminación: ' + deleteError.message
+        });
+      } catch (_) {}
+      return true;
+    }
+
+    try {
+      await telegram(token, 'editMessageText', {
+        chat_id: STAFF_GROUP_ID,
+        message_id: staffNotice.message_id,
+        text: reportText + '\n\n✅ <b>Mensaje original eliminado de NERIUM GROUP.</b>',
+        parse_mode: 'HTML',
+        disable_web_page_preview: true
+      });
+    } catch (editError) {
+      console.error('[NERIUM ADMIN] No se pudo actualizar el estado del aviso a STAFF:', editError.message);
+    }
+
+    try {
+      await writeAudit(0, 'auto_delete_unapproved_link', 'success', auditDetails);
+    } catch (auditError) {
+      console.error('[NERIUM ADMIN] Mensaje eliminado y notificado, pero falló la auditoría:', auditError.message);
     }
     return true;
   } catch (error) {
     console.error('[NERIUM ADMIN] Protección de enlaces falló:', error.message);
     try {
       await writeAudit(0, 'auto_delete_unapproved_link', 'failed', {
-        target_telegram_id: message.from.id,
-        message_id: message.message_id,
+        ...auditDetails,
         error: error.message
       });
     } catch (_) {}

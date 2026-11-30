@@ -316,9 +316,9 @@ function welcomeMenuPage(page, memberId) {
         '<b>✨ ¡EMPIEZA CUANDO QUIERAS!</b>\n' +
         'No necesitas experiencia: abre un juego, descubre su dinámica y disfruta participando con NERIUM.',
       keyboard: [
-        [{ text: '🎮 Abrir menú de juegos', url: 'https://juegosneriumchannel.netlify.app/' }],
-        [{ text: '🌺 Flor de la Muerte', url: 'https://juegosneriumchannel.netlify.app/flor/' }],
-        [{ text: '🐉 Dragón del Grupo', url: 'https://juegosneriumchannel.netlify.app/mascota/' }],
+        [{ text: '🎮 Abrir menú de juegos', url: 'https://nerium-juegos-dbed3.web.app/' }],
+        [{ text: '🌺 Flor de la Muerte', url: 'https://nerium-juegos-dbed3.web.app/flor/' }],
+        [{ text: '🐉 Dragón del Grupo', url: 'https://nerium-juegos-dbed3.web.app/mascota/' }],
         ...back
       ]
     },

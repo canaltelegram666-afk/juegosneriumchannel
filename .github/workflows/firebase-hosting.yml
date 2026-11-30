@@ -50,7 +50,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NERIUM-FIREBASE-LIVE-SNAPSHOT
-          path: ${{ runner.temp }}/nerium-site
+          path: |
+            ${{ runner.temp }}/nerium-site/index.html
+            ${{ runner.temp }}/nerium-site/flor/index.html
+            ${{ runner.temp }}/nerium-site/mascota/index.html
           if-no-files-found: error
           retention-days: 1
 

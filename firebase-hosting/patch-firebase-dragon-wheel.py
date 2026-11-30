@@ -73,3 +73,5 @@ with tempfile.TemporaryDirectory() as tmp:
 print("Dragon page validated; inline JavaScript syntax is OK.")
 
 # Validation workflow is configured for Firebase Hosting.
+
+# Trigger first production publication after Firebase credentials setup.

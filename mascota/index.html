@@ -39,6 +39,10 @@ h1{font-size:28px;margin:0 0 6px;color:#fff}
 .choice{border:1px solid #9d303a;border-radius:12px;background:#211216;color:#fff;padding:11px 7px;font-size:15px;font-weight:700}
 .choice:disabled{opacity:.5}
 .small{font-size:12px;color:#bdb7bb;margin-top:9px}
+.leaderboardControls{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px}
+.leaderboardNav{border:1px solid #9d303a;border-radius:11px;background:#211216;color:#fff;padding:8px 13px;font-weight:800;font-size:13px;cursor:pointer}
+.leaderboardNav:disabled{opacity:.35;cursor:not-allowed}
+.leaderboardPage{color:#c6c6cc;font-size:12px;font-weight:750;white-space:nowrap}
 a{color:#ff858d}
 @media(max-width:390px){.stats{grid-template-columns:repeat(2,1fr)}.miniGrid{grid-template-columns:1fr}}
 </style></head><body><main class="wrap">
@@ -49,12 +53,74 @@ a{color:#ff858d}
 <p class="small" style="text-align:center">Debes pertenecer al grupo para participar · <a href="https://t.me/+C81R_k4QaDpkNzhk">Unirme al grupo</a></p>
 </main>
 <script>
-const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const $=id=>document.getElementById(id);const API_BASE='https://nerium-dragon.canaltelegram666.workers.dev';const initData=tg?.initData||'';let busy=false,profile=null;
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const $=id=>document.getElementById(id);const API_BASE='https://nerium-dragon.canaltelegram666.workers.dev';const initData=tg?.initData||'';let busy=false,profile=null;let leaderboardRows=[],leaderboardTotal=0,leaderboardOffset=0,leaderboardBusy=false;
 async function call(action,extra={}){const r=await fetch(API_BASE+'/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game:'dragon',action,initData,...extra})});return r.json()}
 function levelFor(game){const row=profile?.minigames?.find(x=>x.game===game);if(!row)return 1;const started=row.window_started_at?new Date(row.window_started_at):null;const today=new Date().toISOString().slice(0,10);const startedDay=started&&!Number.isNaN(started.getTime())?started.toISOString().slice(0,10):'';if(startedDay!==today)return 1;return Math.min(8,Number(row.current_level??(Number(row.best_level||0)+1)))}
 function renderProgress(){for(const g of ['quiz','feed']){const n=levelFor(g),el=$(g==='quiz'?'quizProgress':'feedProgress');el.textContent=n>7?'¡Has completado los 7 niveles! El progreso se reinicia a las 00:00 UTC.':'Siguiente nivel: '+n+' de 7 · 1 punto por nuevo nivel.';if(g==='quiz')$('startQuiz').disabled=n>7;else $('startFeed').disabled=n>7}}
-function renderLeaderboard(rows){const root=$('leaderboard');root.innerHTML='';if(!rows?.length){root.innerHTML='<p class="muted">Todavía no hay puntuaciones.</p>';return}rows.forEach((u,i)=>{const row=document.createElement('div');row.className='leader';const name=(u.first_name||u.username||'Jugador')+(u.username&&u.username!=='invitado'?' (@'+u.username+')':'');const left=document.createElement('strong');left.textContent=['🥇','🥈','🥉','4️⃣','5️⃣'][i]+' '+name;const right=document.createElement('span');right.className='points';right.textContent=(u.points||0)+' pts';row.append(left,right);root.append(row)})}
-function render(d){profile=d;if(!d?.ok){$('msg').textContent=d?.error==='not_group_member'?'Debes unirte al grupo para jugar.':'Abre el juego desde el menú del bot en Telegram.';return}const u=d.user||{};const tgUser=tg?.initDataUnsafe?.user||{};const displayName=tgUser.username||u.username||tgUser.first_name||u.first_name||'jugador';$('welcome').textContent='¡Hola, @'+String(displayName).replace(/^@/,'')+'! Tu dragón está sincronizado con NERIUM.';$('points').textContent=u.points??0;$('streak').textContent=u.streak??0;$('feeds').textContent=u.feeds??0;$('total').textContent=d.total??0;renderLeaderboard(d.leaderboard);renderProgress();$('notify').disabled=false;$('msg').textContent=''}
+function renderLeaderboard(rows,total=0,offset=0){
+  leaderboardRows=Array.isArray(rows)?rows:[];
+  leaderboardTotal=Number(total||0);
+  leaderboardOffset=Math.max(0,Number(offset)||0);
+  const root=$('leaderboard');
+  root.innerHTML='';
+  if(!leaderboardRows.length){
+    root.innerHTML='<p class="muted">Todavía no hay puntuaciones.</p>';
+    return;
+  }
+  leaderboardRows.forEach((u,i)=>{
+    const rank=leaderboardOffset+i+1;
+    const medal=rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':rank===4?'4️⃣':rank===5?'5️⃣':'#'+rank;
+    const row=document.createElement('div');
+    row.className='leader';
+    const name=(u.first_name||u.username||'Jugador')+(u.username&&u.username!=='invitado'?' (@'+u.username+')':'');
+    const left=document.createElement('strong');
+    left.textContent=medal+' '+name;
+    const right=document.createElement('span');
+    right.className='points';
+    right.textContent=(u.points||0)+' pts';
+    row.append(left,right);
+    root.append(row);
+  });
+  if(leaderboardTotal>5){
+    const controls=document.createElement('div');
+    controls.className='leaderboardControls';
+    const prev=document.createElement('button');
+    prev.type='button';
+    prev.className='leaderboardNav';
+    prev.textContent='‹ Anterior';
+    prev.disabled=leaderboardBusy||leaderboardOffset===0;
+    prev.addEventListener('click',()=>changeLeaderboard(-1));
+    const page=document.createElement('span');
+    page.className='leaderboardPage';
+    page.textContent=(Math.floor(leaderboardOffset/5)+1)+' / '+Math.max(1,Math.ceil(leaderboardTotal/5));
+    const next=document.createElement('button');
+    next.type='button';
+    next.className='leaderboardNav';
+    next.textContent='Siguiente ›';
+    next.disabled=leaderboardBusy||leaderboardOffset+leaderboardRows.length>=leaderboardTotal;
+    next.addEventListener('click',()=>changeLeaderboard(1));
+    controls.append(prev,page,next);
+    root.append(controls);
+  }
+}
+async function changeLeaderboard(direction){
+  if(leaderboardBusy)return;
+  const nextOffset=Math.max(0,leaderboardOffset+(direction*5));
+  if(nextOffset===leaderboardOffset||nextOffset>=leaderboardTotal)return;
+  leaderboardBusy=true;
+  renderLeaderboard(leaderboardRows,leaderboardTotal,leaderboardOffset);
+  try{
+    const data=await call('leaderboard',{offset:nextOffset});
+    if(!data?.ok)throw new Error(data?.error||'leaderboard_unavailable');
+    renderLeaderboard(data.leaderboard,data.total,nextOffset);
+  }catch(error){
+    $('msg').textContent='No se pudo cargar esa página del ranking. Inténtalo de nuevo.';
+  }finally{
+    leaderboardBusy=false;
+    renderLeaderboard(leaderboardRows,leaderboardTotal,leaderboardOffset);
+  }
+}
+function render(d){profile=d;if(!d?.ok){$('msg').textContent=d?.error==='not_group_member'?'Debes unirte al grupo para jugar.':'Abre el juego desde el menú del bot en Telegram.';return}const u=d.user||{};const tgUser=tg?.initDataUnsafe?.user||{};const displayName=tgUser.username||u.username||tgUser.first_name||u.first_name||'jugador';$('welcome').textContent='¡Hola, @'+String(displayName).replace(/^@/,'')+'! Tu dragón está sincronizado con NERIUM.';$('points').textContent=u.points??0;$('streak').textContent=u.streak??0;$('feeds').textContent=u.feeds??0;$('total').textContent=d.total??0;renderLeaderboard(d.leaderboard,d.leaderboardTotal||0,0);renderProgress();$('notify').disabled=false;$('msg').textContent=''}
 async function notifyProgress(){if(busy||!initData)return;busy=true;$('notify').disabled=true;$('msg').textContent='Compartiendo tu progreso…';try{const response=await fetch(API_BASE+'/api/dragon',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'notificar',initData})});const data=await response.json();$('msg').textContent=data.ok?'¡Progreso compartido con el grupo! 📣':data.reason==='cooldown'?'Ya compartiste hace poco. Vuelve más tarde.':(data.error||'No se pudo compartir el progreso.')}catch(error){$('msg').textContent='No se pudo conectar con Telegram.'}finally{busy=false;$('notify').disabled=!profile?.ok}}
 async function load(){if(!initData){$('msg').textContent='Abre este juego desde el botón del bot en Telegram para identificarte.';return}const d=await call('profile');render(d)}
 async function doAction(action){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);$('msg').textContent='Procesando…';try{const d=await call(action);if(d.ok){$('msg').textContent='¡Conseguido! '+(d.earned?('+'+d.earned+' puntos'):'')+' 🐉';await load()}else if(d.reason==='cooldown')$('msg').textContent='Esta acción está descansando. Vuelve más tarde.';else $('msg').textContent=d.error==='not_group_member'?'Debes ser miembro del grupo.':'No se pudo completar: '+(d.reason||d.error||'error')}catch(e){$('msg').textContent='Error de conexión. Inténtalo de nuevo.'}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);renderProgress()}}

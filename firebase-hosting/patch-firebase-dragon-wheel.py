@@ -61,7 +61,7 @@ if not all(token in html for token in required):
 if "wheelModal" not in html or "id=\"openWheel\"" not in html:
     raise SystemExit("The downloaded page does not look like the expected NERIUM Dragon game.")
 
-scripts = re.findall(r"<script(?:\\s[^>]*)?>(.*?)</script>", html, flags=re.I | re.S)
+scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, flags=re.I | re.S)
 with tempfile.TemporaryDirectory() as tmp:
     for index, content in enumerate(scripts):
         if not content.strip():

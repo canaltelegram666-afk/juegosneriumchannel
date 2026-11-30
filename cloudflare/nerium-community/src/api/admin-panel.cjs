@@ -68,8 +68,8 @@ const INPUT_PROMPTS = Object.freeze({
   ban: 'Escribe el ID numérico de Telegram y el motivo. El bloqueo será permanente hasta que STAFF lo retire.',
   unmute: 'Escribe el ID numérico de Telegram y el motivo del desbloqueo de escritura.',
   unban: 'Escribe el ID numérico de Telegram y el motivo del desbloqueo.',
-  whitelist_add: 'Escribe el dominio (sin protocolo ni ruta) y un motivo. Ejemplo: <code>example.com Fuente oficial</code>',
-  whitelist_remove: 'Escribe el dominio que quieres retirar de la lista blanca. Ejemplo: <code>example.com</code>',
+  whitelist_add: 'Pega la URL completa del sitio y, después, el motivo. Se autorizarán todas sus rutas, incluidas /flor y /mascota. Ejemplo: <code>https://nerium-juegos-dbed3.web.app Fuente oficial de juegos</code>',
+  whitelist_remove: 'Pega la URL completa o el dominio del sitio que quieres retirar. La ruta se ignorará. Ejemplo: <code>https://nerium-juegos-dbed3.web.app/flor</code>',
   welcome_text: 'Escribe el nuevo texto de bienvenida (máximo 3500 caracteres). Puedes usar {mention}, {first_name}, {username} y {user_id}.'
 });
 
@@ -350,23 +350,29 @@ async function startInput(token, actorId, kind) {
 }
 
 function normalizeDomain(value) {
-  const input = String(value || '').trim().toLowerCase();
-  if (!input || input.length > 253 || /[\s/@?#]/.test(input)) {
-    throw new Error('Escribe solo un dominio, por ejemplo example.com.');
+  const input = String(value || '').trim();
+  if (!input || input.length > 2048 || /\s/.test(input)) {
+    throw new Error('Pega una URL completa válida, por ejemplo https://example.com/flor.');
   }
+
   let hostname;
   try {
-    const parsed = new URL('https://' + input);
-    if (parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.port || parsed.username || parsed.password) {
+    const hasProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(input);
+    const parsed = new URL(hasProtocol ? input : 'https://' + input);
+    if (!['http:', 'https:'].includes(parsed.protocol) ||
+        parsed.username || parsed.password || parsed.port) {
       throw new Error('Formato no válido.');
     }
+    // Guardamos solo el host: así se autorizan todas las rutas del mismo sitio
+    // (/flor, /mascota, etc.), independientemente de la ruta pegada.
     hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
   } catch (_) {
-    throw new Error('Dominio no válido. Usa el formato example.com.');
+    throw new Error('Enlace no válido. Usa una URL http(s), por ejemplo https://example.com/flor.');
   }
+
   if (!hostname.includes('.') || hostname.length > 253 ||
       !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(hostname)) {
-    throw new Error('Dominio no válido. Usa un nombre de dominio completo, como example.com.');
+    throw new Error('La URL debe contener un nombre de sitio válido, como https://example.com.');
   }
   return hostname;
 }
@@ -603,7 +609,9 @@ async function executePendingAction(token, pending) {
       reason: pending.reason,
       already_existed: !rows?.length
     });
-    return rows?.length ? 'Dominio añadido a la lista blanca.' : 'El dominio ya estaba autorizado; no se duplicó.';
+    return rows?.length
+      ? 'Sitio añadido a la lista blanca. Se permiten todas sus rutas, incluidas /flor y /mascota.'
+      : 'El sitio ya estaba autorizado; no se duplicó. Todas sus rutas siguen permitidas.';
   }
 
   if (pending.action === 'whitelist_remove') {
@@ -828,13 +836,14 @@ async function handlePanelCallback(token, callback) {
     const rows = await dbRest('nerium_link_whitelist?select=domain,added_by,reason,created_at&order=domain.asc&limit=100');
     const enabled = await getLinkProtectionEnabled();
     const lines = [
-      '<b>🔗 Lista blanca de dominios</b>',
+      '<b>🔗 Lista blanca de sitios autorizados</b>',
       '<b>Protección:</b> ' + (enabled ? '🟢 Activada' : '⚪ Desactivada'),
+      '<i>Cada sitio autorizado permite todas sus rutas, por ejemplo /flor y /mascota.</i>',
       ''
     ];
     if (!rows?.length) lines.push('La lista está vacía.');
     for (const row of rows || []) {
-      lines.push('• <code>' + escapeHtml(row.domain) + '</code>' +
+      lines.push('• <code>https://' + escapeHtml(row.domain) + '</code>' +
         (row.reason ? ' — ' + escapeHtml(row.reason) : ''));
     }
     await sendStaff(token, lines.join('\n'), {

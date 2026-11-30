@@ -34,10 +34,42 @@ const questions=[
 {q:'¿Qué estrella ilumina la Tierra?',a:['Sirio','El Sol','Vega','Polaris'],c:1}
 ];
 const foods=['🍎','🥕','🍓','🥬','🍌','🥒','🍉','🍐','🥭','🍇'];const decoys=['🪨','🧦','🧸','📎','🪵','🧊'];
+const foodHints={
+'🍎':['Es crujiente y puede ser roja o verde.','Crece en los árboles y tiene semillas en el centro.','Es la fruta que suele aparecer en el cuento de Blancanieves.'],
+'🥕':['Es una hortaliza alargada y de color naranja.','Crece bajo tierra y tiene hojas verdes en la parte superior.','Se asocia mucho con la comida favorita de los conejos.'],
+'🍓':['Es pequeña, roja y tiene semillas por fuera.','Tiene forma parecida a un corazón.','Se suele comer con nata o en batidos.'],
+'🥬':['Es una verdura de hojas verdes que se usa en ensaladas.','Sus hojas se pueden separar una a una.','Es fresca y crujiente, y suele acompañar otros platos.'],
+'🍌':['Es amarilla y se pela antes de comer.','Tiene una forma curva y crece en racimos.','Es la fruta que suele aparecer en dibujos junto a los monos.'],
+'🥒':['Es verde, alargado y muy fresco.','Tiene mucha agua y se usa a menudo en ensaladas.','Por fuera es verde y por dentro muy clarito.'],
+'🍉':['Es grande, verde por fuera y roja por dentro.','Tiene mucha agua y suele comerse en verano.','Su corteza es gruesa y puede tener pepitas negras.'],
+'🍐':['Tiene forma de gota y es más ancha por abajo.','Puede ser verde o amarilla y suele ser jugosa.','Crece en los árboles y tiene un pequeño rabito.'],
+'🥭':['Es una fruta tropical de pulpa dulce y anaranjada.','Tiene un hueso grande y plano en el centro.','Su piel puede ser amarilla, roja o verde.'],
+'🍇':['Son frutas pequeñas que crecen en racimos.','Pueden ser verdes o moradas.','También se utilizan para hacer pasas y zumo.']
+};
+const foodHintStorageKey='nerium-dragon-food-hints-v1';
+let foodHintHistory={};
+try{foodHintHistory=JSON.parse(localStorage.getItem(foodHintStorageKey)||'{}')||{}}catch(e){}
+function nextFoodHint(food){
+const hints=foodHints[food]||[];
+if(!hints.length)return 'Elige el alimento que necesita el dragón.';
+const saved=foodHintHistory[food];
+const record=saved&&!Array.isArray(saved)&&typeof saved==='object'?saved:{used:[],last:-1};
+let used=Array.isArray(record.used)?record.used.filter(i=>Number.isInteger(i)&&i>=0&&i<hints.length):[];
+if(used.length>=hints.length)used=[];
+let available=hints.map((_,i)=>i).filter(i=>!used.includes(i));
+if(available.length>1&&Number.isInteger(record.last)&&record.last>=0)available=available.filter(i=>i!==record.last);
+if(!available.length)available=hints.map((_,i)=>i);
+const selected=available[Math.floor(Math.random()*available.length)];
+record.used=used.concat(selected);
+record.last=selected;
+foodHintHistory[food]=record;
+try{localStorage.setItem(foodHintStorageKey,JSON.stringify(foodHintHistory))}catch(e){}
+return hints[selected];
+}
 let activeMini=null,activeLevel=1,correctIndex=-1;
 function shuffle(arr){return arr.map(v=>({v,sort:Math.random()})).sort((a,b)=>a.sort-b.sort).map(x=>x.v)}
 function startMini(game){if(!profile?.ok||busy)return;const level=levelFor(game);if(level>10){$('msg').textContent='Has completado este juego por hoy. ¡Vuelve mañana!';return}activeMini=game;activeLevel=level;const box=$('challenge');box.hidden=false;$('challengeStatus').textContent='Nivel '+level+' de 10';$('challengeTitle').textContent=game==='quiz'?'🧠 Pregunta de nivel '+level:'🍎 Alimentación · Nivel '+level;let options=[],question='';
-if(game==='quiz'){const q=questions[level-1];question=q.q;options=q.a.map((v,i)=>({label:v,correct:i===q.c}))}else{const food=foods[level-1];question='El dragón tiene hambre. ¿Qué alimento debes darle?';options=shuffle([food,...shuffle(decoys).slice(0,3)]).map(v=>({label:v,correct:v===food}))}
+if(game==='quiz'){const q=questions[level-1];question=q.q;options=q.a.map((v,i)=>({label:v,correct:i===q.c}))}else{const food=foods[level-1];question='💡 Pista: '+nextFoodHint(food);options=shuffle([food,...shuffle(decoys).slice(0,3)]).map(v=>({label:v,correct:v===food}))}
 const list=$('choices');list.innerHTML='';correctIndex=options.findIndex(x=>x.correct);$('challengeQuestion').textContent=question;options.forEach((opt,i)=>{const b=document.createElement('button');b.className='choice';b.textContent=opt.label;b.addEventListener('click',()=>answer(i));list.append(b)})}
 async function answer(index){if(busy||!activeMini)return;if(index!==correctIndex){$('challengeStatus').textContent='No es correcto. Prueba otra vez.';return}busy=true;document.querySelectorAll('.choice').forEach(b=>b.disabled=true);$('challengeStatus').textContent='¡Correcto! Guardando resultado…';try{const d=await call('minigame',{minigame:activeMini,level:activeLevel});if(d.ok){$('challengeStatus').textContent='¡Nivel superado! +'+(d.earned||0)+' puntos';$('msg').textContent='Mini-juego completado 🏆';await load()}else{$('challengeStatus').textContent=d.reason==='sequence'?'El nivel no sigue la secuencia. Recarga el juego.':'No se pudo guardar el nivel.'}}catch(e){$('challengeStatus').textContent='Error al guardar. Inténtalo otra vez.'}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);renderProgress()}}
 $('startQuiz').onclick=()=>startMini('quiz');$('startFeed').onclick=()=>startMini('feed');$('notify').onclick=notifyProgress;

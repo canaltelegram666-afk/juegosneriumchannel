@@ -1032,6 +1032,32 @@ function isWhitelistedDomain(domain, allowed) {
   return Boolean(domain && allowed.some(root => domain === root || domain.endsWith('.' + root)));
 }
 
+function hasNonUrlMessageContent(message) {
+  const mediaFields = [
+    'photo', 'video', 'animation', 'audio', 'voice',
+    'video_note', 'document', 'sticker', 'poll',
+    'location', 'venue', 'contact'
+  ];
+  if (mediaFields.some(field => {
+    const value = message?.[field];
+    return Array.isArray(value) ? value.length > 0 : Boolean(value);
+  })) return true;
+
+  const sources = [
+    { text: message?.text || '', entities: message?.entities || [] },
+    { text: message?.caption || '', entities: message?.caption_entities || [] }
+  ];
+  for (const source of sources) {
+    if (source.entities.some(entity => entity.type === 'text_link' && entity.url)) return true;
+    const remaining = source.text
+      .replace(/https?:\/\/[^\s<>"']+/gi, '')
+      .replace(/[\s.,!?;:(){}<>]+/g, '')
+      .trim();
+    if (remaining) return true;
+  }
+  return false;
+}
+
 async function handleCommunityMessageModeration(update, options = {}) {
   const token = options.token || process.env.TG_TOKEN;
   const message = update?.message || update?.edited_message;
@@ -1041,10 +1067,16 @@ async function handleCommunityMessageModeration(update, options = {}) {
   const urls = extractMessageUrls(message);
   if (!urls.length) return false;
 
+  const displayName = [message.from.first_name, message.from.last_name]
+    .filter(Boolean)
+    .join(' ') || 'Usuario sin nombre';
+  const username = message.from.username
+    ? '@' + message.from.username
+    : 'No tiene username';
   const auditDetails = {
     target_telegram_id: message.from.id,
     username: message.from.username || null,
-    display_name: [message.from.first_name, message.from.last_name].filter(Boolean).join(' ') || null,
+    display_name: displayName,
     original_message_id: message.message_id,
     chat_id: TARGET_GROUP_ID,
     original_thread_id: message.message_thread_id || null
@@ -1068,30 +1100,32 @@ async function handleCommunityMessageModeration(update, options = {}) {
     auditDetails.blocked_domains = blocked;
     auditDetails.detected_urls = urls;
 
-    // Copiamos el mensaje completo al tema de STAFF antes de retirar el original.
-    const staffCopy = await telegram(token, 'copyMessage', {
-      chat_id: STAFF_GROUP_ID,
-      message_thread_id: STAFF_TOPIC_ID,
-      from_chat_id: message.chat.id,
-      message_id: message.message_id
-    });
-    if (!staffCopy?.message_id) {
-      throw new Error('Telegram no devolvió el ID de la copia del mensaje para STAFF.');
+    // Si el mensaje solo contiene la URL, el informe ya conserva ese dato:
+    // evitamos publicar una copia redundante encima del aviso de STAFF.
+    const shouldCopyOriginal = hasNonUrlMessageContent(message);
+    let staffCopy = null;
+    let staffCopyLink = null;
+    if (shouldCopyOriginal) {
+      staffCopy = await telegram(token, 'copyMessage', {
+        chat_id: STAFF_GROUP_ID,
+        message_thread_id: STAFF_TOPIC_ID,
+        from_chat_id: message.chat.id,
+        message_id: message.message_id
+      });
+      if (!staffCopy?.message_id) {
+        throw new Error('Telegram no devolvió el ID de la copia del mensaje para STAFF.');
+      }
+
+      auditDetails.staff_copy_message_id = staffCopy.message_id;
+      const staffInternalId = STAFF_GROUP_ID.replace(/^-100/, '');
+      staffCopyLink = STAFF_GROUP_ID.startsWith('-100')
+        ? 'https://t.me/c/' + staffInternalId + '/' + staffCopy.message_id
+        : null;
+      auditDetails.staff_copy_link = staffCopyLink;
+    } else {
+      auditDetails.original_message_was_url_only = true;
     }
 
-    auditDetails.staff_copy_message_id = staffCopy.message_id;
-    const staffInternalId = STAFF_GROUP_ID.replace(/^-100/, '');
-    const staffCopyLink = STAFF_GROUP_ID.startsWith('-100')
-      ? 'https://t.me/c/' + staffInternalId + '/' + staffCopy.message_id
-      : null;
-    auditDetails.staff_copy_link = staffCopyLink;
-
-    const displayName = [message.from.first_name, message.from.last_name]
-      .filter(Boolean)
-      .join(' ') || 'Usuario sin nombre';
-    const username = message.from.username
-      ? '@' + message.from.username
-      : 'No tiene username';
     const messageDate = message.date
       ? new Date(Number(message.date) * 1000).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })
       : 'No disponible';
@@ -1100,9 +1134,9 @@ async function handleCommunityMessageModeration(update, options = {}) {
       .join('\n')
       .slice(0, 1300) || 'No disponible';
     const blockedList = blocked.map(escapeHtml).join(', ').slice(0, 900);
-    const copyLinkText = staffCopyLink
+    const originalMessageText = staffCopyLink
       ? '<a href="' + escapeHtml(staffCopyLink) + '">Abrir copia del mensaje en STAFF</a>'
-      : 'La copia del mensaje está justo encima de este aviso.';
+      : 'El mensaje contenía únicamente el enlace detectado; se detalla a continuación.';
 
     const reportText =
       '🛡️ <b>PROTECCIÓN DE ENLACES · INCIDENCIA</b>\n\n' +
@@ -1110,14 +1144,16 @@ async function handleCommunityMessageModeration(update, options = {}) {
       '<b>Username:</b> ' + escapeHtml(username) + '\n' +
       '<b>ID:</b> <code>' + message.from.id + '</code>\n' +
       '<b>Fecha:</b> ' + escapeHtml(messageDate) + '\n' +
-      '<b>Mensaje original:</b> ' + copyLinkText + '\n\n' +
+      '<b>Mensaje original:</b> ' + originalMessageText + '\n\n' +
       '<b>Dominios no autorizados:</b> ' + blockedList + '\n' +
       '<b>Enlaces detectados:</b>\n<code>' + urlList + '</code>\n\n' +
-      '<i>Se ha copiado el mensaje original para que STAFF pueda revisar el contenido y decidir si autoriza alguno de estos dominios.</i>';
+      (staffCopy
+        ? '<i>Se ha copiado el mensaje original para que STAFF pueda revisar su contenido.</i>'
+        : '<i>El mensaje solo contenía el enlace, por lo que no se ha creado una copia duplicada.</i>');
 
-    // Si no se puede enviar el aviso con los datos del infractor, no borramos el original.
+    // Primero garantizamos que STAFF recibe la incidencia; después retiramos el original.
     const staffNotice = await sendStaff(token, reportText, {
-      reply_to_message_id: staffCopy.message_id,
+      ...(staffCopy ? { reply_to_message_id: staffCopy.message_id } : {}),
       disable_web_page_preview: true
     });
 
@@ -1139,17 +1175,45 @@ async function handleCommunityMessageModeration(update, options = {}) {
       try {
         await writeAudit(0, 'auto_delete_unapproved_link', 'failed', {
           ...auditDetails,
-          error: 'La copia y el aviso a STAFF se enviaron, pero falló la eliminación: ' + deleteError.message
+          error: 'El aviso a STAFF se envió, pero falló la eliminación: ' + deleteError.message
         });
       } catch (_) {}
       return true;
     }
 
+    // Aviso visible al autor en el mismo tema donde publicó el enlace.
+    let userNoticeSent = false;
+    let userNoticeError = null;
+    try {
+      const userNotice = await telegram(token, 'sendMessage', {
+        chat_id: TARGET_GROUP_ID,
+        ...(message.message_thread_id ? { message_thread_id: message.message_thread_id } : {}),
+        text:
+          '⚠️ <a href="tg://user?id=' + message.from.id + '">' + escapeHtml(displayName) + '</a>, ' +
+          'tu mensaje ha sido eliminado porque contiene un enlace no autorizado.\n\n' +
+          'Comparte únicamente enlaces permitidos por NERIUM COMMUNITY. Si crees que se trata de un error, contacta con el STAFF.',
+        parse_mode: 'HTML',
+        disable_web_page_preview: true
+      });
+      userNoticeSent = Boolean(userNotice?.message_id);
+      if (userNotice?.message_id) auditDetails.user_notice_message_id = userNotice.message_id;
+    } catch (noticeError) {
+      userNoticeError = noticeError.message;
+      console.error('[NERIUM ADMIN] No se pudo avisar al usuario de la retirada del enlace:', noticeError.message);
+    }
+    auditDetails.user_notice_sent = userNoticeSent;
+    if (userNoticeError) auditDetails.user_notice_error = userNoticeError;
+
+    const staffStatus =
+      '\n\n✅ <b>Mensaje original eliminado de NERIUM GROUP.</b>\n' +
+      (userNoticeSent
+        ? '📣 <b>Aviso al usuario:</b> enviado en el grupo.'
+        : '⚠️ <b>Aviso al usuario:</b> no se pudo enviar; revisar permisos del bot.');
     try {
       await telegram(token, 'editMessageText', {
         chat_id: STAFF_GROUP_ID,
         message_id: staffNotice.message_id,
-        text: reportText + '\n\n✅ <b>Mensaje original eliminado de NERIUM GROUP.</b>',
+        text: reportText + staffStatus,
         parse_mode: 'HTML',
         disable_web_page_preview: true
       });

@@ -61,6 +61,80 @@ if not all(token in html for token in required):
 if "wheelModal" not in html or 'id="openWheel"' not in html or 'id="rankTrack"' not in html or 'id="rankUp"' not in html or 'id="rankDown"' not in html:
     raise SystemExit("The downloaded page does not look like the current NERIUM Dragon game.")
 
+external_browser_script = r"""<script id="nerium-external-browser-gate-v1">
+(function () {
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg) return;
+  var platform = String(tg.platform || "").toLowerCase();
+  var desktopPlatforms = { tdesktop: true, macos: true, web: true, weba: true, webk: true };
+  if (!desktopPlatforms[platform]) return;
+  window.__NERIUM_EXTERNAL_BROWSER_GATE__ = true;
+  try { if (typeof tg.ready === "function") tg.ready(); } catch (e) {}
+  var targetUrl = window.location.href;
+  try {
+    var target = new URL(window.location.href);
+    target.searchParams.set("nerium_open_external", "1");
+    targetUrl = target.toString();
+  } catch (e) {
+    targetUrl = window.location.href + (window.location.search ? "&" : "?") + "nerium_open_external=1";
+  }
+  function showLauncher() {
+    if (!document.body || document.getElementById("neriumExternalBrowserOverlay")) return;
+    var overlay = document.createElement("div");
+    overlay.id = "neriumExternalBrowserOverlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:100vh;padding:28px 20px;background:radial-gradient(circle at top,#35121b 0,#10090d 62%,#070709 100%);color:#fff;font:16px system-ui,sans-serif;overflow:auto";
+    overlay.innerHTML = ''
+      + '<section style="box-sizing:border-box;width:min(460px,100%);padding:30px 24px;text-align:center;background:linear-gradient(155deg,#211319,#100c10);border:1px solid #783044;border-radius:26px;box-shadow:0 18px 55px #0009">'
+      + '<div style="font-size:48px;margin-bottom:12px">🔒</div>'
+      + '<h1 style="font-size:25px;margin:0 0 12px">NERIUM · Juegos</h1>'
+      + '<p style="line-height:1.55;color:#e2cbd1;margin:0 0 22px">Para jugar desde ordenador o Telegram Web, abre el juego en tu navegador. Así evitamos utilizar la ventana integrada de Telegram.</p>'
+      + '<button id="neriumOpenExternal" type="button" style="width:100%;border:0;border-radius:15px;padding:16px 18px;background:linear-gradient(135deg,#d51b3d,#8e1028);color:#fff;font-size:17px;font-weight:700;cursor:pointer">🌐 Abrir juego en el navegador</button>'
+      + '<p style="font-size:13px;line-height:1.5;color:#bbaab0;margin:18px 0 0">Si no se abre automáticamente, utiliza este enlace:</p>'
+      + '<a id="neriumExternalLink" style="display:inline-block;margin-top:8px;color:#ff9bad;font-weight:600" target="_blank" rel="noopener noreferrer">Abrir en una pestaña nueva</a>'
+      + '<p style="font-size:12px;color:#8f858a;margin:18px 0 0">En Android y iPhone, el juego seguirá abriéndose dentro de Telegram.</p>'
+      + '</section>';
+    document.body.appendChild(overlay);
+    var button = document.getElementById("neriumOpenExternal");
+    var link = document.getElementById("neriumExternalLink");
+    if (link) link.href = targetUrl;
+    if (button) button.addEventListener("click", function () {
+      button.disabled = true;
+      button.textContent = "Abriendo navegador…";
+      try {
+        if (tg && typeof tg.openLink === "function") {
+          tg.openLink(targetUrl);
+          return;
+        }
+      } catch (e) {}
+      button.disabled = false;
+      button.textContent = "🌐 Abrir juego en el navegador";
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showLauncher);
+  else showLauncher();
+})();
+</script>
+"""
+
+def install_external_browser_gate(markup, label):
+    markup = re.sub(
+        r'<script\s+id="nerium-external-browser-gate-v1">.*?</script>',
+        "",
+        markup,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    head_close = re.search(r"</head\s*>", markup, flags=re.IGNORECASE)
+    if not head_close:
+        raise SystemExit("Could not find </head> in " + label)
+    return markup[:head_close.start()] + external_browser_script + "\n" + markup[head_close.start():]
+
+flor_page = site / "flor" / "index.html"
+if not flor_page.is_file():
+    raise SystemExit("Firebase mirror is missing flor/index.html")
+flor_html = flor_page.read_text(encoding="utf-8")
+html = install_external_browser_gate(html, "mascota/index.html")
+flor_html = install_external_browser_gate(flor_html, "flor/index.html")
+
 # Desktop Telegram may expose the WebApp object before initData is ready.
 # Always signal ready/expand when the Telegram bridge exists.
 html = html.replace(
@@ -202,6 +276,11 @@ with tempfile.TemporaryDirectory() as tmp:
         js.write_text(content, encoding="utf-8")
         subprocess.run(["node", "--check", str(js)], check=True)
 
+if 'id="nerium-external-browser-gate-v1"' not in html or 'id="nerium-external-browser-gate-v1"' not in flor_html:
+    raise SystemExit("External-browser gate is missing from one or more game pages.")
+page.write_text(html, encoding="utf-8")
+flor_page.write_text(flor_html, encoding="utf-8")
+print("Dragon and Flor external-browser launchers installed.")
 print("Dragon page validated; inline JavaScript syntax is OK.")
 
 # Validation workflow is configured for Firebase Hosting.

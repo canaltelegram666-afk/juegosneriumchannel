@@ -1976,14 +1976,11 @@ module.exports = async (req, res) => {
   const texto = (msg.text || '').trim();
   const threadId = msg.message_thread_id || null;
  
-  const isPreview = process.env.APP_ENV === 'preview';
-  const menuGameUrl = 'https://juegosneriumchannel.netlify.app/';
-  const florGameUrl = isPreview
-    ? 'https://cloudflare-preview-verify-2026-11-27-nerium-flor.canaltelegram666.workers.dev/'
-    : 'https://juegosneriumchannel.netlify.app/flor/';
-  const dragonGameUrl = isPreview
-    ? 'https://cloudflare-preview-verify-2026-11-27-nerium-dragon.canaltelegram666.workers.dev/'
-    : 'https://juegosneriumchannel.netlify.app/mascota/';
+  // Enlaces oficiales de NERIUM GAMES: Firebase Hosting.
+  // Las API siguen funcionando en Cloudflare Workers; estos son solo destinos web.
+  const menuGameUrl = 'https://nerium-juegos-dbed3.web.app/';
+  const florGameUrl = menuGameUrl + 'flor/';
+  const dragonGameUrl = menuGameUrl + 'mascota/';
   const isPrivateChat = msg.chat.type === 'private';
   const gamesKeyboard = [
     [isPrivateChat

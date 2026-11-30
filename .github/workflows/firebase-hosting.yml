@@ -6,8 +6,7 @@ on:
     branches:
       - main
     paths:
-      - "scripts/patch-firebase-dragon-wheel.py"
-      - ".github/workflows/firebase-hosting.yml"
+      - "firebase-hosting/**"
 
 permissions:
   contents: read
@@ -18,6 +17,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -43,7 +47,7 @@ jobs:
           test -s "$RUNNER_TEMP/nerium-site/mascota/index.html"
 
       - name: Apply and validate the Dragon roulette status update
-        run: python scripts/patch-firebase-dragon-wheel.py "$RUNNER_TEMP/nerium-site"
+        run: python firebase-hosting/patch-firebase-dragon-wheel.py "$RUNNER_TEMP/nerium-site"
 
       - name: Prepare Firebase Hosting deployment
         shell: bash

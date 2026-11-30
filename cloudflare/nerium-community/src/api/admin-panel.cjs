@@ -68,7 +68,7 @@ const INPUT_PROMPTS = Object.freeze({
   ban: 'Escribe el ID numérico de Telegram y el motivo. El bloqueo será permanente hasta que STAFF lo retire.',
   unmute: 'Escribe el ID numérico de Telegram y el motivo del desbloqueo de escritura.',
   unban: 'Escribe el ID numérico de Telegram y el motivo del desbloqueo.',
-  whitelist_add: 'Pega la URL completa del sitio y, después, el motivo. Se autorizarán todas sus rutas, incluidas /flor y /mascota. Ejemplo: <code>https://nerium-juegos-dbed3.web.app Fuente oficial de juegos</code>',
+  whitelist_add: 'Pega únicamente la URL completa del sitio. Se autorizarán todas sus rutas, incluidas /flor y /mascota. Ejemplo: <code>https://nerium-juegos-dbed3.web.app</code>',
   whitelist_remove: 'Pega la URL completa o el dominio del sitio que quieres retirar. La ruta se ignorará. Ejemplo: <code>https://nerium-juegos-dbed3.web.app/flor</code>',
   welcome_text: 'Escribe el nuevo texto de bienvenida (máximo 3500 caracteres). Puedes usar {mention}, {first_name}, {username} y {user_id}.'
 });
@@ -387,8 +387,9 @@ function parseInput(kind, text) {
   const parts = value.split(/\s+/);
   if (kind.startsWith('whitelist_')) {
     const domain = normalizeDomain(parts.shift());
-    const reason = parts.join(' ').trim().slice(0, 500);
-    if (kind === 'whitelist_add' && !reason) throw new Error('Indica también por qué se autoriza el dominio.');
+    // El alta la ejecutan exclusivamente administradores verificados de STAFF.
+    // La URL es suficiente; el motivo queda como dato opcional.
+    const reason = parts.join(' ').trim().slice(0, 500) || null;
     return { domain, reason };
   }
   const id = Number(parts.shift());
@@ -460,7 +461,7 @@ async function handleInputReply(token, message) {
       '<b>Operación:</b> ' + escapeHtml(kind.replace(/_/g, ' ').toUpperCase()),
       summary,
       parsed.parameters?.duration_minutes ? '<b>Duración:</b> ' + parsed.parameters.duration_minutes + ' minutos' : '',
-      '<b>Motivo:</b> ' + escapeHtml(parsed.reason || 'Sin motivo'),
+      kind.startsWith('whitelist_') ? '' : '<b>Motivo:</b> ' + escapeHtml(parsed.reason || 'Sin motivo'),
       '',
       '<i>Comprueba los datos antes de confirmar. La operación solo se ejecutará al pulsar el botón verde.</i>'
     ].filter(Boolean).join('\n');

@@ -10,7 +10,7 @@ Versión web con alojamiento y API en **Netlify** y cuentas/progreso en **Neon P
 - **Autenticación del juego:** nombre de usuario y contraseña, sin exigir correo electrónico. Las contraseñas se derivan con scrypt y nunca se guardan en texto legible.
 - **Sesión:** cookie HttpOnly, Secure y SameSite=Lax, firmada con SESSION_SECRET.
 
-No se envía DATABASE_URL al navegador. Solo la función de Netlify puede conectarse a Neon.
+No se envía DATABASE_URL al navegador. Solo la función de Netlify puede conectarse a Neon. El rol cookie_defense_app tiene permisos de lectura, alta y actualización limitados a las tablas del juego; las políticas RLS no permiten acceso anónimo.
 
 ## Despliegue inicial
 
@@ -18,7 +18,7 @@ No se envía DATABASE_URL al navegador. Solo la función de Netlify puede conect
 2. Configura el directorio base como cookie-defense_-holiday-siege.
 3. Netlify leerá netlify.toml, ejecutará npm run build y publicará dist/ junto con netlify/functions/api.mts.
 4. En la configuración del sitio → Environment variables, añade:
-   - DATABASE_URL: cadena de conexión de Neon para la base cookie_defense. Usa el endpoint pooled y el rol cookie_defense_owner. No la añadas al repositorio ni a variables VITE_.
+   - DATABASE_URL: cadena de conexión de Neon para la base cookie_defense. Usa el endpoint pooled y el rol cookie_defense_app. No la añadas al repositorio ni a variables VITE_.
    - SESSION_SECRET: secreto aleatorio de al menos 32 caracteres. No lo compartas ni lo guardes en el código.
 5. Activa los despliegues automáticos desde la rama main.
 

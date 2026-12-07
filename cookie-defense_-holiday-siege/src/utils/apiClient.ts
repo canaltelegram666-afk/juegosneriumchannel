@@ -11,7 +11,7 @@ class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://cookie-defense-api.canaltelegram666.workers.dev').replace(/\\/+$/, '');
+const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || 'https://cookie-defense-api.canaltelegram666.workers.dev').replace(/\/+$/, '');
 const SESSION_KEY = 'guardianes_cookie_defense_session_v1';
 
 function readStoredToken(): string | null {
@@ -48,9 +48,9 @@ async function request<T>(
 ): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' });
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
-  if (memoryBearerToken) headers.set('Authorization', `Bearer ${memoryBearerToken}`);
+  if (memoryBearerToken) headers.set('Authorization', 'Bearer ' + memoryBearerToken);
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(API_BASE_URL + path, {
     method: options.method || 'GET',
     headers,
     credentials: 'omit',
@@ -89,8 +89,7 @@ export function clearMemorySession(): void {
 export async function restoreUserSession(): Promise<AuthResult | null> {
   if (!memoryBearerToken) return null;
   try {
-    const result = await request<AuthResult>('/api/profile');
-    return result;
+    return await request<AuthResult>('/api/profile');
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;

@@ -84,6 +84,13 @@ export default async function handler(request: Request): Promise<Response> {
   const path = url.pathname;
   const secure = url.protocol === 'https:';
 
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) {
+    const origin = request.headers.get('origin');
+    if (origin && origin !== url.origin) {
+      return json({ error: 'Origen de solicitud no permitido.' }, 403);
+    }
+  }
+
   try {
     if (path === '/api/health' && request.method === 'GET') {
       return json({ ok: true, service: 'NERIUM Cookie Defense API' });
@@ -147,7 +154,7 @@ export default async function handler(request: Request): Promise<Response> {
       const session = authenticatedSession(request);
       if (!session) return json({ error: 'Debes iniciar sesión para continuar.' }, 401);
       const profile = await getFullPlayerProfile(session.userId);
-      return json({ profile, username: session.displayName });
+      return json({ profile, username: profile.playerName });
     }
 
     if (path === '/api/profile' && request.method === 'PUT') {
@@ -157,7 +164,7 @@ export default async function handler(request: Request): Promise<Response> {
       if (!validProfile(body.profile)) return json({ error: 'Datos de perfil inválidos.' }, 400);
       await saveFullPlayerProfile(session.userId, body.profile);
       const profile = await getFullPlayerProfile(session.userId);
-      return json({ profile, username: session.displayName });
+      return json({ profile, username: profile.playerName });
     }
 
     if (path === '/api/leaderboard' && request.method === 'GET') {

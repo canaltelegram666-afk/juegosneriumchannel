@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { ActiveCookieId, AvatarId, ElfSkinId, EnemyCosmeticId, LegendaryCookie, TowerType } from '../types/game';
 
+const ASSET_IMAGES_BASE = `${import.meta.env.BASE_URL}src/assets/images/`;
+
 export const ASSET_PATHS = {
-  heroBanner: '/src/assets/images/hero_workshop_banner_1796668547547.jpg',
-  goldenCookie: '/src/assets/images/cookie_legendary_golden_1796668547050.jpg',
-  elfNinja: '/src/assets/images/elf_ninja_counterattack_1796668548671.jpg',
+  heroBanner: `${ASSET_IMAGES_BASE}hero_workshop_banner_1796668547547.jpg`,
+  goldenCookie: `${ASSET_IMAGES_BASE}cookie_legendary_golden_1796668547050.jpg`,
+  elfNinja: `${ASSET_IMAGES_BASE}elf_ninja_counterattack_1796668548671.jpg`,
 };
 
 export const ResilientArt: React.FC<{

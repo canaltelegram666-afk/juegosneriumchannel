@@ -28,7 +28,7 @@ function today(){const d=new Date();return d.getUTCFullYear()+'-'+String(d.getUT
 function yesterday(){return new Date(Date.now()-86400000).toISOString().slice(0,10);}
 function weekStart(){const d=new Date(),day=d.getUTCDay();return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()-(day===0?6:day-1))).toISOString();}
 function parseJson(v,f){if(v==null)return f;if(typeof v==='string'){try{return JSON.parse(v)}catch{return f}}return v;}
-function userName(v){v=String(v??'').trim();return /^[a-zA-Z0-9_-]{3,24}$/.test(v)?v.toLowerCase():null;}
+function userName(v){v=String(v??'').trim();return /^[a-zA-Z0-9._-]{3,32}$/.test(v)?v.toLowerCase():null;}
 function json(data,status,origin){const h=new Headers({'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','vary':'Origin'});if(origin&&ORIGINS.has(origin)){h.set('access-control-allow-origin',origin);h.set('access-control-allow-methods','GET,POST,PUT,OPTIONS');h.set('access-control-allow-headers','Authorization,Content-Type');h.set('access-control-max-age','86400')}return new Response(JSON.stringify(data),{status:status||200,headers:h});}
 async function body(req){const raw=await req.text();if(raw.length>1100000)throw Error('PAYLOAD_TOO_LARGE');try{const v=JSON.parse(raw||'{}');if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v}catch{throw Error('INVALID_JSON')}}
 function sqlUrl(url){const u=new URL(url);if(!u.hostname.endsWith('.neon.tech'))throw Error('Invalid Neon host');const i=u.hostname.indexOf('.');return 'https://api.'+u.hostname.slice(i+1)+'/sql';}

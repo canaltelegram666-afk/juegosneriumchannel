@@ -1,60 +1,59 @@
 # Cookie Defense: Holiday Siege — NERIUM
 
-Versión web del juego preparada para alojarse gratis en **Cloudflare Workers + Workers Static Assets**, con persistencia en su propio proyecto **Neon PostgreSQL** y autenticación de Google mediante el proyecto Firebase Spark ya existente.
+Versión web preparada para **Firebase Hosting (Spark)**, con autenticación en **Firebase Authentication** y almacenamiento de cuentas, perfiles, progreso y clasificaciones en un proyecto independiente de **Neon PostgreSQL**.
 
 ## Arquitectura
 
-- **Cloudflare Worker:** `nerium-cookie-defense` sirve el frontend Vite y las rutas `/api/*`.
-- **Neon:** proyecto independiente `COOKIE-DEFENSE-HOLIDAY-SIEGE`, base de datos `cookie_defense`.
-- **Firebase Authentication:** conserva el proyecto `vernal-pilot-vbpf3` para el inicio de sesión con Google y usuario/contraseña.
-- **Neon:** guarda los perfiles, el progreso y las puntuaciones. Firebase gestiona las credenciales de acceso.
+- **Firebase Hosting:** publica únicamente los archivos estáticos de Vite en `dist/`. No usa App Hosting, Cloud Functions ni requiere Blaze.
+- **Firebase Authentication:** proyecto `vernal-pilot-vbpf3`; gestiona Google y correo/contraseña.
+- **Neon Data API:** expone PostgreSQL mediante REST y valida los ID tokens de Firebase usando su JWKS.
+- **Neon PostgreSQL:** conserva `users`, `game_profiles` y `leaderboard_scores`. Las políticas RLS restringen las filas privadas al UID autenticado; las vistas públicas solo exponen nombres y clasificación.
 
-El Worker utiliza el endpoint de Firebase Identity Toolkit para validar los ID tokens. No necesita Firebase Admin SDK ni una cuenta de servicio de Google.
+No se utiliza Cloudflare ni un servidor Express en producción. Los archivos `worker/`, `wrangler.jsonc` y `server.ts` se conservan como material de desarrollo anterior, pero Firebase Hosting no los ejecuta.
 
-## Preparación de secretos
+## Firebase Hosting gratuito
 
-En Cloudflare, en el Worker `nerium-cookie-defense`, configura este secreto:
+El proyecto ya apunta a `vernal-pilot-vbpf3` mediante `.firebaserc`. La configuración `firebase.json` publica `dist/` y redirige las rutas de la aplicación a `index.html`.
 
-- `DATABASE_URL`: cadena de conexión del rol `cookie_defense_app` de Neon.
+Requisitos: Node.js y npm. Para publicar desde un terminal autenticado en Firebase:
 
-`FIREBASE_API_KEY` y `FIREBASE_PROJECT_ID` son variables públicas de configuración y están definidas en `wrangler.jsonc`, a partir del `firebase-applet-config.json` original. Firebase Authentication gestiona las sesiones y valida los tokens; por eso esta versión no necesita `SESSION_SECRET` ni una clave privada de Firebase Admin.
+```bash
+npm install
+npm run deploy:firebase
+```
 
-Para desarrollo local, crea `.dev.vars` a partir de `.dev.vars.example`. No subas `.dev.vars` al repositorio.
+También puedes compilar con `npm run build` y desplegar la carpeta `dist/` desde Firebase Hosting. No actualices el proyecto a Blaze ni crees un backend de App Hosting.
 
-## Desarrollo y despliegue
+## Firebase Authentication
 
-Requisitos: Node.js 22 y npm.
+En Firebase Console → Authentication → Sign-in method, activa **Google** y **Correo electrónico/contraseña**. El registro con usuario/contraseña usa internamente un correo técnico con el dominio `accounts.cookie-defense.invalid`; no se muestra al jugador ni requiere que tenga un correo real.
+
+Después del primer despliegue, añade `vernal-pilot-vbpf3.web.app` en Authentication → Settings → Authorized domains. Mantén también `vernal-pilot-vbpf3.firebaseapp.com` y los dominios que ya utilizas.
+
+## Neon
+
+Proyecto: `COOKIE-DEFENSE-HOLIDAY-SIEGE` (`divine-waterfall-23656605`)
+
+- Región: `aws-eu-west-2`
+- Rama: `main` (`br-rough-lab-bj9ai98q`)
+- Base de datos: `cookie_defense`
+- Data API: habilitada con Firebase Authentication como proveedor JWT externo.
+- JWKS: `https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`
+- Audience: `vernal-pilot-vbpf3`
+
+La API usa el claim firmado `firebase.sign_in_provider` para seleccionar los roles PostgreSQL `password` y `google.com`. RLS vincula cada fila privada al claim `sub` del ID token mediante `public.current_firebase_uid()`. La tabla de usuarios no se expone públicamente; la vista `public_usernames` solo permite comprobar disponibilidad de nombres y `public_leaderboard` muestra únicamente datos de clasificación.
+
+La URL de Neon Data API es pública y está configurada en `src/utils/apiClient.ts`. No es una contraseña. Las credenciales de Neon no se incluyen en el frontend. No se necesita `DATABASE_URL`, `SESSION_SECRET`, Firebase Admin SDK ni una cuenta de servicio en Firebase Hosting.
+
+## Desarrollo local
 
 ```bash
 npm install
 npm run dev
 ```
 
-Compilar el frontend y validar el Worker:
+El acceso a Neon desde `localhost:5173` está permitido por la configuración CORS de la Data API. Para producción, usa el dominio Firebase autorizado.
 
-```bash
-npm run build
-npm run check:worker
-```
+## Alcance
 
-Desplegar:
-
-```bash
-npm run deploy
-```
-
-El despliegue requiere que Wrangler esté autenticado en la cuenta Cloudflare y que `DATABASE_URL` esté configurada. En Cloudflare Workers Builds usa `npm run build` como Build command y `npm run deploy` como Deploy command.
-
-## Firebase Authentication
-
-En el proyecto Spark `vernal-pilot-vbpf3`, habilita los proveedores **Google** y **Correo electrónico/contraseña** en Authentication → Sign-in method. El juego conserva el acceso Google y permite que el campo de usuario/contraseña use Firebase Auth con un correo interno técnico `usuario@accounts.cookie-defense.invalid` (no se muestra al jugador ni requiere correo real).
-
-Tras el primer despliegue, copia el dominio `*.workers.dev` asignado al Worker y añádelo en Firebase Console → Authentication → Settings → Authorized domains. Mantén el dominio `vernal-pilot-vbpf3.firebaseapp.com` y los dominios que ya utilizas.
-
-## Base de datos
-
-Las tablas `users`, `game_profiles` y `leaderboard_scores` ya están creadas en Neon. El Worker no ejecuta migraciones automáticas en producción.
-
-## Alcance del cambio
-
-Se mantiene el frontend del ZIP original: componentes, arte, sonidos, niveles, torres, mejoras, progresión y reglas del juego. El cambio sustituye el servidor Express/Node por un Worker compatible con Cloudflare y conecta las mismas rutas HTTP que consume `src/utils/apiClient.ts`.
+Se mantiene el juego original: componentes, arte, sonidos, niveles, torres, mejoras, progresión y reglas. El cambio sustituye las rutas del servidor por consultas autenticadas a Neon Data API, sin cambiar las mecánicas ni las pantallas.

@@ -1,8 +1,0 @@
-{
-  "name": "Guardianes del Polo",
-  "description": "Juego web de defensa de torres navideño con galletas activas, combos entre torres, modo contraataque ninja, 50 niveles y colección de 20 galletas legendarias.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}

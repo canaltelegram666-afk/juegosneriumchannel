@@ -1,4 +1,4 @@
-name: Cookie Defense build
+name: Cookie Defense build and deploy
 
 on:
   pull_request:
@@ -9,10 +9,17 @@ on:
       - main
     paths:
       - "cookie-defense_-holiday-siege/**"
+      - ".github/workflows/cookie-defense-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_VERNAL_PILOT_VBPF3 }}
     defaults:
       run:
         working-directory: cookie-defense_-holiday-siege
@@ -27,3 +34,15 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build static site
         run: npm run build
+      - name: Deploy to Firebase Hosting
+        if: ${{ github.event_name != 'pull_request' && env.FIREBASE_SERVICE_ACCOUNT != '' }}
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ env.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: vernal-pilot-vbpf3
+          target: cookie-defense
+          channelId: live
+          entryPoint: cookie-defense_-holiday-siege
+      - name: Explain pending Firebase setup
+        if: ${{ github.event_name != 'pull_request' && env.FIREBASE_SERVICE_ACCOUNT == '' }}
+        run: echo "::notice title=Firebase deployment pending::Add the repository Actions secret FIREBASE_SERVICE_ACCOUNT_VERNAL_PILOT_VBPF3, create the dedicated Hosting site, and run this workflow once."

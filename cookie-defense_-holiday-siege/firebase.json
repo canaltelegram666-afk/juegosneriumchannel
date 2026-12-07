@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "nerium-cookie-defense-vbpf3",
+    "target": "cookie-defense",
     "public": "dist",
     "ignore": [
       "firebase.json",

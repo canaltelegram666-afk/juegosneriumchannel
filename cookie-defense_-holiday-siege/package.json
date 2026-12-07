@@ -4,12 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite build && wrangler dev --config wrangler.jsonc",
+    "dev": "vite",
     "build": "vite build",
-    "deploy": "wrangler deploy --config wrangler.jsonc",
-    "preview": "wrangler dev --config wrangler.jsonc",
+    "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "check:worker": "wrangler deploy --dry-run --config wrangler.jsonc"
+    "deploy:firebase": "npm run build && npx firebase-tools deploy --only hosting --project vernal-pilot-vbpf3"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

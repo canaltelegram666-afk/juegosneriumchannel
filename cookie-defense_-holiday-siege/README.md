@@ -1,44 +1,58 @@
 # Cookie Defense: Holiday Siege — NERIUM
 
-Versión web preparada para **Firebase Hosting (Spark)**, con autenticación en **Firebase Authentication** y almacenamiento de cuentas, perfiles, progreso y clasificaciones en un proyecto independiente de **Neon PostgreSQL**.
+Versión web preparada para **Firebase Hosting (Spark)**, con autenticación en **Firebase Authentication** y almacenamiento de cuentas, perfiles, progreso y clasificaciones en **Neon PostgreSQL**.
 
 ## Arquitectura
 
-- **Firebase Hosting:** publica únicamente los archivos estáticos de Vite en `dist/`. Usa un sitio Hosting independiente para no sobrescribir los demás juegos de NERIUM.
+- **Firebase Hosting:** publica los archivos estáticos de Vite en `dist/`, en un sitio exclusivo para Cookie Defense.
+- **GitHub Actions:** compila y publica automáticamente al recibir cambios en `main`. Las solicitudes de cambio solo compilan y verifican; no publican en producción.
 - **Firebase Authentication:** proyecto `vernal-pilot-vbpf3`; gestiona Google y correo/contraseña.
 - **Neon Data API:** expone PostgreSQL mediante REST y valida los ID tokens de Firebase usando su JWKS.
 - **Neon PostgreSQL:** conserva `users`, `game_profiles` y `leaderboard_scores`. Las políticas RLS restringen las filas privadas al UID autenticado; las vistas públicas solo exponen nombres y clasificación.
 
 No se utiliza Cloudflare ni un servidor Express en producción. Los archivos `worker/`, `wrangler.jsonc` y `server.ts` se conservan como material de desarrollo anterior, pero Firebase Hosting no los ejecuta.
 
-## Firebase Hosting gratuito
+## Configuración única de Firebase Hosting
 
 Proyecto Firebase: `vernal-pilot-vbpf3`.
 
-Sitio exclusivo de Cookie Defense:
-- Site ID: `nerium-cookie-defense-vbpf3`
-- URL prevista: `https://nerium-cookie-defense-vbpf3.web.app`
+Site ID propuesto para Cookie Defense: `nerium-cookie-defense-vbpf3`
 
-El `firebase.json` apunta a este sitio concreto, no al sitio Hosting predeterminado del proyecto. Así el despliegue no reemplaza el portal ni otros juegos.
+URL prevista: `https://nerium-cookie-defense-vbpf3.web.app`
 
-Requisitos: Node.js y npm. Desde la carpeta `cookie-defense_-holiday-siege`, con Firebase CLI autenticado:
+El ID todavía debe crearse desde Firebase Console. No se debe desplegar hasta que exista el sitio.
 
-```bash
-npm install
-npx firebase-tools login
-npm run firebase:site:create
-npm run deploy:firebase
-```
+1. Abre Firebase Console → proyecto `vernal-pilot-vbpf3` → Hosting → **Add another site**.
+2. Crea el sitio con el ID exacto `nerium-cookie-defense-vbpf3`. Si Firebase informa que no está disponible, elige otro ID y actualiza la asignación del destino `cookie-defense` en `.firebaserc` antes de publicar.
+3. En Google Cloud Console → IAM y administración → Cuentas de servicio, crea una cuenta de servicio dedicada para GitHub Actions. Asígnale estos roles en el proyecto:
+   - **Firebase Hosting Admin** (`roles/firebasehosting.admin`)
+   - **Service Usage API Keys Viewer** (`roles/serviceusage.apiKeysViewer`)
+4. Genera una clave JSON para esa cuenta de servicio.
+5. En GitHub → repositorio `canaltelegram666-afk/juegosneriumchannel` → Settings → Secrets and variables → Actions → New repository secret, crea:
+   - Nombre: `FIREBASE_SERVICE_ACCOUNT_VERNAL_PILOT_VBPF3`
+   - Valor: el contenido completo del archivo JSON.
 
-El comando `firebase:site:create` se ejecuta una sola vez. Si el sitio ya existe, no hace falta volver a crearlo. Si Firebase indica que el ID ya está ocupado por otro proyecto, elige otro Site ID disponible de hasta 30 caracteres y actualiza el campo `site` de `firebase.json` antes de desplegar.
+La clave JSON es secreta: no la subas al repositorio ni la pegues en chats, incidencias o archivos del juego. Solo debe guardarse como secreto de GitHub.
 
-No actualices el proyecto a Blaze ni crees un backend de App Hosting. Firebase Hosting Spark sirve los archivos estáticos dentro de sus cuotas gratuitas.
+## Activar el inicio de sesión en el nuevo dominio
 
-## Firebase Authentication
+En Firebase Console → Authentication → Settings → Authorized domains, añade `nerium-cookie-defense-vbpf3.web.app`. Mantén también `vernal-pilot-vbpf3.firebaseapp.com` y los dominios que ya utilizas.
 
-En Firebase Console → Authentication → Sign-in method, activa **Google** y **Correo electrónico/contraseña**. El registro con usuario/contraseña usa internamente un correo técnico con el dominio `accounts.cookie-defense.invalid`; no se muestra al jugador ni requiere que tenga un correo real.
+La URL nueva ya está incluida en la lista CORS de Neon Data API.
 
-Después de crear el sitio, añade `nerium-cookie-defense-vbpf3.web.app` en Authentication → Settings → Authorized domains. Mantén también `vernal-pilot-vbpf3.firebaseapp.com` y los dominios que ya utilizas.
+## Publicación automática (sin comandos)
+
+El workflow `.github/workflows/cookie-defense-build.yml` está preparado para:
+
+- Compilar el juego en cada solicitud de cambio (Pull Request).
+- Publicar automáticamente en el canal `live` del sitio `cookie-defense` cuando se integren cambios en `main`.
+- Permitir un lanzamiento manual desde GitHub → Actions → **Cookie Defense build and deploy** → Run workflow.
+
+Después de completar la configuración única anterior, ejecuta una vez **Run workflow** desde GitHub para la primera publicación. A partir de ahí, cualquier cambio del juego que llegue a `main` se publica automáticamente. No hace falta estar delante del PC.
+
+Si el secreto de GitHub todavía no existe, el workflow compilará el juego, pero omitirá el paso de publicación y mostrará un aviso.
+
+No actualices el proyecto a Blaze ni crees un backend de App Hosting. Esta aplicación usa Firebase Hosting clásico para archivos estáticos.
 
 ## Neon
 
@@ -53,7 +67,7 @@ Proyecto: `COOKIE-DEFENSE-HOLIDAY-SIEGE` (`divine-waterfall-23656605`)
 
 La API usa el claim firmado `firebase.sign_in_provider` para seleccionar los roles PostgreSQL `password` y `google.com`. RLS vincula cada fila privada al claim `sub` del ID token mediante `public.current_firebase_uid()`. La tabla de usuarios no se expone públicamente; la vista `public_usernames` solo permite comprobar disponibilidad de nombres y `public_leaderboard` muestra únicamente datos de clasificación.
 
-La URL de Neon Data API es pública y está configurada en `src/utils/apiClient.ts`. No es una contraseña. Las credenciales de Neon no se incluyen en el frontend. No se necesita `DATABASE_URL`, `SESSION_SECRET`, Firebase Admin SDK ni una cuenta de servicio en Firebase Hosting.
+La URL de Neon Data API es pública y está configurada en `src/utils/apiClient.ts`. No es una contraseña. Las credenciales de Neon no se incluyen en el frontend. No se necesita `DATABASE_URL` ni `SESSION_SECRET`.
 
 ## Desarrollo local
 
@@ -62,7 +76,7 @@ npm install
 npm run dev
 ```
 
-El acceso a Neon desde `localhost:5173` está permitido por la configuración CORS de la Data API. Para producción, usa el dominio Firebase del sitio exclusivo.
+El acceso a Neon desde `localhost:5173` está permitido por la configuración CORS de la Data API.
 
 ## Alcance
 

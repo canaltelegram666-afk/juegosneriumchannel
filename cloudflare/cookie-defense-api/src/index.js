@@ -1,52 +1,277 @@
-const enc = new TextEncoder();
-const SESSION_MS = 604800000;
-const ORIGINS = new Set(['https://canaltelegram666-afk.github.io','http://localhost:5173','http://127.0.0.1:5173']);
-const AVATARS = ['elf','santa','reindeer','snowman','gingerbread','penguin','tree','grinch'];
+import { Buffer } from "node:buffer";
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+
+const FIREBASE_PROJECT_ID = "vernal-pilot-vbpf3";
+const FIREBASE_ISSUER = "https://securetoken.google.com/" + FIREBASE_PROJECT_ID;
+const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+const ORIGINS = new Set(["https://canaltelegram666-afk.github.io","http://localhost:5173","http://127.0.0.1:5173"]);
+const AVATARS = ["elf","santa","reindeer","snowman","gingerbread","penguin","tree","grinch"];
 const DAILY = [
-  {id:'daily_trap_mice',title:'Cazador de Ratones',description:'Elimina 50 ratones o roedores usando Trampas de Ratones.',target:50,progress:0,metric:'trap_mice',completed:false},
-  {id:'daily_no_cookies',title:'Guardia Pura',description:'Sobrevive 120 segundos acumulados sin activar galletas sagradas.',target:120,progress:0,metric:'no_cookie_seconds',completed:false},
-  {id:'daily_forest_score',title:'Guardián del Bosque',description:'Consigue 10,000 puntos totales en el Bosque Encantado.',target:10000,progress:0,metric:'forest_score',completed:false}
+ {id:"daily_trap_mice",title:"Cazador de Ratones",description:"Elimina 50 ratones o roedores usando Trampas de Ratones.",target:50,progress:0,metric:"trap_mice",completed:false},
+ {id:"daily_no_cookies",title:"Guardia Pura",description:"Sobrevive 120 segundos acumulados sin activar galletas sagradas.",target:120,progress:0,metric:"no_cookie_seconds",completed:false},
+ {id:"daily_forest_score",title:"Guardián del Bosque",description:"Consigue 10,000 puntos totales en el Bosque Encantado.",target:10000,progress:0,metric:"forest_score",completed:false}
 ];
 const GLOBAL_SEED = [
-  {id:'g1',playerName:'CapitanaPolvorón',avatarId:'gingerbread',badgeTitle:'Taller Intocable',modeLabel:'Modo Infinito',score:48200,wave:34,dateLabel:'Dic 2026'},
-  {id:'g2',playerName:'ElfoSombra_99',avatarId:'elf',badgeTitle:'Asaltante Ninja',modeLabel:'Supervivencia Flash',score:36950,wave:24,dateLabel:'Dic 2026'},
-  {id:'g3',playerName:'RudolphLaser',avatarId:'reindeer',badgeTitle:'Coleccionista Estelar',modeLabel:'Modo Caos Total',score:29400,wave:19,dateLabel:'Dic 2026'},
-  {id:'g4',playerName:'NieveEterna',avatarId:'snowman',badgeTitle:'Maestro de Sinergias',modeLabel:'Campaña Nv.50',score:24100,wave:12,dateLabel:'Dic 2026'},
-  {id:'g5',playerName:'MaestroJengibre',avatarId:'santa',badgeTitle:'Maestro Galletero',modeLabel:'Navidad Épica',score:19850,wave:15,dateLabel:'Dic 2026'}
+ {id:"g1",playerName:"CapitanaPolvorón",avatarId:"gingerbread",badgeTitle:"Taller Intocable",modeLabel:"Modo Infinito",score:48200,wave:34,dateLabel:"Dic 2026"},
+ {id:"g2",playerName:"ElfoSombra_99",avatarId:"elf",badgeTitle:"Asaltante Ninja",modeLabel:"Supervivencia Flash",score:36950,wave:24,dateLabel:"Dic 2026"},
+ {id:"g3",playerName:"RudolphLaser",avatarId:"reindeer",badgeTitle:"Coleccionista Estelar",modeLabel:"Modo Caos Total",score:29400,wave:19,dateLabel:"Dic 2026"},
+ {id:"g4",playerName:"NieveEterna",avatarId:"snowman",badgeTitle:"Maestro de Sinergias",modeLabel:"Campaña Nv.50",score:24100,wave:12,dateLabel:"Dic 2026"},
+ {id:"g5",playerName:"MaestroJengibre",avatarId:"santa",badgeTitle:"Maestro Galletero",modeLabel:"Navidad Épica",score:19850,wave:15,dateLabel:"Dic 2026"}
 ];
 const WEEKLY_SEED = [
-  {id:'w1',playerName:'DuendeVeloz',avatarId:'grinch',badgeTitle:'Retador del Grinch',modeLabel:'Supervivencia Flash',score:22400,wave:16,dateLabel:'Esta semana'},
-  {id:'w2',playerName:'GalletaDorada',avatarId:'tree',badgeTitle:'Fiel al Polo',modeLabel:'Bosque Encantado',score:17600,wave:12,dateLabel:'Esta semana'},
-  {id:'w3',playerName:'TrineoTurbo',avatarId:'reindeer',badgeTitle:'Primer Guardián',modeLabel:'Modo Caos Total',score:14200,wave:10,dateLabel:'Esta semana'},
-  {id:'w4',playerName:'MentaHelada',avatarId:'penguin',badgeTitle:'Taller Intocable',modeLabel:'Invasión de Ratones',score:11850,wave:9,dateLabel:'Esta semana'}
+ {id:"w1",playerName:"DuendeVeloz",avatarId:"grinch",badgeTitle:"Retador del Grinch",modeLabel:"Supervivencia Flash",score:22400,wave:16,dateLabel:"Esta semana"},
+ {id:"w2",playerName:"GalletaDorada",avatarId:"tree",badgeTitle:"Fiel al Polo",modeLabel:"Bosque Encantado",score:17600,wave:12,dateLabel:"Esta semana"},
+ {id:"w3",playerName:"TrineoTurbo",avatarId:"reindeer",badgeTitle:"Primer Guardián",modeLabel:"Modo Caos Total",score:14200,wave:10,dateLabel:"Esta semana"},
+ {id:"w4",playerName:"MentaHelada",avatarId:"penguin",badgeTitle:"Taller Intocable",modeLabel:"Invasión de Ratones",score:11850,wave:9,dateLabel:"Esta semana"}
 ];
-const BADGES = {first_blood:'Primer Guardián',untouchable:'Taller Intocable',star_collector:'Coleccionista Estelar',combo_master:'Maestro de Sinergias',ninja_raider:'Asaltante Ninja',cookie_baker:'Maestro Galletero',streak_hero:'Fiel al Polo',daily_champion:'Retador del Grinch'};
-function b64(bytes){let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');}
-function unb64(s){s=String(s).replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
-function equal(a,b){const x=enc.encode(String(a)),y=enc.encode(String(b));if(x.length!==y.length)return false;let d=0;for(let i=0;i<x.length;i++)d|=x[i]^y[i];return d===0;}
-function today(){const d=new Date();return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');}
-function yesterday(){return new Date(Date.now()-86400000).toISOString().slice(0,10);}
-function weekStart(){const d=new Date(),day=d.getUTCDay();return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()-(day===0?6:day-1))).toISOString();}
-function parseJson(v,f){if(v==null)return f;if(typeof v==='string'){try{return JSON.parse(v)}catch{return f}}return v;}
-function userName(v){v=String(v??'').trim();return /^[a-zA-Z0-9._-]{3,32}$/.test(v)?v.toLowerCase():null;}
-function json(data,status,origin){const h=new Headers({'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','vary':'Origin'});if(origin&&ORIGINS.has(origin)){h.set('access-control-allow-origin',origin);h.set('access-control-allow-methods','GET,POST,PUT,OPTIONS');h.set('access-control-allow-headers','Authorization,Content-Type');h.set('access-control-max-age','86400')}return new Response(JSON.stringify(data),{status:status||200,headers:h});}
-async function body(req){const raw=await req.text();if(raw.length>1100000)throw Error('PAYLOAD_TOO_LARGE');try{const v=JSON.parse(raw||'{}');if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v}catch{throw Error('INVALID_JSON')}}
-function sqlUrl(url){const u=new URL(url);if(!u.hostname.endsWith('.neon.tech'))throw Error('Invalid Neon host');const i=u.hostname.indexOf('.');return 'https://api.'+u.hostname.slice(i+1)+'/sql';}
-async function sql(env,q,p=[]){if(!env.DATABASE_URL)throw Error('Missing DATABASE_URL');const r=await fetch(sqlUrl(env.DATABASE_URL),{method:'POST',headers:{'content-type':'application/json','accept':'application/json','Neon-Connection-String':env.DATABASE_URL},body:JSON.stringify({query:q,params:p})});const raw=await r.text();let x;try{x=JSON.parse(raw)}catch{throw Error('Bad database response')}if(!r.ok||(x?.message&&!Array.isArray(x?.rows)))throw Error('Database request failed');return Array.isArray(x)?x:(Array.isArray(x?.rows)?x.rows:[]);}
-async function hashPassword(p){const salt=crypto.getRandomValues(new Uint8Array(16));const k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveBits']);const b=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},k,256);return 'pbkdf2$100000$'+b64(salt)+'$'+b64(new Uint8Array(b));}
-async function checkPassword(p,stored){const a=String(stored||'').split('$');if(a.length!==4||a[0]!=='pbkdf2')return false;const n=Number(a[1]);if(!Number.isInteger(n)||n<10000||n>300000)return false;const k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveBits']);const b=await crypto.subtle.deriveBits({name:'PBKDF2',salt:unb64(a[2]),iterations:n,hash:'SHA-256'},k,256);return equal(b64(new Uint8Array(b)),a[3]);}
-async function sign(value,secret){if(!secret||secret.length<32)throw Error('SESSION_SECRET too short');const k=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return b64(new Uint8Array(await crypto.subtle.sign('HMAC',k,enc.encode(value))));}
-async function makeToken(u,env){const p={userId:Number(u.id),uid:String(u.uid),displayName:String(u.display_name),exp:Date.now()+SESSION_MS};const v=b64(enc.encode(JSON.stringify(p)));return 'local.'+v+'.'+await sign(v,env.SESSION_SECRET);}
-async function session(req,env){const h=req.headers.get('authorization')||'',m=h.match(/^Bearer\s+(.+)$/i);if(!m)return null;const a=m[1].trim().split('.');if(a.length!==3||a[0]!=='local')return null;try{if(!equal(await sign(a[1],env.SESSION_SECRET),a[2]))return null;const p=JSON.parse(new TextDecoder().decode(unb64(a[1])));return Number.isInteger(p.userId)&&p.userId>0&&p.exp>Date.now()?p:null}catch{return null}}
-async function ensureProfile(env,id){await sql(env,'INSERT INTO public.game_profiles (user_id,skill_ranks,unlocked_cookies,unlocked_elf_skins,unlocked_enemy_cosmetics,enabled_enemy_cosmetics,advent_claimed_days,daily_challenges,last_daily_reset) VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb,$8::jsonb,$9) ON CONFLICT (user_id) DO NOTHING',[id,JSON.stringify({speed:0,damage:0,economy:0,magic:0}),JSON.stringify(['cookie_rainbow','cookie_giant']),JSON.stringify(['classic']),'[]','[]','[]',JSON.stringify(DAILY),today()]);}
-function boardRow(r,uid){return{id:'db_'+r.id,playerName:r.player_name,avatarId:r.avatar_id||'elf',badgeTitle:r.badge_title||'',modeLabel:r.mode_label,score:Number(r.score||0),wave:Number(r.wave||0),isPlayer:uid!==undefined&&Number(r.user_id)===Number(uid),dateLabel:new Date(r.created_at).toLocaleDateString('es-ES',{month:'short',day:'numeric'})};}
-function merge(a,b){return [...a,...b].sort((x,y)=>y.score-x.score).slice(0,10);}
-async function boards(env,uid){const g=await sql(env,'SELECT id,user_id,player_name,avatar_id,badge_title,mode_label,score,wave,created_at FROM public.leaderboard_scores ORDER BY score DESC,created_at ASC LIMIT 10');const w=await sql(env,'SELECT id,user_id,player_name,avatar_id,badge_title,mode_label,score,wave,created_at FROM public.leaderboard_scores WHERE created_at >= $1 ORDER BY score DESC,created_at ASC LIMIT 10',[weekStart()]);return{global:merge(g.map(r=>boardRow(r,uid)),GLOBAL_SEED),weekly:merge(w.map(r=>boardRow(r,uid)),WEEKLY_SEED)};}
-async function profile(env,id){await ensureProfile(env,id);const a=await sql(env,'SELECT u.display_name,gp.* FROM public.users u JOIN public.game_profiles gp ON gp.user_id=u.id WHERE u.id=$1 LIMIT 1',[id]);if(!a.length)throw Error('User not found');const r=a[0],day=today(),newDay=r.last_daily_reset!==day;let streak=Number(r.daily_streak||1),last=r.last_streak_date||day,claimed=!!r.streak_claimed_today;if(r.last_streak_date&&r.last_streak_date!==day){streak=r.last_streak_date===yesterday()?Math.max(1,streak+1):1;last=day;claimed=false;}const b=await boards(env,id);return{playerName:r.display_name,avatarId:r.avatar_id||'elf',chocolateCoins:Number(r.chocolate_coins||0),xp:Number(r.xp||0),totalPoints:Number(r.total_points||0),highestCampaignLevel:Number(r.highest_campaign_level||1),levelStars:parseJson(r.level_stars,{}),claimedWorldChests:parseJson(r.claimed_world_chests,[]),infiniteUnlocked:!!r.infinite_unlocked,skillRanks:parseJson(r.skill_ranks,{speed:0,damage:0,economy:0,magic:0}),unlockedCookies:parseJson(r.unlocked_cookies,['cookie_rainbow','cookie_giant']),equippedLegendaryId:r.equipped_legendary_id||'cookie_rainbow',unlockedElfSkins:parseJson(r.unlocked_elf_skins,['classic']),equippedElfSkin:r.equipped_elf_skin||'classic',unlockedEnemyCosmetics:parseJson(r.unlocked_enemy_cosmetics,[]),enabledEnemyCosmetics:parseJson(r.enabled_enemy_cosmetics,[]),unopenedGifts:Number(r.unopened_gifts||0),nextGiftThreshold:Number(r.next_gift_threshold||500),doubleDamageCharges:Number(r.double_damage_charges||0),adventClaimedDays:parseJson(r.advent_claimed_days,[]),dailyChallenges:newDay?DAILY:parseJson(r.daily_challenges,DAILY),dailyMysteryClaimed:newDay?false:!!r.daily_mystery_claimed,lastDailyReset:day,dailyStreak:streak,lastStreakDate:last,streakClaimedToday:claimed,unlockedBadges:parseJson(r.unlocked_badges,[]),equippedBadgeId:r.equipped_badge_id||'',dailyGrinchCompletedDate:r.daily_grinch_completed_date||'',globalLeaderboard:b.global,weeklyLeaderboard:b.weekly,counterattackWins:Number(r.counterattack_wins||0),totalMatchesPlayed:Number(r.total_matches_played||0)};}
-function validProfile(p){return p&&typeof p==='object'&&typeof p.playerName==='string'&&p.playerName.trim().length>=2&&p.playerName.trim().length<=24&&AVATARS.includes(p.avatarId)&&Number.isFinite(p.chocolateCoins)&&p.chocolateCoins>=0&&Number.isFinite(p.xp)&&p.xp>=0&&Number.isFinite(p.totalPoints)&&p.totalPoints>=0&&Number.isFinite(p.highestCampaignLevel)&&p.highestCampaignLevel>=1&&p.highestCampaignLevel<=50&&Array.isArray(p.unlockedCookies)&&Array.isArray(p.unlockedElfSkins)&&Array.isArray(p.adventClaimedDays)&&Array.isArray(p.dailyChallenges)&&p.skillRanks&&typeof p.skillRanks==='object';}
-async function saveProfile(env,id,p){const name=(p.playerName||'Guardián').trim().slice(0,24)||'Guardián',avatar=p.avatarId||'elf',unlocked=Array.isArray(p.unlockedBadges)?p.unlockedBadges:[],badge=unlocked.includes(p.equippedBadgeId)?p.equippedBadgeId:'',title=BADGES[badge]||'';await sql(env,'UPDATE public.users SET display_name=$2 WHERE id=$1',[id,name]);await sql(env,'UPDATE public.leaderboard_scores SET player_name=$2,avatar_id=$3,badge_title=$4 WHERE user_id=$1',[id,name,avatar,title]);await sql(env,'UPDATE public.game_profiles SET avatar_id=$2,chocolate_coins=$3,xp=$4,total_points=$5,highest_campaign_level=$6,level_stars=$7::jsonb,claimed_world_chests=$8::jsonb,infinite_unlocked=$9,skill_ranks=$10::jsonb,unlocked_cookies=$11::jsonb,equipped_legendary_id=$12,unlocked_elf_skins=$13::jsonb,equipped_elf_skin=$14,unlocked_enemy_cosmetics=$15::jsonb,enabled_enemy_cosmetics=$16::jsonb,unopened_gifts=$17,next_gift_threshold=$18,double_damage_charges=$19,advent_claimed_days=$20::jsonb,daily_challenges=$21::jsonb,daily_mystery_claimed=$22,last_daily_reset=$23,daily_streak=$24,last_streak_date=$25,streak_claimed_today=$26,unlocked_badges=$27::jsonb,equipped_badge_id=$28,daily_grinch_completed_date=$29,counterattack_wins=$30,total_matches_played=$31,updated_at=NOW() WHERE user_id=$1',[id,avatar,p.chocolateCoins,p.xp,p.totalPoints,p.highestCampaignLevel,JSON.stringify(p.levelStars||{}),JSON.stringify(p.claimedWorldChests||[]),!!p.infiniteUnlocked,JSON.stringify(p.skillRanks),JSON.stringify(p.unlockedCookies),p.equippedLegendaryId,JSON.stringify(p.unlockedElfSkins),p.equippedElfSkin,JSON.stringify(p.unlockedEnemyCosmetics||[]),JSON.stringify(p.enabledEnemyCosmetics||[]),p.unopenedGifts,p.nextGiftThreshold,p.doubleDamageCharges,JSON.stringify(p.adventClaimedDays),JSON.stringify(p.dailyChallenges),!!p.dailyMysteryClaimed,p.lastDailyReset,Math.max(1,Math.floor(p.dailyStreak||1)),p.lastStreakDate||today(),!!p.streakClaimedToday,JSON.stringify(unlocked),badge,p.dailyGrinchCompletedDate||'',p.counterattackWins,p.totalMatchesPlayed]);}
-async function register(req,env){const b=await body(req),name=userName(b.username),pass=String(b.password??'');if(!name)return{error:'El usuario debe tener entre 3 y 24 caracteres (letras, números, _ o -).',status:400};if(pass.length<6||pass.length>128)return{error:'La contraseña debe tener entre 6 y 128 caracteres.',status:400};if((await sql(env,'SELECT id FROM public.users WHERE username=$1 LIMIT 1',[name])).length)return{error:'Ese nombre de usuario ya está registrado.',status:409};const display=String(b.username).trim().slice(0,24)||name,hash=await hashPassword(pass),rows=await sql(env,'INSERT INTO public.users(uid,username,display_name,password_hash) VALUES($1,$2,$3,$4) RETURNING id,uid,username,display_name',['local:'+name,name,display,hash]);if(!rows.length)throw Error('Registration failed');await ensureProfile(env,Number(rows[0].id));return{token:await makeToken(rows[0],env),profile:await profile(env,Number(rows[0].id)),username:rows[0].display_name,status:201};}
-async function login(req,env){const b=await body(req),name=userName(b.username),pass=String(b.password??'');if(!name||!pass)return{error:'Usuario o contraseña incorrectos.',status:401};const rows=await sql(env,'SELECT id,uid,username,display_name,password_hash FROM public.users WHERE username=$1 LIMIT 1',[name]),u=rows[0];if(!u||!u.password_hash||!(await checkPassword(pass,u.password_hash)))return{error:'Usuario o contraseña incorrectos.',status:401};await ensureProfile(env,Number(u.id));return{token:await makeToken(u,env),profile:await profile(env,Number(u.id)),username:u.display_name,status:200};}
-async function score(env,id,b){const mode=typeof b.modeLabel==='string'?b.modeLabel:'',s=b.score,w=b.wave;if(!mode||typeof s!=='number'||!Number.isFinite(s)||typeof w!=='number'||!Number.isFinite(w)||s<0||w<1)return null;if(s>0){const r=await sql(env,'SELECT u.display_name,g.avatar_id,g.equipped_badge_id,g.unlocked_badges FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1',[id]);if(r.length){const p=r[0],unlocked=parseJson(p.unlocked_badges,[]),badge=unlocked.includes(p.equipped_badge_id)?p.equipped_badge_id:'';await sql(env,'INSERT INTO public.leaderboard_scores(user_id,player_name,avatar_id,badge_title,mode_label,score,wave) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,p.display_name||'Guardián',p.avatar_id||'elf',BADGES[badge]||'',mode.slice(0,60),Math.floor(s),Math.floor(w)]);}}return boards(env,id);}
-async function fetchHandler(req,env){const origin=req.headers.get('origin')||'',url=new URL(req.url);if(req.method==='OPTIONS'){if(!ORIGINS.has(origin))return new Response(null,{status:403});return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'Authorization,Content-Type','access-control-max-age':'86400','vary':'Origin'}});}if(origin&&!ORIGINS.has(origin))return json({error:'Origen no permitido.'},403,'');try{if(req.method==='GET'&&url.pathname==='/health'){await sql(env,'SELECT 1 AS ok');return json({ok:true,service:'cookie-defense-api'},200,origin);}if(req.method==='POST'&&url.pathname==='/api/auth/register'){const r=await register(req,env),status=r.status||201;delete r.status;return json(r,status,origin);}if(req.method==='POST'&&url.pathname==='/api/auth/login'){const r=await login(req,env),status=r.status||200;delete r.status;return json(r,status,origin);}if(req.method==='POST'&&url.pathname==='/api/auth/logout')return json({ok:true},200,origin);if(req.method==='GET'&&url.pathname==='/api/profile'){const s=await session(req,env);if(!s)return json({error:'Debes iniciar sesión para continuar.'},401,origin);const p=await profile(env,s.userId);return json({profile:p,username:p.playerName},200,origin);}if(req.method==='PUT'&&url.pathname==='/api/profile'){const s=await session(req,env);if(!s)return json({error:'Debes iniciar sesión para continuar.'},401,origin);const b=await body(req);if(!validProfile(b.profile))return json({error:'Datos de perfil inválidos.'},400,origin);await saveProfile(env,s.userId,b.profile);const p=await profile(env,s.userId);return json({profile:p,username:p.playerName},200,origin);}if(req.method==='GET'&&url.pathname==='/api/leaderboard')return json(await boards(env),200,origin);if(req.method==='POST'&&url.pathname==='/api/leaderboard'){const s=await session(req,env);if(!s)return json({error:'Debes iniciar sesión para continuar.'},401,origin);const b=await body(req),result=await score(env,s.userId,b);return result?json(result,200,origin):json({error:'Datos de puntuación inválidos.'},400,origin);}return json({error:'Ruta no encontrada.'},404,origin);}catch(e){if(e?.message==='PAYLOAD_TOO_LARGE')return json({error:'La solicitud es demasiado grande.'},413,origin);if(e?.message==='INVALID_JSON')return json({error:'Solicitud JSON inválida.'},400,origin);console.error('Cookie Defense API error:',e?.name||'Error',e?.message||'Unknown error');return json({error:'Error interno del servicio. Inténtalo de nuevo.'},500,origin);}}
-export default { fetch: fetchHandler };
+const BADGES = {first_blood:"Primer Guardián",untouchable:"Taller Intocable",star_collector:"Coleccionista Estelar",combo_master:"Maestro de Sinergias",ninja_raider:"Asaltante Ninja",cookie_baker:"Maestro Galletero",streak_hero:"Fiel al Polo",daily_champion:"Retador del Grinch"};
+let firebaseJwks = null;
+let firebaseJwksUntil = 0;
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function b64url(bytes) {
+ let s=""; for (const b of bytes) s+=String.fromCharCode(b);
+ return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+}
+function fromB64url(s) {
+ s=String(s).replace(/-/g,"+").replace(/_/g,"/"); s+="=".repeat((4-s.length%4)%4);
+ return Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+}
+function safeEqual(a,b) {
+ const x=enc.encode(String(a)),y=enc.encode(String(b)); if(x.length!==y.length)return false;
+ let d=0; for(let i=0;i<x.length;i++)d|=x[i]^y[i]; return d===0;
+}
+function parseJson(v,f) { if(v==null)return f; if(typeof v==="string"){try{return JSON.parse(v)}catch{return f}} return v; }
+function todayKey() { const d=new Date(); return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0"); }
+function yesterdayKey() { return new Date(Date.now()-86400000).toISOString().slice(0,10); }
+function startOfUtcWeek() { const d=new Date(),day=d.getUTCDay(); return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()-(day===0?6:day-1),0,0,0)).toISOString(); }
+
+function response(data,status,origin) {
+ const h=new Headers({"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","vary":"Origin"});
+ if(origin&&ORIGINS.has(origin)){h.set("access-control-allow-origin",origin);h.set("access-control-allow-methods","GET,POST,PUT,OPTIONS");h.set("access-control-allow-headers","Authorization,Content-Type");h.set("access-control-max-age","86400");}
+ return new Response(JSON.stringify(data),{status:status||200,headers:h});
+}
+async function readBody(req) {
+ const raw=await req.text(); if(raw.length>1100000)throw new Error("PAYLOAD_TOO_LARGE");
+ try{const v=JSON.parse(raw||"{}");if(!v||typeof v!=="object"||Array.isArray(v))throw new Error();return v;}catch{throw new Error("INVALID_JSON");}
+}
+function neonSqlUrl(connectionString) {
+ const u=new URL(connectionString); if(!u.hostname.endsWith(".neon.tech"))throw new Error("Invalid Neon host");
+ return "https://api."+u.hostname.slice(u.hostname.indexOf(".")+1)+"/sql";
+}
+async function sql(env,query,params=[]) {
+ if(!env.DATABASE_URL)throw new Error("Missing DATABASE_URL");
+ const res=await fetch(neonSqlUrl(env.DATABASE_URL),{method:"POST",headers:{"content-type":"application/json","accept":"application/json","Neon-Connection-String":env.DATABASE_URL},body:JSON.stringify({query,params})});
+ const raw=await res.text(); let data; try{data=JSON.parse(raw)}catch{throw new Error("Invalid database response")}
+ if(!res.ok||(data?.message&&!Array.isArray(data?.rows)))throw new Error("Database request failed");
+ return Array.isArray(data)?data:(Array.isArray(data?.rows)?data.rows:[]);
+}
+
+function hashPassword(password) {
+ const salt=randomBytes(16).toString("hex");
+ return salt+":"+scryptSync(password,salt,64).toString("hex");
+}
+function verifyPassword(password,storedHash) {
+ const parts=String(storedHash||"").split(":"); if(parts.length!==2||!/^[a-f0-9]{128}$/i.test(parts[1]))return false;
+ const expected=Buffer.from(parts[1],"hex"),actual=scryptSync(password,parts[0],64);
+ return expected.length===actual.length&&timingSafeEqual(expected,actual);
+}
+async function hmac(value,secret) {
+ if(!secret||secret.length<32)throw new Error("SESSION_SECRET must contain at least 32 characters");
+ const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ return b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(value))));
+}
+async function createLocalToken(user,env) {
+ const p={userId:Number(user.id),uid:String(user.uid),displayName:String(user.display_name),exp:Date.now()+SESSION_MS};
+ const encoded=b64url(enc.encode(JSON.stringify(p)));
+ return "local."+encoded+"."+await hmac(encoded,env.SESSION_SECRET);
+}
+async function verifyLocalToken(token,env) {
+ const parts=String(token||"").split("."); if(parts.length!==3||parts[0]!=="local")return null;
+ try {
+  if(!safeEqual(await hmac(parts[1],env.SESSION_SECRET),parts[2]))return null;
+  const p=JSON.parse(dec.decode(fromB64url(parts[1])));
+  return Number.isInteger(p.userId)&&p.userId>0&&p.uid&&Number.isFinite(p.exp)&&p.exp>Date.now()?p:null;
+ } catch{return null;}
+}
+async function getFirebaseJwk(kid) {
+ if(!firebaseJwks||Date.now()>=firebaseJwksUntil){
+  const res=await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",{headers:{accept:"application/json"}});
+  if(!res.ok)throw new Error("Firebase signing keys unavailable");
+  const data=await res.json(); firebaseJwks=Array.isArray(data.keys)?data.keys:[];
+  const m=(res.headers.get("cache-control")||"").match(/max-age=(\d+)/i);
+  firebaseJwksUntil=Date.now()+Math.min(3600,Math.max(300,Number(m?.[1]||3600)))*1000;
+ }
+ return firebaseJwks.find(k=>k.kid===kid)||null;
+}
+async function verifyFirebaseIdToken(token) {
+ const parts=String(token||"").split("."); if(parts.length!==3)throw new Error("Invalid Firebase token");
+ let header,claims; try{header=JSON.parse(dec.decode(fromB64url(parts[0])));claims=JSON.parse(dec.decode(fromB64url(parts[1])));}catch{throw new Error("Invalid Firebase token");}
+ const now=Math.floor(Date.now()/1000);
+ if(header.alg!=="RS256"||!header.kid||claims.aud!==FIREBASE_PROJECT_ID||claims.iss!==FIREBASE_ISSUER||
+  typeof claims.sub!=="string"||!claims.sub||claims.sub.length>128||!Number.isFinite(claims.exp)||claims.exp<=now||
+  !Number.isFinite(claims.iat)||claims.iat>now+300||!Number.isFinite(claims.auth_time)||claims.auth_time>now+300)
+  throw new Error("Firebase token claims rejected");
+ const jwk=await getFirebaseJwk(header.kid); if(!jwk){firebaseJwks=null;throw new Error("Unknown Firebase signing key");}
+ const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
+ const ok=await crypto.subtle.verify({name:"RSASSA-PKCS1-v1_5"},key,fromB64url(parts[2]),enc.encode(parts[0]+"."+parts[1]));
+ if(!ok||(claims.user_id&&claims.user_id!==claims.sub))throw new Error("Firebase token signature rejected");
+ return claims;
+}
+
+async function ensureProfileRow(env,id) {
+ const q="INSERT INTO public.game_profiles (user_id,chocolate_coins,xp,total_points,highest_campaign_level,level_stars,claimed_world_chests,infinite_unlocked,skill_ranks,unlocked_cookies,equipped_legendary_id,unlocked_elf_skins,equipped_elf_skin,unlocked_enemy_cosmetics,enabled_enemy_cosmetics,unopened_gifts,next_gift_threshold,double_damage_charges,advent_claimed_days,daily_challenges,daily_mystery_claimed,last_daily_reset,daily_streak,last_streak_date,streak_claimed_today,unlocked_badges,equipped_badge_id,daily_grinch_completed_date,counterattack_wins,total_matches_played) "+
+ "VALUES ($1,350,220,0,1,'{}'::jsonb,'[]'::jsonb,false,$2::jsonb,$3::jsonb,'cookie_rainbow',$4::jsonb,'classic','[]'::jsonb,'[]'::jsonb,1,500,0,'[]'::jsonb,$5::jsonb,false,$6,1,$6,false,'[]'::jsonb,'','',0,0) ON CONFLICT (user_id) DO NOTHING";
+ await sql(env,q,[id,JSON.stringify({speed:0,damage:0,economy:0,magic:0}),JSON.stringify(["cookie_rainbow","cookie_giant"]),JSON.stringify(["classic"]),JSON.stringify(DAILY),todayKey()]);
+}
+async function getOrCreateFirebaseUser(env,claims) {
+ const uid=claims.sub,email=typeof claims.email==="string"?claims.email:"";
+ const display=(typeof claims.name==="string"&&claims.name)||email.split("@")[0]||"Guardián";
+ const base=(display||email.split("@")[0]||"guardian").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,18)||"guardian";
+ const username="g_"+uid.slice(0,12).toLowerCase();
+ const q="INSERT INTO public.users(uid,username,display_name,email) VALUES($1,$2,$3,$4) ON CONFLICT (uid) DO UPDATE SET email=EXCLUDED.email,display_name=EXCLUDED.display_name RETURNING id,uid,username,display_name";
+ const rows=await sql(env,q,[uid,username,display||base,email]); if(!rows.length)throw new Error("Firebase user upsert failed");
+ await ensureProfileRow(env,Number(rows[0].id)); return rows[0];
+}
+async function authenticateRequest(req,env) {
+ const m=(req.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i); if(!m)return null;
+ const token=m[1].trim();
+ if(token.startsWith("local.")){const p=await verifyLocalToken(token,env);return p?{userId:p.userId,uid:p.uid,displayName:p.displayName,kind:"local"}:null;}
+ try{const claims=await verifyFirebaseIdToken(token),user=await getOrCreateFirebaseUser(env,claims);return{userId:Number(user.id),uid:user.uid,displayName:user.display_name,kind:"firebase"};}catch{return null;}
+}
+
+async function registerUser(env,b) {
+ const username=typeof b.username==="string"?b.username.trim():"",password=typeof b.password==="string"?b.password:"";
+ if(!/^[a-zA-Z0-9_-]{3,24}$/.test(username))return{status:400,data:{error:"El usuario debe tener entre 3 y 24 caracteres (letras, números, _ o -)."}};
+ if(password.length<6||password.length>128)return{status:400,data:{error:"La contraseña debe tener al menos 6 caracteres."}};
+ const normalized=username.toLowerCase();
+ const exists=await sql(env,"SELECT id FROM public.users WHERE username=$1 LIMIT 1",[normalized]);
+ if(exists.length)return{status:409,data:{error:"Ese nombre de usuario ya está registrado."}};
+ const q="INSERT INTO public.users(uid,username,display_name,password_hash) VALUES($1,$2,$3,$4) ON CONFLICT (username) DO NOTHING RETURNING id,uid,username,display_name";
+ const rows=await sql(env,q,["local:"+normalized,normalized,username,hashPassword(password)]);
+ if(!rows.length)return{status:409,data:{error:"Ese nombre de usuario ya está registrado."}};
+ await ensureProfileRow(env,Number(rows[0].id));
+ return{status:201,data:{token:await createLocalToken(rows[0],env),profile:await getFullProfile(env,Number(rows[0].id)),username:rows[0].display_name}};
+}
+async function loginUser(env,b) {
+ const username=typeof b.username==="string"?b.username.trim().toLowerCase():"",password=typeof b.password==="string"?b.password:"";
+ if(!username||!password)return{status:401,data:{error:"Usuario o contraseña incorrectos."}};
+ const rows=await sql(env,"SELECT id,uid,username,display_name,password_hash FROM public.users WHERE username=$1 LIMIT 1",[username]),user=rows[0];
+ if(!user||!user.password_hash||!verifyPassword(password,user.password_hash))return{status:401,data:{error:"Usuario o contraseña incorrectos."}};
+ await ensureProfileRow(env,Number(user.id));
+ return{status:200,data:{token:await createLocalToken(user,env),profile:await getFullProfile(env,Number(user.id)),username:user.display_name}};
+}
+function boardRow(r,uid) {
+ return{id:"db_"+r.id,playerName:r.player_name,avatarId:r.avatar_id||"elf",badgeTitle:r.badge_title||"",modeLabel:r.mode_label,score:Number(r.score),wave:Number(r.wave),isPlayer:uid!==undefined&&Number(r.user_id)===Number(uid),dateLabel:new Date(r.created_at).toLocaleDateString("es-ES",{month:"short",day:"numeric"})};
+}
+function mergeSeed(live,seed){return[...live,...seed].sort((a,b)=>b.score-a.score).slice(0,10);}
+async function getLeaderboards(env,uid) {
+ const g=await sql(env,"SELECT id,user_id,player_name,avatar_id,badge_title,mode_label,score,wave,created_at FROM public.leaderboard_scores ORDER BY score DESC LIMIT 10");
+ const w=await sql(env,"SELECT id,user_id,player_name,avatar_id,badge_title,mode_label,score,wave,created_at FROM public.leaderboard_scores WHERE created_at >= $1 ORDER BY score DESC LIMIT 10",[startOfUtcWeek()]);
+ return{global:mergeSeed(g.map(r=>boardRow(r,uid)),GLOBAL_SEED),weekly:mergeSeed(w.map(r=>boardRow(r,uid)),WEEKLY_SEED)};
+}
+async function getFullProfile(env,id) {
+ await ensureProfileRow(env,id);
+ const rows=await sql(env,"SELECT u.display_name,gp.* FROM public.users u JOIN public.game_profiles gp ON gp.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
+ if(!rows.length)throw new Error("Usuario no encontrado");
+ const r=rows[0],today=todayKey(),newDay=r.last_daily_reset!==today;
+ let dailyStreak=Number(r.daily_streak||1),lastStreakDate=r.last_streak_date||today,streakClaimedToday=!!r.streak_claimed_today;
+ if(r.last_streak_date&&r.last_streak_date!==today){dailyStreak=r.last_streak_date===yesterdayKey()?Math.max(1,dailyStreak+1):1;lastStreakDate=today;streakClaimedToday=false;}
+ const boards=await getLeaderboards(env,id);
+ return{
+  playerName:r.display_name,avatarId:r.avatar_id||"elf",chocolateCoins:Number(r.chocolate_coins),xp:Number(r.xp),totalPoints:Number(r.total_points),
+  highestCampaignLevel:Number(r.highest_campaign_level),levelStars:parseJson(r.level_stars,{}),claimedWorldChests:parseJson(r.claimed_world_chests,[]),
+  infiniteUnlocked:!!r.infinite_unlocked,skillRanks:parseJson(r.skill_ranks,{speed:0,damage:0,economy:0,magic:0}),
+  unlockedCookies:parseJson(r.unlocked_cookies,["cookie_rainbow","cookie_giant"]),equippedLegendaryId:r.equipped_legendary_id||"cookie_rainbow",
+  unlockedElfSkins:parseJson(r.unlocked_elf_skins,["classic"]),equippedElfSkin:r.equipped_elf_skin||"classic",
+  unlockedEnemyCosmetics:parseJson(r.unlocked_enemy_cosmetics,[]),enabledEnemyCosmetics:parseJson(r.enabled_enemy_cosmetics,[]),
+  unopenedGifts:Number(r.unopened_gifts),nextGiftThreshold:Number(r.next_gift_threshold),doubleDamageCharges:Number(r.double_damage_charges),
+  adventClaimedDays:parseJson(r.advent_claimed_days,[]),dailyChallenges:newDay?DAILY:parseJson(r.daily_challenges,DAILY),
+  dailyMysteryClaimed:newDay?false:!!r.daily_mystery_claimed,lastDailyReset:today,dailyStreak,lastStreakDate,streakClaimedToday,
+  unlockedBadges:parseJson(r.unlocked_badges,[]),equippedBadgeId:r.equipped_badge_id||"",dailyGrinchCompletedDate:r.daily_grinch_completed_date||"",
+  globalLeaderboard:boards.global,weeklyLeaderboard:boards.weekly,counterattackWins:Number(r.counterattack_wins),totalMatchesPlayed:Number(r.total_matches_played)
+ };
+}
+function validProfile(p) {
+ return!!p&&typeof p.playerName==="string"&&p.playerName.trim().length>=2&&p.playerName.trim().length<=24&&AVATARS.includes(p.avatarId)&&
+ Number.isFinite(p.chocolateCoins)&&p.chocolateCoins>=0&&Number.isFinite(p.xp)&&p.xp>=0&&Number.isFinite(p.totalPoints)&&p.totalPoints>=0&&
+ Number.isFinite(p.highestCampaignLevel)&&p.highestCampaignLevel>=1&&p.highestCampaignLevel<=50&&Array.isArray(p.unlockedCookies)&&
+ Array.isArray(p.unlockedElfSkins)&&Array.isArray(p.adventClaimedDays)&&Array.isArray(p.dailyChallenges)&&typeof p.skillRanks==="object"&&p.skillRanks!==null&&
+ (p.levelStars===undefined||(typeof p.levelStars==="object"&&p.levelStars!==null))&&
+ (p.claimedWorldChests===undefined||Array.isArray(p.claimedWorldChests))&&
+ (p.unlockedBadges===undefined||Array.isArray(p.unlockedBadges))&&
+ (p.dailyStreak===undefined||(Number.isFinite(p.dailyStreak)&&p.dailyStreak>=1));
+}
+async function saveFullProfile(env,id,p) {
+ const name=(p.playerName||"Guardián").trim().slice(0,24)||"Guardián",avatar=p.avatarId||"elf";
+ const unlocked=Array.isArray(p.unlockedBadges)?p.unlockedBadges:[],badgeId=typeof p.equippedBadgeId==="string"?p.equippedBadgeId:"";
+ const badgeTitle=unlocked.includes(badgeId)?(BADGES[badgeId]||""):"";
+ await sql(env,"UPDATE public.users SET display_name=$2 WHERE id=$1",[id,name]);
+ await sql(env,"UPDATE public.leaderboard_scores SET player_name=$2,avatar_id=$3,badge_title=$4 WHERE user_id=$1",[id,name,avatar,badgeTitle]);
+ const q="UPDATE public.game_profiles SET avatar_id=$2,chocolate_coins=$3,xp=$4,total_points=$5,highest_campaign_level=$6,"+
+ "level_stars=$7::jsonb,claimed_world_chests=$8::jsonb,infinite_unlocked=$9,skill_ranks=$10::jsonb,unlocked_cookies=$11::jsonb,"+
+ "equipped_legendary_id=$12,unlocked_elf_skins=$13::jsonb,equipped_elf_skin=$14,unlocked_enemy_cosmetics=$15::jsonb,"+
+ "enabled_enemy_cosmetics=$16::jsonb,unopened_gifts=$17,next_gift_threshold=$18,double_damage_charges=$19,advent_claimed_days=$20::jsonb,"+
+ "daily_challenges=$21::jsonb,daily_mystery_claimed=$22,last_daily_reset=$23,daily_streak=$24,last_streak_date=$25,streak_claimed_today=$26,"+
+ "unlocked_badges=$27::jsonb,equipped_badge_id=$28,daily_grinch_completed_date=$29,counterattack_wins=$30,total_matches_played=$31,updated_at=NOW() WHERE user_id=$1";
+ await sql(env,q,[id,avatar,p.chocolateCoins,p.xp,p.totalPoints,p.highestCampaignLevel,JSON.stringify(p.levelStars||{}),JSON.stringify(p.claimedWorldChests||[]),
+ !!p.infiniteUnlocked,JSON.stringify(p.skillRanks),JSON.stringify(p.unlockedCookies),p.equippedLegendaryId,JSON.stringify(p.unlockedElfSkins),
+ p.equippedElfSkin,JSON.stringify(p.unlockedEnemyCosmetics||[]),JSON.stringify(p.enabledEnemyCosmetics||[]),p.unopenedGifts,p.nextGiftThreshold,
+ p.doubleDamageCharges,JSON.stringify(p.adventClaimedDays),JSON.stringify(p.dailyChallenges),!!p.dailyMysteryClaimed,p.lastDailyReset,
+ Math.max(1,Math.floor(p.dailyStreak||1)),p.lastStreakDate||todayKey(),!!p.streakClaimedToday,JSON.stringify(unlocked),
+ unlocked.includes(badgeId)?badgeId:"",p.dailyGrinchCompletedDate||"",p.counterattackWins||0,p.totalMatchesPlayed||0]);
+}
+async function recordScore(env,id,b) {
+ const mode=typeof b.modeLabel==="string"?b.modeLabel:"",score=b.score,wave=b.wave;
+ if(!mode||typeof score!=="number"||!Number.isFinite(score)||typeof wave!=="number"||!Number.isFinite(wave)||score<0||wave<1)return null;
+ if(score>0){
+  const rows=await sql(env,"SELECT u.display_name,g.avatar_id,g.equipped_badge_id,g.unlocked_badges FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
+  if(rows.length){const p=rows[0],unlocked=parseJson(p.unlocked_badges,[]),badge=unlocked.includes(p.equipped_badge_id)?(BADGES[p.equipped_badge_id]||""):"";
+   await sql(env,"INSERT INTO public.leaderboard_scores(user_id,player_name,avatar_id,badge_title,mode_label,score,wave) VALUES($1,$2,$3,$4,$5,$6,$7)",[id,p.display_name||"Guardián",p.avatar_id||"elf",badge,mode.slice(0,60),Math.floor(score),Math.floor(wave)]);
+  }
+ }
+ return getLeaderboards(env,id);
+}
+
+async function handle(req,env) {
+ const origin=req.headers.get("origin")||"",url=new URL(req.url);
+ if(req.method==="OPTIONS"){
+  if(!ORIGINS.has(origin))return new Response(null,{status:403});
+  return new Response(null,{status:204,headers:{"access-control-allow-origin":origin,"access-control-allow-methods":"GET,POST,PUT,OPTIONS","access-control-allow-headers":"Authorization,Content-Type","access-control-max-age":"86400","vary":"Origin"}});
+ }
+ if(origin&&!ORIGINS.has(origin))return response({error:"Origen no permitido."},403,"");
+ try{
+  if(req.method==="GET"&&url.pathname==="/health"){await sql(env,"SELECT 1 AS ok");return response({ok:true,service:"cookie-defense-api"},200,origin);}
+  if(req.method==="POST"&&url.pathname==="/api/auth/register"){const r=await registerUser(env,await readBody(req));return response(r.data,r.status,origin);}
+  if(req.method==="POST"&&url.pathname==="/api/auth/login"){const r=await loginUser(env,await readBody(req));return response(r.data,r.status,origin);}
+  if(req.method==="POST"&&url.pathname==="/api/auth/firebase"){
+   const user=await authenticateRequest(req,env);
+   if(!user||user.kind!=="firebase")return response({error:"No se pudo validar la sesión."},401,origin);
+   return response({profile:await getFullProfile(env,user.userId),username:user.displayName},200,origin);
+  }
+  if(req.method==="POST"&&url.pathname==="/api/auth/logout")return response({ok:true},200,origin);
+  if(req.method==="GET"&&url.pathname==="/api/profile"){
+   const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);
+   return response({profile:await getFullProfile(env,user.userId)},200,origin);
+  }
+  if(req.method==="PUT"&&url.pathname==="/api/profile"){
+   const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);
+   const b=await readBody(req);if(!validProfile(b.profile))return response({error:"Datos de perfil inválidos."},400,origin);
+   await saveFullProfile(env,user.userId,b.profile);return response({profile:await getFullProfile(env,user.userId)},200,origin);
+  }
+  if(req.method==="GET"&&url.pathname==="/api/leaderboard")return response(await getLeaderboards(env),200,origin);
+  if(req.method==="POST"&&url.pathname==="/api/leaderboard"){
+   const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);
+   const result=await recordScore(env,user.userId,await readBody(req));
+   return result?response(result,200,origin):response({error:"Datos de puntuación inválidos."},400,origin);
+  }
+  return response({error:"Ruta no encontrada."},404,origin);
+ }catch(error){
+  if(error?.message==="PAYLOAD_TOO_LARGE")return response({error:"La solicitud es demasiado grande."},413,origin);
+  if(error?.message==="INVALID_JSON")return response({error:"Solicitud JSON inválida."},400,origin);
+  console.error("Cookie Defense API error:",error?.name||"Error",error?.message||"Unknown error");
+  return response({error:"Error interno del servicio. Inténtalo de nuevo."},500,origin);
+ }
+}
+export default {fetch:handle};

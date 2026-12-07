@@ -1,83 +1,60 @@
 # Cookie Defense: Holiday Siege — NERIUM
 
-Versión web preparada para **Firebase Hosting (Spark)**, con autenticación en **Firebase Authentication** y almacenamiento de cuentas, perfiles, progreso y clasificaciones en **Neon PostgreSQL**.
+Versión web con alojamiento y API en **Netlify** y cuentas/progreso en **Neon PostgreSQL**. Firebase y Cloudflare no forman parte del despliegue.
 
 ## Arquitectura
 
-- **Firebase Hosting:** publica los archivos estáticos de Vite en `dist/`, en un sitio exclusivo para Cookie Defense.
-- **GitHub Actions:** compila y publica automáticamente al recibir cambios en `main`. Las solicitudes de cambio solo compilan y verifican; no publican en producción.
-- **Firebase Authentication:** proyecto `vernal-pilot-vbpf3`; gestiona Google y correo/contraseña.
-- **Neon Data API:** expone PostgreSQL mediante REST y valida los ID tokens de Firebase usando su JWKS.
-- **Neon PostgreSQL:** conserva `users`, `game_profiles` y `leaderboard_scores`. Las políticas RLS restringen las filas privadas al UID autenticado; las vistas públicas solo exponen nombres y clasificación.
+- **GitHub:** repositorio y origen de los despliegues automáticos.
+- **Netlify Free:** sirve los archivos estáticos de Vite y ejecuta la función segura de API bajo el mismo dominio.
+- **Neon PostgreSQL:** almacena usuarios, hashes de contraseñas, perfiles, progreso y clasificaciones.
+- **Autenticación del juego:** nombre de usuario y contraseña, sin exigir correo electrónico. Las contraseñas se derivan con scrypt y nunca se guardan en texto legible.
+- **Sesión:** cookie HttpOnly, Secure y SameSite=Lax, firmada con SESSION_SECRET.
 
-No se utiliza Cloudflare ni un servidor Express en producción. Los archivos `worker/`, `wrangler.jsonc` y `server.ts` se conservan como material de desarrollo anterior, pero Firebase Hosting no los ejecuta.
+No se envía DATABASE_URL al navegador. Solo la función de Netlify puede conectarse a Neon.
 
-## Configuración única de Firebase Hosting
+## Despliegue inicial
 
-Proyecto Firebase: `vernal-pilot-vbpf3`.
+1. En Netlify, importa el repositorio canaltelegram666-afk/juegosneriumchannel.
+2. Configura el directorio base como cookie-defense_-holiday-siege.
+3. Netlify leerá netlify.toml, ejecutará npm run build y publicará dist/ junto con netlify/functions/api.mts.
+4. En la configuración del sitio → Environment variables, añade:
+   - DATABASE_URL: cadena de conexión de Neon para la base cookie_defense. Usa el endpoint pooled y el rol cookie_defense_owner. No la añadas al repositorio ni a variables VITE_.
+   - SESSION_SECRET: secreto aleatorio de al menos 32 caracteres. No lo compartas ni lo guardes en el código.
+5. Activa los despliegues automáticos desde la rama main.
 
-Site ID propuesto para Cookie Defense: `nerium-cookie-defense-vbpf3`
-
-URL prevista: `https://nerium-cookie-defense-vbpf3.web.app`
-
-El ID todavía debe crearse desde Firebase Console. No se debe desplegar hasta que exista el sitio.
-
-1. Abre Firebase Console → proyecto `vernal-pilot-vbpf3` → Hosting → **Add another site**.
-2. Crea el sitio con el ID exacto `nerium-cookie-defense-vbpf3`. Si Firebase informa que no está disponible, elige otro ID y actualiza la asignación del destino `cookie-defense` en `.firebaserc` antes de publicar.
-3. En Google Cloud Console → IAM y administración → Cuentas de servicio, crea una cuenta de servicio dedicada para GitHub Actions. Asígnale estos roles en el proyecto:
-   - **Firebase Hosting Admin** (`roles/firebasehosting.admin`)
-   - **Service Usage API Keys Viewer** (`roles/serviceusage.apiKeysViewer`)
-4. Genera una clave JSON para esa cuenta de servicio.
-5. En GitHub → repositorio `canaltelegram666-afk/juegosneriumchannel` → Settings → Secrets and variables → Actions → New repository secret, crea:
-   - Nombre: `FIREBASE_SERVICE_ACCOUNT_VERNAL_PILOT_VBPF3`
-   - Valor: el contenido completo del archivo JSON.
-
-La clave JSON es secreta: no la subas al repositorio ni la pegues en chats, incidencias o archivos del juego. Solo debe guardarse como secreto de GitHub.
-
-## Activar el inicio de sesión en el nuevo dominio
-
-En Firebase Console → Authentication → Settings → Authorized domains, añade `nerium-cookie-defense-vbpf3.web.app`. Mantén también `vernal-pilot-vbpf3.firebaseapp.com` y los dominios que ya utilizas.
-
-La URL nueva ya está incluida en la lista CORS de Neon Data API.
-
-## Publicación automática (sin comandos)
-
-El workflow `.github/workflows/cookie-defense-build.yml` está preparado para:
-
-- Compilar el juego en cada solicitud de cambio (Pull Request).
-- Publicar automáticamente en el canal `live` del sitio `cookie-defense` cuando se integren cambios en `main`.
-- Permitir un lanzamiento manual desde GitHub → Actions → **Cookie Defense build and deploy** → Run workflow.
-
-Después de completar la configuración única anterior, ejecuta una vez **Run workflow** desde GitHub para la primera publicación. A partir de ahí, cualquier cambio del juego que llegue a `main` se publica automáticamente. No hace falta estar delante del PC.
-
-Si el secreto de GitHub todavía no existe, el workflow compilará el juego, pero omitirá el paso de publicación y mostrará un aviso.
-
-No actualices el proyecto a Blaze ni crees un backend de App Hosting. Esta aplicación usa Firebase Hosting clásico para archivos estáticos.
+La función expone /api/auth/register, /api/auth/login, /api/auth/logout, /api/profile, /api/leaderboard y /api/health.
 
 ## Neon
 
-Proyecto: `COOKIE-DEFENSE-HOLIDAY-SIEGE` (`divine-waterfall-23656605`)
+Proyecto: COOKIE-DEFENSE-HOLIDAY-SIEGE (divine-waterfall-23656605)
 
-- Región: `aws-eu-west-2`
-- Rama: `main` (`br-rough-lab-bj9ai98q`)
-- Base de datos: `cookie_defense`
-- Data API: habilitada con Firebase Authentication como proveedor JWT externo.
-- JWKS: `https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`
-- Audience: `vernal-pilot-vbpf3`
+- Región: aws-eu-west-2
+- Rama: main (br-rough-lab-bj9ai98q)
+- Base de datos: cookie_defense
+- Tablas principales: users, game_profiles, leaderboard_scores
+- Los usuarios nuevos se guardan con uid = local:<username> y un hash scrypt en users.password_hash.
 
-La API usa el claim firmado `firebase.sign_in_provider` para seleccionar los roles PostgreSQL `password` y `google.com`. RLS vincula cada fila privada al claim `sub` del ID token mediante `public.current_firebase_uid()`. La tabla de usuarios no se expone públicamente; la vista `public_usernames` solo permite comprobar disponibilidad de nombres y `public_leaderboard` muestra únicamente datos de clasificación.
+La base actual no contiene cuentas de jugadores; por eso esta transición no necesita migrar usuarios existentes. El juego conserva sus perfiles, monedas, niveles, mejoras y clasificaciones.
 
-La URL de Neon Data API es pública y está configurada en `src/utils/apiClient.ts`. No es una contraseña. Las credenciales de Neon no se incluyen en el frontend. No se necesita `DATABASE_URL` ni `SESSION_SECRET`.
+## Cuenta y recuperación
 
-## Desarrollo local
+El registro no solicita correo electrónico. Por tanto, no hay recuperación automática por email; si alguien pierde su contraseña, será necesario establecer un proceso de recuperación administrativo antes de producción.
 
-```bash
-npm install
-npm run dev
-```
+El inicio con Google se retira junto con Firebase. El acceso disponible en esta versión es usuario y contraseña.
 
-El acceso a Neon desde `localhost:5173` está permitido por la configuración CORS de la Data API.
+## Desarrollo
 
-## Alcance
+- Instala dependencias con npm install.
+- Inicia el servidor de desarrollo de Vite con npm run dev.
 
-Se mantiene el juego original: componentes, arte, sonidos, niveles, torres, mejoras, progresión y reglas. El cambio sustituye las rutas del servidor por consultas autenticadas a Neon Data API, sin cambiar las mecánicas ni las pantallas.
+Variables locales en .env:
+- DATABASE_URL
+- SESSION_SECRET
+
+No uses credenciales reales en archivos versionados.
+
+## Actualizaciones
+
+Netlify publica automáticamente los cambios integrados en main. GitHub Actions ejecuta además la comprobación de TypeScript y la compilación en cada Pull Request y actualización de la rama principal.
+
+El resto de los juegos se migrará por separado, conservando su propio proyecto/base de datos Neon y comprobando cada juego antes de pasar al siguiente.

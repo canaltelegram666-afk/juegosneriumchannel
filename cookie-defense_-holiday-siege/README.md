@@ -1,60 +1,59 @@
 # Cookie Defense: Holiday Siege — NERIUM
 
-Versión web con alojamiento y API en **Netlify** y cuentas/progreso en **Neon PostgreSQL**. Firebase y Cloudflare no forman parte del despliegue.
+## Despliegue
+
+El juego se publica como sitio estático dentro de GitHub Pages, en:
+
+`https://canaltelegram666-afk.github.io/juegosneriumchannel/cookie-defense/`
+
+La aplicación React/Vite se compila durante GitHub Actions. El navegador no recibe credenciales de Neon.
 
 ## Arquitectura
 
-- **GitHub:** repositorio y origen de los despliegues automáticos.
-- **Netlify Free:** sirve los archivos estáticos de Vite y ejecuta la función segura de API bajo el mismo dominio.
-- **Neon PostgreSQL:** almacena usuarios, hashes de contraseñas, perfiles, progreso y clasificaciones.
-- **Autenticación del juego:** nombre de usuario y contraseña, sin exigir correo electrónico. Las contraseñas se derivan con scrypt y nunca se guardan en texto legible.
-- **Sesión:** cookie HttpOnly, Secure y SameSite=Lax, firmada con SESSION_SECRET.
+- **GitHub Pages:** sirve la web estática de NERIUM y Cookie Defense.
+- **Cloudflare Worker (`cookie-defense-api`):** API de registro, inicio de sesión, perfiles y clasificaciones.
+- **Neon PostgreSQL:** almacena cuentas, hashes de contraseñas, progreso y puntuaciones.
+- **Sesión:** token firmado por el Worker y guardado en `sessionStorage`; sobrevive a recargas de la pestaña y se elimina al cerrar la pestaña o cerrar sesión.
+- **Contraseñas:** PBKDF2-SHA-256 con salt aleatorio. Nunca se guardan en texto legible.
 
-No se envía DATABASE_URL al navegador. Solo la función de Netlify puede conectarse a Neon. El rol cookie_defense_app tiene permisos de lectura, alta y actualización limitados a las tablas del juego; las políticas RLS no permiten acceso anónimo.
+## Endpoints
 
-## Despliegue inicial
+- `GET /health`
+- `POST /api/auth/register`
+- `POST /api/auth/login`
+- `POST /api/auth/logout`
+- `GET /api/profile`
+- `PUT /api/profile`
+- `GET /api/leaderboard`
+- `POST /api/leaderboard`
 
-1. En Netlify, importa el repositorio canaltelegram666-afk/juegosneriumchannel.
-2. Configura el directorio base como cookie-defense_-holiday-siege.
-3. Netlify leerá netlify.toml, ejecutará npm run build y publicará dist/ junto con netlify/functions/api.mts.
-4. En la configuración del sitio → Environment variables, añade:
-   - DATABASE_URL: cadena de conexión de Neon para la base cookie_defense. Usa el endpoint pooled y el rol cookie_defense_app. No la añadas al repositorio ni a variables VITE_.
-   - SESSION_SECRET: secreto aleatorio de al menos 32 caracteres. No lo compartas ni lo guardes en el código.
-5. Activa los despliegues automáticos desde la rama main.
+## Secretos del Worker
 
-La función expone /api/auth/register, /api/auth/login, /api/auth/logout, /api/profile, /api/leaderboard y /api/health.
+Configurar exclusivamente como secretos de Cloudflare:
 
-## Neon
+- `DATABASE_URL`: conexión de Neon a la base `cookie_defense`.
+- `SESSION_SECRET`: secreto aleatorio de al menos 32 caracteres.
 
-Proyecto: COOKIE-DEFENSE-HOLIDAY-SIEGE (divine-waterfall-23656605)
+No añadas estos valores al repositorio ni a variables `VITE_*`.
 
-- Región: aws-eu-west-2
-- Rama: main (br-rough-lab-bj9ai98q)
-- Base de datos: cookie_defense
-- Tablas principales: users, game_profiles, leaderboard_scores
-- Los usuarios nuevos se guardan con uid = local:<username> y un hash scrypt en users.password_hash.
+## GitHub Pages
 
-La base actual no contiene cuentas de jugadores; por eso esta transición no necesita migrar usuarios existentes. El juego conserva sus perfiles, monedas, niveles, mejoras y clasificaciones.
+El workflow `.github/workflows/deploy-pages.yml` compila Cookie Defense y publica en un mismo sitio:
 
-## Cuenta y recuperación
+- `/` — menú de NERIUM
+- `/flor/` — Flor de la Muerte
+- `/mascota/` — Dragón del Grupo
+- `/cookie-defense/` — Cookie Defense
 
-El registro no solicita correo electrónico. Por tanto, no hay recuperación automática por email; si alguien pierde su contraseña, será necesario establecer un proceso de recuperación administrativo antes de producción.
+La primera vez, en GitHub abre **Settings → Pages** y selecciona **GitHub Actions** como fuente de publicación. Después, cada push a `main` publica el sitio automáticamente.
 
-El inicio con Google se retira junto con Firebase. El acceso disponible en esta versión es usuario y contraseña.
+## Desarrollo local
 
-## Desarrollo
+Desde esta carpeta:
 
-- Instala dependencias con npm install.
-- Inicia el servidor de desarrollo de Vite con npm run dev.
+- `npm install`
+- `npm run lint`
+- `npm run build`
+- `npm run dev`
 
-Variables locales en .env:
-- DATABASE_URL
-- SESSION_SECRET
-
-No uses credenciales reales en archivos versionados.
-
-## Actualizaciones
-
-Netlify publica automáticamente los cambios integrados en main. GitHub Actions ejecuta además la comprobación de TypeScript y la compilación en cada Pull Request y actualización de la rama principal.
-
-El resto de los juegos se migrará por separado, conservando su propio proyecto/base de datos Neon y comprobando cada juego antes de pasar al siguiente.
+En local, la aplicación utiliza el Worker configurado en `VITE_API_BASE_URL` o la URL de producción por defecto. El Worker permite también el origen local `http://localhost:5173`.

@@ -4,7 +4,7 @@ Versión web preparada para **Firebase Hosting (Spark)**, con autenticación en 
 
 ## Arquitectura
 
-- **Firebase Hosting:** publica únicamente los archivos estáticos de Vite en `dist/`. No usa App Hosting, Cloud Functions ni requiere Blaze.
+- **Firebase Hosting:** publica únicamente los archivos estáticos de Vite en `dist/`. Usa un sitio Hosting independiente para no sobrescribir los demás juegos de NERIUM.
 - **Firebase Authentication:** proyecto `vernal-pilot-vbpf3`; gestiona Google y correo/contraseña.
 - **Neon Data API:** expone PostgreSQL mediante REST y valida los ID tokens de Firebase usando su JWKS.
 - **Neon PostgreSQL:** conserva `users`, `game_profiles` y `leaderboard_scores`. Las políticas RLS restringen las filas privadas al UID autenticado; las vistas públicas solo exponen nombres y clasificación.
@@ -13,22 +13,32 @@ No se utiliza Cloudflare ni un servidor Express en producción. Los archivos `wo
 
 ## Firebase Hosting gratuito
 
-El proyecto ya apunta a `vernal-pilot-vbpf3` mediante `.firebaserc`. La configuración `firebase.json` publica `dist/` y redirige las rutas de la aplicación a `index.html`.
+Proyecto Firebase: `vernal-pilot-vbpf3`.
 
-Requisitos: Node.js y npm. Para publicar desde un terminal autenticado en Firebase:
+Sitio exclusivo de Cookie Defense:
+- Site ID: `nerium-cookie-defense-vbpf3`
+- URL prevista: `https://nerium-cookie-defense-vbpf3.web.app`
+
+El `firebase.json` apunta a este sitio concreto, no al sitio Hosting predeterminado del proyecto. Así el despliegue no reemplaza el portal ni otros juegos.
+
+Requisitos: Node.js y npm. Desde la carpeta `cookie-defense_-holiday-siege`, con Firebase CLI autenticado:
 
 ```bash
 npm install
+npx firebase-tools login
+npm run firebase:site:create
 npm run deploy:firebase
 ```
 
-También puedes compilar con `npm run build` y desplegar la carpeta `dist/` desde Firebase Hosting. No actualices el proyecto a Blaze ni crees un backend de App Hosting.
+El comando `firebase:site:create` se ejecuta una sola vez. Si el sitio ya existe, no hace falta volver a crearlo. Si Firebase indica que el ID ya está ocupado por otro proyecto, elige otro Site ID disponible de hasta 30 caracteres y actualiza el campo `site` de `firebase.json` antes de desplegar.
+
+No actualices el proyecto a Blaze ni crees un backend de App Hosting. Firebase Hosting Spark sirve los archivos estáticos dentro de sus cuotas gratuitas.
 
 ## Firebase Authentication
 
 En Firebase Console → Authentication → Sign-in method, activa **Google** y **Correo electrónico/contraseña**. El registro con usuario/contraseña usa internamente un correo técnico con el dominio `accounts.cookie-defense.invalid`; no se muestra al jugador ni requiere que tenga un correo real.
 
-Después del primer despliegue, añade `vernal-pilot-vbpf3.web.app` en Authentication → Settings → Authorized domains. Mantén también `vernal-pilot-vbpf3.firebaseapp.com` y los dominios que ya utilizas.
+Después de crear el sitio, añade `nerium-cookie-defense-vbpf3.web.app` en Authentication → Settings → Authorized domains. Mantén también `vernal-pilot-vbpf3.firebaseapp.com` y los dominios que ya utilizas.
 
 ## Neon
 
@@ -52,7 +62,7 @@ npm install
 npm run dev
 ```
 
-El acceso a Neon desde `localhost:5173` está permitido por la configuración CORS de la Data API. Para producción, usa el dominio Firebase autorizado.
+El acceso a Neon desde `localhost:5173` está permitido por la configuración CORS de la Data API. Para producción, usa el dominio Firebase del sitio exclusivo.
 
 ## Alcance
 

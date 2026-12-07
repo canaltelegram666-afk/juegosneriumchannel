@@ -4,12 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite build && wrangler dev --config wrangler.jsonc",
+    "dev": "vite",
     "build": "vite build",
-    "deploy": "wrangler deploy --config wrangler.jsonc",
-    "preview": "wrangler dev --config wrangler.jsonc",
+    "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "check:worker": "wrangler deploy --dry-run --config wrangler.jsonc"
+    "deploy:firebase": "npm run build && npx firebase-tools deploy --only hosting --project vernal-pilot-vbpf3"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -35,7 +34,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",

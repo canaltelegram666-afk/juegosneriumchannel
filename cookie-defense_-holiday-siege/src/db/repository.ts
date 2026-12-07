@@ -159,36 +159,6 @@ export async function authenticateWithPassword(usernameInput: string, password: 
   }
 }
 
-export async function getOrCreateFirebaseUser(uid: string, email: string, displayName: string) {
-  try {
-    const baseName = (displayName || email.split('@')[0] || 'guardian').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 18) || 'guardian';
-    const normalizedUsername = `g_${uid.slice(0, 12).toLowerCase()}`;
-    const result = await db
-      .insert(users)
-      .values({
-        uid,
-        username: normalizedUsername,
-        displayName: displayName || baseName,
-        email,
-      })
-      .onConflictDoUpdate({
-        target: users.uid,
-        set: {
-          email,
-          displayName: displayName || baseName,
-        },
-      })
-      .returning();
-
-    const user = result[0];
-    await ensureProfileRow(user.id);
-    return user;
-  } catch (error) {
-    console.error('Database error upserting Firebase user:', error);
-    throw new Error('No se pudo sincronizar el usuario.', { cause: error });
-  }
-}
-
 function getStartOfUtcWeek(): Date {
   const now = new Date();
   const day = now.getUTCDay(); // 0=Sun, 1=Mon...

@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
+    "firebase:site:create": "npx firebase-tools hosting:sites:create nerium-cookie-defense-vbpf3 --project vernal-pilot-vbpf3",
     "deploy:firebase": "npm run build && npx firebase-tools deploy --only hosting --project vernal-pilot-vbpf3"
   },
   "dependencies": {

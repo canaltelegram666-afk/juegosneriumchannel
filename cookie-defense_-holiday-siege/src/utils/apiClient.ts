@@ -1,0 +1,135 @@
+import { signInWithPopup, signOut } from 'firebase/auth';
+import { auth, googleAuthProvider } from '../lib/firebase';
+import { LeaderboardEntry, PlayerProfile } from '../types/game';
+
+// Token kept strictly in JS memory (never localStorage or sessionStorage)
+let memoryBearerToken: string | null = null;
+let memoryAuthMode: 'local' | 'firebase' | null = null;
+
+export function getAuthToken(): string | null {
+  return memoryBearerToken;
+}
+
+export function clearMemorySession(): void {
+  memoryBearerToken = null;
+  if (memoryAuthMode === 'firebase') {
+    signOut(auth).catch(() => {});
+  }
+  memoryAuthMode = null;
+}
+
+async function authHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (memoryAuthMode === 'firebase' && auth.currentUser) {
+    memoryBearerToken = await auth.currentUser.getIdToken();
+  }
+  if (memoryBearerToken) {
+    headers['Authorization'] = `Bearer ${memoryBearerToken}`;
+  }
+  return headers;
+}
+
+export async function registerWithPasswordApi(
+  username: string,
+  password: string
+): Promise<{ profile: PlayerProfile; username: string }> {
+  const res = await fetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'No se pudo crear la cuenta.');
+  }
+  memoryBearerToken = data.token;
+  memoryAuthMode = 'local';
+  return { profile: data.profile, username: data.username };
+}
+
+export async function loginWithPasswordApi(
+  username: string,
+  password: string
+): Promise<{ profile: PlayerProfile; username: string }> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Usuario o contraseña incorrectos.');
+  }
+  memoryBearerToken = data.token;
+  memoryAuthMode = 'local';
+  return { profile: data.profile, username: data.username };
+}
+
+export async function loginWithGoogleApi(): Promise<{ profile: PlayerProfile; username: string }> {
+  const cred = await signInWithPopup(auth, googleAuthProvider);
+  const idToken = await cred.user.getIdToken();
+  memoryBearerToken = idToken;
+  memoryAuthMode = 'firebase';
+
+  const res = await fetch('/api/auth/firebase', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Error al iniciar sesión con Google.');
+  }
+  return { profile: data.profile, username: data.username };
+}
+
+export async function syncFirebaseUserSession(idToken: string): Promise<{
+  profile: PlayerProfile;
+  username: string;
+}> {
+  memoryBearerToken = idToken;
+  memoryAuthMode = 'firebase';
+  const res = await fetch('/api/auth/firebase', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'No se pudo sincronizar la sesión.');
+  }
+  return { profile: data.profile, username: data.username };
+}
+
+export async function saveProfileToDb(profile: PlayerProfile): Promise<PlayerProfile | null> {
+  if (!memoryBearerToken) return null;
+  const res = await fetch('/api/profile', {
+    method: 'PUT',
+    headers: await authHeaders(),
+    body: JSON.stringify({ profile }),
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.profile as PlayerProfile;
+}
+
+export async function submitScoreToDb(
+  modeLabel: string,
+  score: number,
+  wave: number
+): Promise<{ global: LeaderboardEntry[]; weekly: LeaderboardEntry[] } | null> {
+  if (!memoryBearerToken) return null;
+  const res = await fetch('/api/leaderboard', {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ modeLabel, score, wave }),
+  });
+  if (!res.ok) return null;
+  return await res.json();
+}

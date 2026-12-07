@@ -28,8 +28,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: cookie-defense_-holiday-siege/package.json
 
       - name: Install Cookie Defense dependencies
         working-directory: cookie-defense_-holiday-siege

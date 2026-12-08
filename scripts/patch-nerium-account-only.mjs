@@ -38,4 +38,5 @@ s=s.replace('<button class="shareDragon" id="shareDragon" type="button" disabled
 s=s.replace('updateTelegramName','updateAccountName').replace('__neriumTelegramNameWrapped','__neriumAccountNameWrapped').replace('ACCESO TELEGRAM','ACCESO CUENTA').replaceAll('belongsToTelegramAccess','belongsToAccountAccess').replace('telegramUser','currentUser');
 s=s.replace(/    function updateAccountName\(user\) \{\n        if \(user\) \{.*?\n        \}\n        const displayName = getDisplayName\(currentUser\);/s,"    function updateAccountName(user) {\n        if (user) currentUser = Object.assign({}, currentUser || {}, user);\n        const displayName = getDisplayName(currentUser);");
 s=s.replace('function removeGuestAccess() {\n        // Guest play is intentionally available on desktop and mobile.\n    }','function removeGuestAccess() {\n        // Independent accounts are required; guest access is disabled.\n    }');
+s=s.replaceAll('minlength="6"','minlength="8"').replace('newPassword.length<6','newPassword.length<8').replace('La nueva contraseña debe tener al menos 6 caracteres.','La nueva contraseña debe tener al menos 8 caracteres.');
 writeFileSync(file,s);

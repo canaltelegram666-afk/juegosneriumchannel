@@ -1,5 +1,5 @@
-import { relations } from 'drizzle-orm';
-import { boolean, integer, jsonb, pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core';
+import { relations, sql } from 'drizzle-orm';
+import { boolean, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { AvatarId, DailyChallenge, ElfSkinId, EnemyCosmeticId, SkillBranchId } from '../types/game.ts';
 
 export const users = pgTable('users', {
@@ -11,6 +11,17 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash'),
   avatarDataUrl: text('avatar_data_url').notNull().default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  emailUnique: uniqueIndex('users_email_unique').on(sql`lower(${table.email})`).where(sql`${table.email} IS NOT NULL AND ${table.email} <> ''`),
+}));
+
+export const passwordResetTokens = pgTable('password_reset_tokens', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
 });
 
 export const gameProfiles = pgTable('game_profiles', {

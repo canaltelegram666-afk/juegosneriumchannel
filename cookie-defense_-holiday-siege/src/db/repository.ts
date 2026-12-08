@@ -379,7 +379,7 @@ export async function updateAccountSettings(userId: number, input: { displayName
   const validAvatars: AvatarId[]=['elf','santa','reindeer','snowman','gingerbread','penguin','tree','grinch'];
   if(!validAvatars.includes(input.avatarId))throw new Error('Icono de perfil no válido.');
   const avatarDataUrl=input.avatarDataUrl||'';
-  if(avatarDataUrl.length>200000||(avatarDataUrl&&!/^data:image\\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatarDataUrl)))throw new Error('La imagen de perfil no es válida o supera el tamaño permitido.');
+  if(avatarDataUrl.length>200000||(avatarDataUrl&&!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatarDataUrl)))throw new Error('La imagen de perfil no es válida o supera el tamaño permitido.');
   await db.update(users).set({displayName,avatarDataUrl}).where(eq(users.id,userId));
   await db.update(gameProfiles).set({avatarId:input.avatarId,updatedAt:new Date()}).where(eq(gameProfiles.userId,userId));
   return getAccountSettings(userId);

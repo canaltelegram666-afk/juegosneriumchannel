@@ -58,7 +58,7 @@ async function accountVerifyPassword(password,stored) {
 async function signGameAccountSession(row,game,env) {
  const payload={iss:"nerium-account",exp:Math.floor(Date.now()/1000)+7*24*60*60,account:true,game,user:{id:Number(row.game_user_id),username:row.username,first_name:row.display_name,last_name:"",photo_url:"",avatar_id:row.avatar_id}};
  const encoded=accountBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
- return encoded+"."+hex(await hmac(new TextEncoder().encode(env.ACCOUNT_SESSION_SECRET),encoded));
+ return encoded+"."+hex(await hmac(new TextEncoder().encode(env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL),encoded));
 }
 async function accountRows(env,game,id) { return sql(env).query("SELECT id,game_user_id,username,email,display_name,password_hash,avatar_id,avatar_data_url FROM "+accountTable(game)+" WHERE game_user_id=$1 LIMIT 1",[id]); }
 function publicAccount(row) { return {username:row.username,email:row.email,displayName:row.display_name,avatarId:row.avatar_id||"elf",avatarDataUrl:row.avatar_data_url||""}; }
@@ -148,7 +148,7 @@ async function accountApi(request,env,game) {
   if(body.action==="resetPassword")return await accountResetPassword(env,game,body);
   if(body.action==="register")return await accountRegister(env,game,body);
   if(body.action==="login")return await accountLogin(env,game,body);
-  const auth=await resolveUser(body,env.ACCOUNT_SESSION_SECRET,game);
+  const auth=await resolveUser(body,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,game);
   if(!auth||auth.account!==true)return json({ok:false,error:"account_session_required"},401);
   const id=Number(auth.user.id),rows=await accountRows(env,game,id),row=rows[0];if(!row)return json({ok:false,error:"account_not_found"},404);
   if(body.action==="profile")return json({ok:true,user:publicAccount(row)});
@@ -180,7 +180,7 @@ async function game(request,env){
 const MAINTENANCE_HTML="<!doctype html><html lang='es'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Flor de la Muerte · Mantenimiento</title><body style='margin:0;min-height:100vh;display:grid;place-items:center;background:#10090d;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:24px'><main><div style='font-size:64px'>🌺</div><h1>Flor de la Muerte</h1><p>Estamos realizando tareas de mantenimiento y preparando un reinicio del juego y del sistema de cuentas.</p><p>Volveremos pronto.</p><b>🛠️ Juego temporalmente fuera de servicio</b></main></body></html>";
 export default {async fetch(request,env){
  const p=new URL(request.url).pathname;
- if(p==="/health")return json({ok:true,service:"NERIUM FLOR DE LA MUERTE",configured:Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET),emailReady:accountEmailConfigured(env),maintenance:true,ready:false});
+ if(p==="/health")return json({ok:true,service:"NERIUM FLOR DE LA MUERTE",configured:Boolean(env.DATABASE_URL),emailReady:accountEmailConfigured(env),maintenance:true,ready:false});
  if(p==="/reset"&&request.method==="GET")return accountResetPage("flor");
  if(p==="/api/account")return accountApi(request,env,"flor");
  if(p==="/api/game"||p==="/api/flor")return json({ok:false,error:"maintenance_mode",message:"Flor de la Muerte está en mantenimiento."},503);

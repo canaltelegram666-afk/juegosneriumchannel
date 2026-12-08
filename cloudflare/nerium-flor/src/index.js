@@ -150,12 +150,20 @@ async function accountResetPassword(env,game,body){
  return json({ok:true});
 }
 
+async function awardFlorRankFrames(env) {
+ const top=await sql(env).query("WITH ranked AS (SELECT f.telegram_id,row_number() OVER (ORDER BY f.riegos DESC,COALESCE(f.racha,0) DESC,f.telegram_id ASC) AS place FROM community.flor_users f JOIN community.flor_accounts a ON a.game_user_id=f.telegram_id WHERE COALESCE(f.riegos,0)>0) SELECT telegram_id,place FROM ranked WHERE place<=3 ORDER BY place");
+ const frames=["gold","silver","bronze"];
+ for(const row of top){
+  const frame=frames[Number(row.place)-1];
+  await sql(env).query("UPDATE community.flor_accounts SET unlocked_rank_frames=CASE WHEN unlocked_rank_frames ? $2 THEN unlocked_rank_frames ELSE unlocked_rank_frames || to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=now() WHERE game_user_id=$1",[Number(row.telegram_id),frame]);
+ }
+}
 async function accountApi(request,env,game) {
  if(request.method==="OPTIONS")return options();
  if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
  try{
   const body=await request.json();if(body.game!==game)return json({ok:false,error:"game_not_supported"},400);
-  if(game==="flor"&&!["forgotPassword","resetPassword"].includes(body.action))return json({ok:false,error:"maintenance_mode",message:"Flor de la Muerte está en mantenimiento."},503);
+  if(game==="flor"&&!["forgotPassword","resetPassword","profile","update","password"].includes(body.action))return json({ok:false,error:"maintenance_mode",message:"Flor de la Muerte está en mantenimiento."},503);
   if(body.action==="forgotPassword")return await accountForgotPassword(env,game,body,request);
   if(body.action==="resetPassword")return await accountResetPassword(env,game,body);
   if(body.action==="register")return await accountRegister(env,game,body);
@@ -163,7 +171,7 @@ async function accountApi(request,env,game) {
   const auth=await resolveUser(body,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,game);
   if(!auth||auth.account!==true)return json({ok:false,error:"account_session_required"},401);
   const id=Number(auth.user.id),rows=await accountRows(env,game,id),row=rows[0];if(!row)return json({ok:false,error:"account_not_found"},404);
-  if(body.action==="profile")return json({ok:true,user:publicAccount(row)});
+  if(body.action==="profile"){if(game==="flor")await awardFlorRankFrames(env);const refreshed=await accountRows(env,game,id);return json({ok:true,user:publicAccount(refreshed[0]||row)});
   if(body.action==="update"){
    const displayName=String(body.displayName===undefined?row.display_name:body.displayName).trim().slice(0,24),avatarId=body.avatarId===undefined?row.avatar_id:body.avatarId,avatarDataUrl=body.avatarDataUrl===undefined?(row.avatar_data_url||""):body.avatarDataUrl;
    const unlockedFrames=Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[];

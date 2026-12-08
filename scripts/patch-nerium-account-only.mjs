@@ -44,11 +44,12 @@ s=s.replace('<button class="shareDragon" id="shareDragon" type="button" disabled
 s=s.replace('updateTelegramName','updateAccountName').replace('__neriumTelegramNameWrapped','__neriumAccountNameWrapped').replace('ACCESO TELEGRAM','ACCESO CUENTA').replaceAll('belongsToTelegramAccess','belongsToAccountAccess').replace('telegramUser','currentUser');
 s=s.replace(/    function updateAccountName\(user\) \{\n        if \(user\) \{.*?\n        \}\n        const displayName = getDisplayName\(currentUser\);/s,"    function updateAccountName(user) {\n        if (user) currentUser = Object.assign({}, currentUser || {}, user);\n        const displayName = getDisplayName(currentUser);");
 s=s.replace('function removeGuestAccess() {\n        // Guest play is intentionally available on desktop and mobile.\n    }','function removeGuestAccess() {\n        // Independent accounts are required; guest access is disabled.\n    }');
-s=s.replace(/(<input\b[^>]*id=["']dragonAccountUsername["'][^>]*>)/i,'$1<label for="dragonAccountEmail">Correo electrónico</label><input id="dragonAccountEmail" type="email" autocomplete="email" placeholder="tu@correo.com" required>');
+s=s.replace(/(<input\b[^>]*id=["']dragonAccountUsername["'][^>]*>)/i,'$1<label for="dragonAccountEmail">Correo electrónico</label><input id="dragonAccountEmail" type="email" autocomplete="email" placeholder="tu@correo.com">');
 s=s.replace(/(<input\b[^>]*id=["']dragonAccountPassword["'][^>]*>)/i,'$1<button type="button" class="authOpen" id="dragonForgotPassword">¿Has olvidado tu contraseña?</button>');
 s=s.replaceAll('minlength="6"','minlength="8"').replace('newPassword.length<6','newPassword.length<8').replace('La nueva contraseña debe tener al menos 6 caracteres.','La nueva contraseña debe tener al menos 8 caracteres.');
 s=s.replace("const username=$('dragonAccountUsername').value.trim().toLowerCase(),password=","const username=$('dragonAccountUsername').value.trim().toLowerCase(),email=$('dragonAccountEmail').value.trim().toLowerCase(),password=");
 s=s.replace('password.length<6','password.length<8').replace('La contraseña debe tener al menos 6 caracteres.','La contraseña debe tener al menos 8 caracteres.');
+s=s.replace("if(password.length<8){","if(dragonAccountMode!=='login'&&(!email.includes('@')||!email.split('@')[1]?.includes('.'))){$('dragonAccountMessage').textContent='Introduce un correo electrónico válido.';return;}if(password.length<8){");
 s=s.replace("accountRegister('dragon',{username,password,displayName","accountRegister('dragon',{username,email,password,displayName");
 s=s.replace('Telegram e invitado siguen disponibles.','Acceso exclusivo mediante cuenta propia.');
 writeFileSync(file,s);

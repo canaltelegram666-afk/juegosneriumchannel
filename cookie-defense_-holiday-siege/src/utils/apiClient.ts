@@ -38,7 +38,7 @@ export async function registerWithPasswordApi(username: string, email: string, p
     body: JSON.stringify({ username, email, password }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'No se pudo crear la cuenta.');
+  if (!res.ok) throw new Error(data.error === 'email_service_not_configured' ? 'El registro estará disponible cuando se configure el envío de correos.' : (data.error || 'No se pudo crear la cuenta.'));
   memoryBearerToken = data.token;
   memoryAuthMode = 'local';
   return { profile: data.profile, username: data.username };

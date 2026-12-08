@@ -101,3 +101,11 @@ export async function forgotPasswordApi(email: string): Promise<void> {
     throw new Error(data.error || 'No se pudo enviar el enlace de recuperación.');
   }
 }
+
+
+export async function getAccountSettingsApi(): Promise<{ username: string; email: string; displayName: string; avatarId: AvatarId; avatarDataUrl: string }> {
+  const res = await fetch(apiUrl('/api/account/settings'), { headers: await authHeaders(), cache: 'no-store' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'No se pudieron cargar los datos de la cuenta.');
+  return data.settings;
+}

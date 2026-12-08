@@ -1149,11 +1149,12 @@ export const RankingView: React.FC<{
 export const ProfileView: React.FC<{
   profile: PlayerProfile;
   signedInUser: string | null;
+  accountEmail: string;
   onSaveIdentity: (name: string, avatarId: AvatarId, avatarDataUrl: string) => Promise<void> | void;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<void> | void;
   onEquipBadge: (badgeId: string) => void;
   onEquipRankFrame: (frameId: string) => void;
-}> = ({ profile, signedInUser, onSaveIdentity, onChangePassword, onEquipBadge, onEquipRankFrame }) => {
+}> = ({ profile, signedInUser, accountEmail, onSaveIdentity, onChangePassword, onEquipBadge, onEquipRankFrame }) => {
   const [nameInput, setNameInput] = useState(profile.playerName);
   const [selectedAvatar, setSelectedAvatar] = useState<AvatarId>(profile.avatarId || 'elf');
   const [avatarDataUrl, setAvatarDataUrl] = useState(profile.avatarDataUrl || '');
@@ -1278,6 +1279,12 @@ export const ProfileView: React.FC<{
               </div>
             </div>
 
+            {signedInUser && (
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                <div><label className="block text-xs font-semibold text-slate-200">Nombre de usuario · fijo</label><input value={`@${signedInUser}`} readOnly className="mt-2 w-full rounded-lg border border-white/10 bg-slate-900/70 px-3.5 py-2.5 text-sm text-slate-400" /></div>
+                <div><label className="block text-xs font-semibold text-slate-200">Correo de recuperación</label><input value={accountEmail} readOnly className="mt-2 w-full rounded-lg border border-white/10 bg-slate-900/70 px-3.5 py-2.5 text-sm text-slate-400" placeholder="Correo asociado a tu cuenta" /></div>
+              </div>
+            )}
             <div className="mt-5">
               <label htmlFor="guardian-name-input" className="block text-xs font-semibold text-slate-200">
                 Nombre visible en el Ranking (Global y Semanal)

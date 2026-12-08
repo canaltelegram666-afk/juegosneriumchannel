@@ -120,6 +120,7 @@ if (!s.includes('id="neriumProfileSettings"')) {
     right.textContent=(u.points||0)+' pts';
     row.append(avatar,left,right);`;
   s=s.replace(leaderboardOld,leaderboardNew);
+  if (!s.includes('neriumLeaderAvatar')) throw new Error('No se pudo añadir el marco al avatar del ranking del Dragón.');
   const profileScript = `
 <script id="nerium-profile-settings-script">
 (() => {

@@ -18,6 +18,7 @@ import {
   saveProfileToDb,
   submitScoreToDb,
   syncFirebaseUserSession,
+  changePasswordApi,
 } from './utils/apiClient';
 import {
   buyElfSkin,
@@ -166,11 +167,12 @@ export default function App() {
     setActiveMatch({ mode, levelNumber });
   };
 
-  const handleSaveProfileIdentity = async (name: string, avatarId: AvatarId) => {
+  const handleSaveProfileIdentity = async (name: string, avatarId: AvatarId, avatarDataUrl: string) => {
     const next: PlayerProfile = {
       ...profile,
       playerName: name,
       avatarId,
+      avatarDataUrl,
       globalLeaderboard: profile.globalLeaderboard.map((row) =>
         row.isPlayer ? { ...row, playerName: name, avatarId } : row
       ),
@@ -344,6 +346,10 @@ export default function App() {
     setProfile(res.profile);
     persistProfile(res.profile);
     return res.message;
+  };
+
+  const handleChangePassword = async (currentPassword: string, newPassword: string) => {
+    await changePasswordApi(currentPassword, newPassword);
   };
 
   const handleEquipBadge = (badgeId: string) => {
@@ -590,6 +596,7 @@ export default function App() {
               profile={profile}
               signedInUser={signedInUser}
               onSaveIdentity={handleSaveProfileIdentity}
+              onChangePassword={handleChangePassword}
               onEquipBadge={handleEquipBadge}
             />
           )}

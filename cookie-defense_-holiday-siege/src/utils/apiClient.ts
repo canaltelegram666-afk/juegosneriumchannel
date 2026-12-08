@@ -20,16 +20,16 @@ async function authHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
-export async function registerWithPasswordApi(username: string, email: string, password: string): Promise<{ profile: PlayerProfile; username: string }> {
+export async function registerWithPasswordApi(username: string, password: string): Promise<{ profile: PlayerProfile; username: string; recoveryCode: string }> {
   const res = await fetch(apiUrl('/api/auth/register'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, email, password }),
+    body: JSON.stringify({ username, password }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error === 'email_service_not_configured' ? 'El registro estará disponible cuando se configure el envío de correos.' : (data.error || 'No se pudo crear la cuenta.'));
+  if (!res.ok) throw new Error(data.error || 'No se pudo crear la cuenta.');
   memoryBearerToken = data.token;
-  return { profile: data.profile, username: data.username };
+  return { profile: data.profile, username: data.username, recoveryCode: data.recoveryCode };
 }
 
 export async function loginWithPasswordApi(identifier: string, password: string): Promise<{ profile: PlayerProfile; username: string }> {
@@ -89,21 +89,19 @@ export async function updateAccountSettingsApi(displayName: string, avatarId: st
   if (!res.ok) throw new Error(data.error || 'No se pudo guardar el perfil.');
 }
 
-export async function forgotPasswordApi(email: string): Promise<void> {
-  const res = await fetch(apiUrl('/api/auth/forgot-password'), {
+export async function recoverPasswordApi(username: string, recoveryCode: string, newPassword: string): Promise<{ recoveryCode: string }> {
+  const res = await fetch(apiUrl('/api/auth/recover-password'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ username, recoveryCode, newPassword }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (data.error === 'email_service_not_configured') throw new Error('La recuperación por correo aún no está configurada.');
-    throw new Error(data.error || 'No se pudo enviar el enlace de recuperación.');
-  }
+  if (!res.ok) throw new Error('Usuario o código incorrectos, o recuperación temporalmente bloqueada.');
+  return { recoveryCode: data.recoveryCode };
 }
 
 
-export async function getAccountSettingsApi(): Promise<{ username: string; email: string; displayName: string; avatarId: string; avatarDataUrl: string }> {
+export async function getAccountSettingsApi(): Promise<{ username: string; displayName: string; avatarId: string; avatarDataUrl: string }> {
   const res = await fetch(apiUrl('/api/account/settings'), { headers: await authHeaders(), cache: 'no-store' });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'No se pudieron cargar los datos de la cuenta.');

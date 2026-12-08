@@ -1227,7 +1227,7 @@ export const ProfileView: React.FC<{
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordFeedback(null);
-    if (newPassword.length < 6 || newPassword.length > 128) { setPasswordFeedback({ type: 'err', text: 'La nueva contraseña debe tener entre 6 y 128 caracteres.' }); return; }
+    if (newPassword.length < 8 || newPassword.length > 128) { setPasswordFeedback({ type: 'err', text: 'La nueva contraseña debe tener entre 8 y 128 caracteres.' }); return; }
     if (newPassword !== confirmPassword) { setPasswordFeedback({ type: 'err', text: 'Las contraseñas nuevas no coinciden.' }); return; }
     setPasswordSaving(true);
     try {
@@ -1364,8 +1364,8 @@ export const ProfileView: React.FC<{
           <p className="mt-1 text-xs text-slate-400">Tu nombre de usuario no se puede modificar. Puedes cambiar la contraseña cuando quieras.</p>
           <form onSubmit={handlePasswordSubmit} className="mt-4 grid gap-3 md:grid-cols-3">
             <div><label htmlFor="current-account-password" className="block text-xs font-semibold text-slate-200">Contraseña actual</label><input id="current-account-password" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white" placeholder="Actual" /></div>
-            <div><label htmlFor="new-account-password" className="block text-xs font-semibold text-slate-200">Nueva contraseña</label><input id="new-account-password" type="password" minLength={6} maxLength={128} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white" placeholder="Mínimo 6 caracteres" required /></div>
-            <div><label htmlFor="confirm-account-password" className="block text-xs font-semibold text-slate-200">Repetir nueva contraseña</label><input id="confirm-account-password" type="password" minLength={6} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white" placeholder="Repite la contraseña" required /></div>
+            <div><label htmlFor="new-account-password" className="block text-xs font-semibold text-slate-200">Nueva contraseña</label><input id="new-account-password" type="password" minLength={8} maxLength={128} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white" placeholder="Mínimo 8 caracteres" required /></div>
+            <div><label htmlFor="confirm-account-password" className="block text-xs font-semibold text-slate-200">Repetir nueva contraseña</label><input id="confirm-account-password" type="password" minLength={8} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white" placeholder="Repite la contraseña" required /></div>
             <div className="md:col-span-3 flex flex-wrap items-center gap-3"><button type="submit" disabled={passwordSaving} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50">{passwordSaving ? 'Actualizando…' : 'Cambiar contraseña'}</button>{passwordFeedback && <span className={passwordFeedback.type === 'ok' ? 'text-xs text-emerald-300' : 'text-xs text-rose-300'}>{passwordFeedback.text}</span>}</div>
           </form>
         </section>

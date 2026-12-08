@@ -74,6 +74,10 @@ jobs:
           grep -q 'Ajustes de perfil' _site/mascota/index.html
           grep -q '¿Has olvidado tu contraseña?' _site/mascota/index.html
           ! grep -q 'telegram-web-app.js' _site/mascota/index.html
+          ! grep -R -q 'telegram-web-app.js' _site
+          ! grep -q 'window.Telegram' _site/mascota/index.html
+          ! grep -q 'Jugar con Telegram' _site/mascota/index.html
+          ! grep -q 'Telegram e invitado' _site/mascota/index.html
           grep -R -q 'Correo electrónico' _site/cookie-defense/assets
           grep -R -q '¿Has olvidado tu contraseña?' _site/cookie-defense/assets
           grep -q 'Cookie Defense' _site/index.html

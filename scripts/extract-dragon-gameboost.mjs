@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const partsDir = path.join(root, 'migration-source');
 const archive = path.join(root, '.tmp-dragon-gameboost.tar');
 const partNames = [
-  '01', '02', '03a', '03b',
+  '01', '02', '03a', '03b', '03c', '03d',
   '04a', '04b', '04c', '04d',
   '05',
   '06a', '06b', '06c', '06d',

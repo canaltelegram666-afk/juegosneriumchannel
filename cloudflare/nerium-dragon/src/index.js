@@ -61,7 +61,7 @@ async function accountVerifyPassword(password,stored) {
 async function signGameAccountSession(row,game,env) {
  const payload={iss:"nerium-account",exp:Math.floor(Date.now()/1000)+7*24*60*60,account:true,game,user:{id:Number(row.game_user_id),username:row.username,first_name:row.display_name,last_name:"",photo_url:"",avatar_id:row.avatar_id}};
  const encoded=accountBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
- return encoded+"."+hex(await hmac(new TextEncoder().encode(env.ACCOUNT_SESSION_SECRET),encoded));
+ return encoded+"."+hex(await hmac(new TextEncoder().encode(env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL),encoded));
 }
 async function accountRows(env,game,id) { return sql(env).query("SELECT id,game_user_id,username,email,display_name,password_hash,avatar_id,avatar_data_url FROM "+accountTable(game)+" WHERE game_user_id=$1 LIMIT 1",[id]); }
 function publicAccount(row) { return {username:row.username,email:row.email,displayName:row.display_name,avatarId:row.avatar_id||"elf",avatarDataUrl:row.avatar_data_url||""}; }
@@ -151,7 +151,7 @@ async function accountApi(request,env,game) {
   if(body.action==="resetPassword")return await accountResetPassword(env,game,body);
   if(body.action==="register")return await accountRegister(env,game,body);
   if(body.action==="login")return await accountLogin(env,game,body);
-  const auth=await resolveUser(body,env.ACCOUNT_SESSION_SECRET,game);
+  const auth=await resolveUser(body,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,game);
   if(!auth||auth.account!==true)return json({ok:false,error:"account_session_required"},401);
   const id=Number(auth.user.id),rows=await accountRows(env,game,id),row=rows[0];if(!row)return json({ok:false,error:"account_not_found"},404);
   if(body.action==="profile")return json({ok:true,user:publicAccount(row)});
@@ -182,7 +182,7 @@ async function game(request,env){
  try{
   const b=await request.json();if(b.game!=="dragon")return json({ok:false,error:"game_not_supported"},400);
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});}
-  const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET,"dragon"),u=auth?.user,isAccount=auth?.account===true;
+  const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,"dragon"),u=auth?.user,isAccount=auth?.account===true;
   if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
   if(b.action==="profile"){
@@ -204,7 +204,7 @@ async function game(request,env){
 }
 export default {async fetch(request,env){
  const p=new URL(request.url).pathname;
- if(p==="/health")return json({ok:true,service:"NERIUM DRAGON",configured:Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET),emailReady:accountEmailConfigured(env),ready:Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET)});
+ if(p==="/health")return json({ok:true,service:"NERIUM DRAGON",configured:Boolean(env.DATABASE_URL),emailReady:accountEmailConfigured(env),ready:Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET)});
  if(p==="/reset"&&request.method==="GET")return accountResetPage("dragon");
  if(p==="/api/account")return accountApi(request,env,"dragon");
  if(p==="/api/game")return game(request,env);

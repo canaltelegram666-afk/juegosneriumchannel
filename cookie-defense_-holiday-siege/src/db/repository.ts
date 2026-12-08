@@ -419,12 +419,12 @@ async function awardTopThreeRankFrames(): Promise<void> {
   for (let index = 0; index < leaders.length; index += 1) {
     const userId = leaders[index].userId;
     const frame = frames[index];
-    const [profile] = await db.select({ unlocked: gameProfiles.unlockedRankFrames })
+    const [profile] = await db.select({ unlocked: gameProfiles.unlockedRankFrames, equipped: gameProfiles.equippedRankFrame })
       .from(gameProfiles).where(eq(gameProfiles.userId, userId)).limit(1);
     const unlocked = Array.isArray(profile?.unlocked) ? profile.unlocked : [];
     if (!unlocked.includes(frame)) {
       await db.update(gameProfiles)
-        .set({ unlockedRankFrames: [...unlocked, frame], updatedAt: new Date() })
+        .set({ unlockedRankFrames: [...unlocked, frame], equippedRankFrame: profile?.equipped || frame, updatedAt: new Date() })
         .where(eq(gameProfiles.userId, userId));
     }
   }

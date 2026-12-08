@@ -1,7 +1,19 @@
-import { neon } from "@neondatabase/serverless";
 const RPCS=new Set(["register_telegram_user","do_checkin","do_gift","do_action","do_minigame_score","do_wheel_spin"]);
 const TABLES=new Set(["pet_users","pet_total","pet_minigame_best"]);
-function sql(env){if(!env.DATABASE_URL)throw new Error("DATABASE_URL is not configured");return neon(env.DATABASE_URL)}
+function neonSqlUrl(connectionString){
+ const u=new URL(connectionString);
+ if(!u.hostname.endsWith(".neon.tech"))throw new Error("Invalid Neon host");
+ return "https://api."+u.hostname.slice(u.hostname.indexOf(".")+1)+"/sql";
+}
+function sql(env){
+ if(!env.DATABASE_URL)throw new Error("DATABASE_URL is not configured");
+ return {query:async(query,params=[])=>{
+  const response=await fetch(neonSqlUrl(env.DATABASE_URL),{method:"POST",headers:{"content-type":"application/json","accept":"application/json","Neon-Connection-String":env.DATABASE_URL},body:JSON.stringify({query,params})});
+  const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw new Error("Invalid database response")}
+  if(!response.ok||(data?.message&&!Array.isArray(data?.rows)))throw new Error("Database request failed");
+  return Array.isArray(data)?data:(Array.isArray(data?.rows)?data.rows:[]);
+ }};
+}
 function ident(v){if(!/^[a-z_][a-z0-9_]*$/i.test(String(v)))throw new Error("Invalid SQL identifier");return '"'+v+'"'}
 async function rpc(env,fn,params={}){if(!RPCS.has(fn))throw new Error("RPC not allowed");const e=Object.entries(params),v=e.map(([,x])=>x),m=v.map((_,i)=>"$"+(i+1)).join(",");const r=await sql(env).query("SELECT community."+ident(fn)+"("+m+") AS result",v);return r[0]?.result??null}
 async function get(env,path){const [table,q=""]=String(path).split("?");if(!TABLES.has(table))throw new Error("Table not allowed");const p=new URLSearchParams(q),v=[],where=[];for(const [k,raw] of p){if(["select","order","limit","offset"].includes(k))continue;const c=ident(k);if(raw.startsWith("eq.")){v.push(raw.slice(3));where.push(c+" = $"+v.length)}else if(raw.startsWith("gt.")){v.push(raw.slice(3));where.push(c+" > $"+v.length)}else throw new Error("Unsupported filter")}const sel=p.get("select")||"*",cols=sel==="*"?"*":sel.split(",").map(x=>ident(x.trim())).join(",");const order=p.get("order"),orderSql=order?" ORDER BY "+order.split(",").map(x=>{const [c,d]=x.split(".");return ident(c)+(d?.toLowerCase()==="desc"?" DESC":" ASC")}).join(","):"";const limit=p.get("limit"),limitSql=limit?" LIMIT "+Math.max(0,Math.min(5000,Number(limit)||0)):"",offset=p.get("offset"),offsetSql=offset?" OFFSET "+Math.max(0,Math.min(100000,Number(offset)||0)):"";return sql(env).query("SELECT "+cols+' FROM community."'+table+'"'+(where.length?" WHERE "+where.join(" AND "):"")+orderSql+limitSql+offsetSql,v)}

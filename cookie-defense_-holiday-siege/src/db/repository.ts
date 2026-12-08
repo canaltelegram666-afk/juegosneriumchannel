@@ -1,4 +1,4 @@
-import { desc, eq, gte } from 'drizzle-orm';
+import { desc, eq, gte, or } from 'drizzle-orm';
 import crypto from 'node:crypto';
 import { db } from './index.ts';
 import { gameProfiles, leaderboardScores, users } from './schema.ts';
@@ -98,17 +98,19 @@ async function ensureProfileRow(userId: number) {
   return fallback[0];
 }
 
-export async function registerUserWithPassword(usernameInput: string, password: string) {
+export async function registerUserWithPassword(usernameInput: string, emailInput: string, password: string) {
   try {
     const cleanDisplay = usernameInput.trim();
     const normalized = cleanDisplay.toLowerCase();
+    const email = emailInput.trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email) || email.length > 254) return { conflict: true as const };
     const uid = `local:${normalized}`;
     const pwHash = hashPassword(password);
 
     const existing = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.username, normalized))
+      .where(or(eq(users.username, normalized), eq(users.email, email)))
       .limit(1);
 
     if (existing.length > 0) {
@@ -121,6 +123,7 @@ export async function registerUserWithPassword(usernameInput: string, password: 
         uid,
         username: normalized,
         displayName: cleanDisplay,
+        email,
         passwordHash: pwHash,
       })
       .returning();
@@ -133,13 +136,13 @@ export async function registerUserWithPassword(usernameInput: string, password: 
   }
 }
 
-export async function authenticateWithPassword(usernameInput: string, password: string) {
+export async function authenticateWithPassword(identifierInput: string, password: string) {
   try {
-    const normalized = usernameInput.trim().toLowerCase();
+    const normalized = identifierInput.trim().toLowerCase();
     const rows = await db
       .select()
       .from(users)
-      .where(eq(users.username, normalized))
+      .where(or(eq(users.username, normalized), eq(users.email, normalized)))
       .limit(1);
 
     if (rows.length === 0 || !rows[0].passwordHash) {
@@ -370,7 +373,7 @@ export async function getAccountSettings(userId: number) {
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   const [profile] = await db.select().from(gameProfiles).where(eq(gameProfiles.userId, userId)).limit(1);
   if (!user || !profile) throw new Error('Usuario no encontrado.');
-  return { username:user.username, displayName:user.displayName, avatarId:(profile.avatarId as AvatarId)||'elf', avatarDataUrl:user.avatarDataUrl||'', hasPassword:Boolean(user.passwordHash) };
+  return { username:user.username, email:user.email||'', displayName:user.displayName, avatarId:(profile.avatarId as AvatarId)||'elf', avatarDataUrl:user.avatarDataUrl||'', hasPassword:Boolean(user.passwordHash) };
 }
 
 export async function updateAccountSettings(userId: number, input: { displayName: string; avatarId: AvatarId; avatarDataUrl: string }) {
@@ -386,7 +389,7 @@ export async function updateAccountSettings(userId: number, input: { displayName
 }
 
 export async function changeAccountPassword(userId: number,currentPassword: string,newPassword: string) {
-  if(newPassword.length<6||newPassword.length>128)throw new Error('La nueva contraseña debe tener entre 6 y 128 caracteres.');
+  if(newPassword.length<8||newPassword.length>128)throw new Error('La nueva contraseña debe tener entre 8 y 128 caracteres.');
   const [user]=await db.select().from(users).where(eq(users.id,userId)).limit(1);
   if(!user)throw new Error('Usuario no encontrado.');
   if(user.passwordHash&&!verifyPassword(currentPassword,user.passwordHash))throw new Error('La contraseña actual no es correcta.');

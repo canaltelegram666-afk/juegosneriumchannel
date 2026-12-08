@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
 import { BookOpen } from 'lucide-react';
 import { getBadgeTitle, getUtcEventStatus, LEGENDARY_COOKIES, LIVE_EVENTS } from './data/gameData';
-import { auth } from './lib/firebase';
 import {
   AvatarId,
   ElfSkinId,
@@ -17,7 +15,6 @@ import {
   getAuthToken,
   saveProfileToDb,
   submitScoreToDb,
-  syncFirebaseUserSession,
   changePasswordApi,
   updateAccountSettingsApi,
 } from './utils/apiClient';
@@ -109,22 +106,7 @@ export default function App() {
     });
   }, []);
 
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser && !getAuthToken()) {
-        try {
-          const idToken = await fbUser.getIdToken();
-          const res = await syncFirebaseUserSession(idToken);
-          setProfile(res.profile);
-          setSignedInUser(res.username);
-          setSyncError(null);
-        } catch {
-          // ignore silent restore failure
-        }
-      }
-    });
-    return () => unsub();
-  }, []);
+
 
   const persistProfile = useCallback(
     (next: PlayerProfile) => {

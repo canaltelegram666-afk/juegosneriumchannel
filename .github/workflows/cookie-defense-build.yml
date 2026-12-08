@@ -32,7 +32,10 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Check Cloudflare Worker syntax
-        run: node --check ../cloudflare/cookie-defense-api/src/index.js
+        run: |
+          node --check ../cloudflare/cookie-defense-api/src/index.js
+          node --check ../cloudflare/nerium-dragon/src/index.js
+          node --check ../cloudflare/nerium-flor/src/index.js
       - name: Type-check
         run: npm run lint
       - name: Build static site

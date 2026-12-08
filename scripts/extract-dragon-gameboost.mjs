@@ -29,6 +29,13 @@ execFileSync('tar', ['-xf', archive, '-C', root], { stdio: 'inherit' });
 rmSync(archive, { force: true });
 
 const app = path.join(root, 'dragon-gameboost');
+const packageFile = path.join(app, 'package.json');
+const packageJson = JSON.parse(readFileSync(packageFile, 'utf8'));
+// Vite 8.4 requires esbuild 0.27/0.28; the supplied starter zip pinned 0.25.
+if (packageJson.devDependencies?.esbuild) {
+  packageJson.devDependencies.esbuild = '^0.28.2';
+  writeFileSync(packageFile, JSON.stringify(packageJson, null, 2) + '\\n');
+}
 for (const required of ['package.json', 'index.html', 'vite.config.ts', 'src/App.tsx', 'src/utils/neriumSync.ts']) {
   if (!existsSync(path.join(app, required))) throw new Error(`Extracted GameBoost Dragon source is missing ${required}`);
 }

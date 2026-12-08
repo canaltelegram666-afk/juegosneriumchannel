@@ -67,15 +67,16 @@ async function hmac(value,secret) {
  const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  return b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(value))));
 }
+function activeSessionSecret(env) { return env.SESSION_SECRET_V2 || env.SESSION_SECRET; }
 async function createLocalToken(user,env) {
  const p={userId:Number(user.id),uid:String(user.uid),displayName:String(user.display_name),exp:Date.now()+SESSION_MS};
  const encoded=b64url(enc.encode(JSON.stringify(p)));
- return "local."+encoded+"."+await hmac(encoded,env.SESSION_SECRET);
+ return "local."+encoded+"."+await hmac(encoded,activeSessionSecret(env));
 }
 async function verifyLocalToken(token,env) {
  const parts=String(token||"").split("."); if(parts.length!==3||parts[0]!=="local")return null;
  try {
-  if(!safeEqual(await hmac(parts[1],env.SESSION_SECRET),parts[2]))return null;
+  if(!safeEqual(await hmac(parts[1],activeSessionSecret(env)),parts[2]))return null;
   const p=JSON.parse(dec.decode(fromB64url(parts[1])));
   return Number.isInteger(p.userId)&&p.userId>0&&p.uid&&Number.isFinite(p.exp)&&p.exp>Date.now()?p:null;
  } catch{return null;}

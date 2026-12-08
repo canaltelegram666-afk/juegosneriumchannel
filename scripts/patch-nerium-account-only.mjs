@@ -80,7 +80,7 @@ if (!s.includes('id="neriumProfileSettings"')) {
 <section class="card neriumProfilePanel" id="neriumProfileSettings">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h2 class="sectionTitle">⚙ Ajustes de perfil</h2><button class="leaderboardNav" id="neriumProfileClose" type="button">Cerrar</button></div>
   <div style="display:flex;align-items:center;gap:14px;margin:12px 0">
-    <img id="neriumProfileAvatar" class="neriumProfileAvatar" alt="Avatar de perfil" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">
+    <img id="neriumProfileAvatar" class="neriumProfileAvatar" alt="Avatar de perfil" style="display:none"><span id="neriumPresetAvatar" style="width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:#171015;border:4px solid #5b3038;font-size:30px">🐉</span>
     <div><strong id="neriumProfileDisplayPreview">Tu perfil</strong><div class="small" id="neriumProfileUserPreview">Nombre de usuario fijo</div></div>
   </div>
   <div class="neriumProfileGrid">
@@ -135,7 +135,7 @@ if (!s.includes('id="neriumProfileSettings"')) {
     img.src=avatarDataUrl||'';
     img.style.display=avatarDataUrl?'block':'none';
     img.className='neriumProfileAvatar'+(equippedFrame?' '+equippedFrame:'');
-    if(!avatarDataUrl){img.style.display='none';}
+    const preset=$('neriumPresetAvatar');preset.style.display=avatarDataUrl?'none':'grid';preset.textContent=({elf:'🧝',santa:'🎅',reindeer:'🦌',snowman:'⛄',gingerbread:'🍪',penguin:'🐧',tree:'🎄',grinch:'💚'})[selectedAvatar]||'🐉';preset.className=equippedFrame?'neriumProfileAvatar '+equippedFrame:'';
     $('neriumProfileDisplayPreview').textContent=$('neriumDisplayName').value||'Tu perfil';
   }
   function renderFrames(unlocked=[]){
@@ -156,9 +156,7 @@ if (!s.includes('id="neriumProfileSettings"')) {
     $('neriumProfileUserPreview').textContent='@'+(u.username||'');
     $('neriumProfileDisplayPreview').textContent=u.displayName||u.username||'';
     renderAvatarChoices();renderFrames(u.unlockedRankFrames||[]);
-    if(avatarDataUrl){$('neriumProfileAvatar').src=avatarDataUrl;$('neriumProfileAvatar').style.display='block';}
-    else{$('neriumProfileAvatar').style.display='none';}
-    $('neriumProfileAvatar').className='neriumProfileAvatar'+(equippedFrame?' '+equippedFrame:'');
+    renderAvatar();
     say('Perfil cargado.');
   }
   $('neriumOpenProfile').addEventListener('click',async()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))await loadProfile()});
@@ -188,6 +186,7 @@ if (!s.includes('id="neriumProfileSettings"')) {
 })();
 </script>`;
   s=s.replace('</body>',profileScript+'</body>');
+  if (!s.includes('id="neriumProfileSettings"') || !s.includes('id="nerium-profile-settings-script"')) throw new Error('No se pudo inyectar la pantalla de perfil de Dragón.');
 }
 
 writeFileSync(file,s);

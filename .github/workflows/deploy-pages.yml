@@ -3,6 +3,7 @@ name: Deploy NERIUM Games to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -46,13 +47,10 @@ jobs:
           VITE_API_BASE_URL: https://cookie-defense-api.canaltelegram666.workers.dev
         run: npm run build
 
-      - name: Assemble static site
+      - name: Assemble NERIUM V6 and Cookie Defense
         run: |
+          node scripts/build-pages.mjs
           mkdir -p _site/cookie-defense
-          cp index.html _site/index.html
-          cp -R flor _site/flor
-          cp -R mascota _site/mascota
-          cp -R shared _site/shared
           cp -R cookie-defense_-holiday-siege/dist/. _site/cookie-defense/
           touch _site/.nojekyll
 
@@ -62,6 +60,7 @@ jobs:
           path: _site
 
   deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

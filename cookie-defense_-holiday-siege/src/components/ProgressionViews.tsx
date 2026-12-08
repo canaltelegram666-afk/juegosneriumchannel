@@ -1333,7 +1333,7 @@ export const ProfileView: React.FC<{
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setSelectedAvatar(opt.id)}
+                  onClick={() => { setSelectedAvatar(opt.id); setAvatarDataUrl(''); }}
                   className={`flex flex-col items-center rounded-xl border p-3 text-center transition-colors ${
                     active
                       ? 'border-amber-400 bg-amber-500/15 text-white'

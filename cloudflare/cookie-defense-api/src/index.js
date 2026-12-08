@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 const FIREBASE_PROJECT_ID = "vernal-pilot-vbpf3";
 const FIREBASE_ISSUER = "https://securetoken.google.com/" + FIREBASE_PROJECT_ID;
@@ -142,26 +142,67 @@ async function authenticateRequest(req,env) {
 }
 
 async function registerUser(env,b) {
- const username=typeof b.username==="string"?b.username.trim():"",password=typeof b.password==="string"?b.password:"";
+ const username=typeof b.username==="string"?b.username.trim():"",email=typeof b.email==="string"?b.email.trim().toLowerCase():"",password=typeof b.password==="string"?b.password:"";
  if(!/^[a-zA-Z0-9_-]{3,24}$/.test(username))return{status:400,data:{error:"El usuario debe tener entre 3 y 24 caracteres (letras, números, _ o -)."}};
- if(password.length<6||password.length>128)return{status:400,data:{error:"La contraseña debe tener al menos 6 caracteres."}};
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)||email.length>254)return{status:400,data:{error:"Introduce un correo electrónico válido."}};
+ if(password.length<8||password.length>128)return{status:400,data:{error:"La contraseña debe tener entre 8 y 128 caracteres."}};
+ if(!env.RESEND_API_KEY||!env.EMAIL_FROM)return{status:503,data:{error:"email_service_not_configured"}};
  const normalized=username.toLowerCase();
- const exists=await sql(env,"SELECT id FROM public.users WHERE username=$1 LIMIT 1",[normalized]);
- if(exists.length)return{status:409,data:{error:"Ese nombre de usuario ya está registrado."}};
- const q="INSERT INTO public.users(uid,username,display_name,password_hash) VALUES($1,$2,$3,$4) ON CONFLICT (username) DO NOTHING RETURNING id,uid,username,display_name";
- const rows=await sql(env,q,["local:"+normalized,normalized,username,hashPassword(password)]);
- if(!rows.length)return{status:409,data:{error:"Ese nombre de usuario ya está registrado."}};
+ const exists=await sql(env,"SELECT id FROM public.users WHERE username=$1 OR lower(email)=$2 LIMIT 1",[normalized,email]);
+ if(exists.length)return{status:409,data:{error:"Ese usuario o correo ya está registrado."}};
+ const q="INSERT INTO public.users(uid,username,display_name,email,password_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,uid,username,display_name";
+ const rows=await sql(env,q,["local:"+normalized,normalized,username,email,hashPassword(password)]);
+ if(!rows.length)return{status:409,data:{error:"Ese usuario o correo ya está registrado."}};
  await ensureProfileRow(env,Number(rows[0].id));
  return{status:201,data:{token:await createLocalToken(rows[0],env),profile:await getFullProfile(env,Number(rows[0].id)),username:rows[0].username}};
 }
 async function loginUser(env,b) {
- const username=typeof b.username==="string"?b.username.trim().toLowerCase():"",password=typeof b.password==="string"?b.password:"";
- if(!username||!password)return{status:401,data:{error:"Usuario o contraseña incorrectos."}};
- const rows=await sql(env,"SELECT id,uid,username,display_name,password_hash FROM public.users WHERE username=$1 LIMIT 1",[username]),user=rows[0];
- if(!user||!user.password_hash||!verifyPassword(password,user.password_hash))return{status:401,data:{error:"Usuario o contraseña incorrectos."}};
+ const identifier=typeof b.identifier==="string"?b.identifier.trim().toLowerCase():typeof b.username==="string"?b.username.trim().toLowerCase():"",password=typeof b.password==="string"?b.password:"";
+ if(!identifier||!password)return{status:401,data:{error:"Usuario/correo o contraseña incorrectos."}};
+ const rows=await sql(env,"SELECT id,uid,username,display_name,email,password_hash FROM public.users WHERE username=$1 OR lower(email)=$1 LIMIT 1",[identifier]),user=rows[0];
+ if(!user||!user.password_hash||!verifyPassword(password,user.password_hash))return{status:401,data:{error:"Usuario/correo o contraseña incorrectos."}};
  await ensureProfileRow(env,Number(user.id));
  return{status:200,data:{token:await createLocalToken(user,env),profile:await getFullProfile(env,Number(user.id)),username:user.username}};
 }
+
+function validEmailAddress(value){return typeof value==="string"&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);}
+function passwordResetPage(){
+ const html="<!doctype html><html lang='es'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Recuperar contraseña · Cookie Defense</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#101923;color:#fff;font-family:system-ui,sans-serif}.card{width:min(100%,430px);padding:28px;border:1px solid #536779;border-radius:18px;background:#172534}h1{font-size:25px}p{color:#c6d3df;line-height:1.5}label{display:block;margin:18px 0 6px}input{width:100%;box-sizing:border-box;padding:12px;border-radius:9px;border:1px solid #526779;background:#0d1720;color:#fff}button,a{display:block;width:100%;box-sizing:border-box;margin-top:16px;padding:12px;border:0;border-radius:9px;background:#16a34a;color:#fff;text-align:center;text-decoration:none;font-weight:700;cursor:pointer}small{display:block;margin-top:12px;color:#f5c2c7}</style></head><body><main class='card'><h1>Restablecer contraseña</h1><p>Elige una contraseña nueva para tu cuenta de Cookie Defense.</p><form id='form'><label for='password'>Nueva contraseña</label><input id='password' type='password' minlength='8' maxlength='128' autocomplete='new-password' required><label for='confirm'>Repite la contraseña</label><input id='confirm' type='password' minlength='8' maxlength='128' autocomplete='new-password' required><button id='submit'>Guardar contraseña</button></form><small id='message' role='status'></small><a id='back' href='https://canaltelegram666-afk.github.io/nerium-games-public/cookie-defense/' style='display:none'>Volver a Cookie Defense</a></main><script>const token=new URLSearchParams(location.search).get('token')||'';const form=document.getElementById('form');const message=document.getElementById('message');form.addEventListener('submit',async e=>{e.preventDefault();const password=document.getElementById('password').value;const confirm=document.getElementById('confirm').value;if(password.length<8){message.textContent='La contraseña debe tener al menos 8 caracteres.';return;}if(password!==confirm){message.textContent='Las contraseñas no coinciden.';return;}const button=document.getElementById('submit');button.disabled=true;message.textContent='Guardando…';try{const r=await fetch('/api/auth/reset-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,newPassword:password})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error==='invalid_or_expired_token'?'El enlace ha caducado o ya se ha utilizado. Solicita uno nuevo.':'No se pudo cambiar la contraseña.');form.style.display='none';message.textContent='Contraseña actualizada correctamente.';document.getElementById('back').style.display='block';}catch(err){message.textContent=err.message||'Error de conexión.';button.disabled=false;}});</script></body></html>";
+ return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+}
+async function sendPasswordResetEmail(env,email,token,origin){
+ if(!env.RESEND_API_KEY||!env.EMAIL_FROM)throw new Error("email_service_not_configured");
+ const link=origin+"/reset?token="+encodeURIComponent(token);
+ const html="<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:28px;color:#222'><h2>Recuperar contraseña · Cookie Defense</h2><p>Hemos recibido una solicitud para cambiar la contraseña de tu cuenta.</p><p><a href='"+link+"' style='display:inline-block;background:#16a34a;color:white;text-decoration:none;padding:12px 20px;border-radius:8px'>Crear nueva contraseña</a></p><p>El enlace caduca en 30 minutos y solo puede utilizarse una vez.</p><p>Si no has solicitado este cambio, ignora este mensaje. Tu contraseña no cambiará.</p></div>";
+ const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:env.EMAIL_FROM,to:[email],subject:"Recupera tu contraseña de Cookie Defense",html,text:"Recupera tu contraseña de Cookie Defense: "+link})});
+ if(!r.ok){console.error("[COOKIE DEFENSE EMAIL] send failed",r.status);throw new Error("email_send_failed");}
+}
+async function forgotPasswordUser(env,b,origin){
+ if(!env.RESEND_API_KEY||!env.EMAIL_FROM)return{status:503,data:{ok:false,error:"email_service_not_configured"}};
+ const email=typeof b.email==="string"?b.email.trim().toLowerCase():"";
+ const generic={ok:true,message:"Si existe una cuenta con ese correo, recibirás un enlace de recuperación."};
+ if(!validEmailAddress(email))return{status:200,data:generic};
+ const found=await sql(env,"SELECT id FROM public.users WHERE lower(email)=$1 LIMIT 1",[email]);
+ if(found.length){
+  const userId=Number(found[0].id),recent=await sql(env,"SELECT id FROM public.password_reset_tokens WHERE user_id=$1 AND used_at IS NULL AND created_at>NOW()-INTERVAL '1 minute' LIMIT 1",[userId]);
+  if(!recent.length){
+   await sql(env,"UPDATE public.password_reset_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL",[userId]);
+   const token=randomBytes(32).toString("base64url"),tokenHash=createHash("sha256").update(token).digest("hex");
+   await sql(env,"INSERT INTO public.password_reset_tokens(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '30 minutes')",[userId,tokenHash]);
+   try{await sendPasswordResetEmail(env,email,token,origin);}catch(error){await sql(env,"UPDATE public.password_reset_tokens SET used_at=NOW() WHERE token_hash=$1",[tokenHash]);throw error;}
+  }
+ }
+ return{status:200,data:generic};
+}
+async function resetPasswordUser(env,b){
+ const token=typeof b.token==="string"?b.token:"",newPassword=typeof b.newPassword==="string"?b.newPassword:"";
+ if(token.length<30||token.length>100||newPassword.length<8||newPassword.length>128)return{status:400,data:{ok:false,error:"invalid_password_or_token"}};
+ const tokenHash=createHash("sha256").update(token).digest("hex"),passwordHash=hashPassword(newPassword);
+ const rows=await sql(env,"WITH consumed AS (UPDATE public.password_reset_tokens SET used_at=NOW() WHERE token_hash=$1 AND used_at IS NULL AND expires_at>NOW() RETURNING user_id) UPDATE public.users u SET password_hash=$2 FROM consumed c WHERE u.id=c.user_id RETURNING u.id",[tokenHash,passwordHash]);
+ if(!rows.length)return{status:400,data:{ok:false,error:"invalid_or_expired_token"}};
+ return{status:200,data:{ok:true}};
+}
+
 function boardRow(r,uid) {
  return{id:"db_"+r.id,playerName:r.player_name,avatarId:r.avatar_id||"elf",avatarDataUrl:r.avatar_data_url||"",badgeTitle:r.badge_title||"",modeLabel:r.mode_label,score:Number(r.score),wave:Number(r.wave),isPlayer:uid!==undefined&&Number(r.user_id)===Number(uid),dateLabel:new Date(r.created_at).toLocaleDateString("es-ES",{month:"short",day:"numeric"})};
 }
@@ -176,10 +217,10 @@ function validAvatarDataUrl(value) {
   (typeof value === "string" && value.length <= 200000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value));
 }
 async function getAccountSettings(env,id) {
- const rows=await sql(env,"SELECT u.username,u.display_name,u.avatar_data_url,u.password_hash,g.avatar_id FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
+ const rows=await sql(env,"SELECT u.username,u.email,u.display_name,u.avatar_data_url,u.password_hash,g.avatar_id FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
  if(!rows.length)throw new Error("Usuario no encontrado");
  const r=rows[0];
- return {username:r.username,displayName:r.display_name,avatarId:r.avatar_id||"elf",avatarDataUrl:r.avatar_data_url||"",hasPassword:!!r.password_hash};
+ return {username:r.username,email:r.email||'',displayName:r.display_name,avatarId:r.avatar_id||"elf",avatarDataUrl:r.avatar_data_url||"",hasPassword:!!r.password_hash};
 }
 async function updateAccountSettings(env,id,b) {
  const displayName=String(b.displayName||"").trim().slice(0,24);
@@ -196,7 +237,7 @@ async function updateAccountSettings(env,id,b) {
 async function changeAccountPassword(env,user,b) {
  const newPassword=typeof b.newPassword==="string"?b.newPassword:"";
  const currentPassword=typeof b.currentPassword==="string"?b.currentPassword:"";
- if(newPassword.length<6||newPassword.length>128)return {status:400,data:{error:"La nueva contraseña debe tener entre 6 y 128 caracteres."}};
+ if(newPassword.length<8||newPassword.length>128)return {status:400,data:{error:"La nueva contraseña debe tener entre 8 y 128 caracteres."}};
  const rows=await sql(env,"SELECT password_hash FROM public.users WHERE id=$1 LIMIT 1",[user.userId]);
  if(!rows.length)return {status:404,data:{error:"Usuario no encontrado."}};
  const stored=rows[0].password_hash;
@@ -279,6 +320,9 @@ async function handle(req,env) {
  }
  if(origin&&!ORIGINS.has(origin))return response({error:"Origen no permitido."},403,"");
  try{
+  if(req.method==="GET"&&url.pathname==="/reset")return passwordResetPage();
+  if(req.method==="POST"&&url.pathname==="/api/auth/forgot-password"){const result=await forgotPasswordUser(env,await readBody(req),url.origin);return response(result.data,result.status,origin);}
+  if(req.method==="POST"&&url.pathname==="/api/auth/reset-password"){const result=await resetPasswordUser(env,await readBody(req));return response(result.data,result.status,origin);}
   if(req.method==="GET"&&url.pathname==="/health"){await sql(env,"SELECT 1 AS ok");return response({ok:true,service:"cookie-defense-api"},200,origin);}
   if(req.method==="POST"&&url.pathname==="/api/auth/register"){const r=await registerUser(env,await readBody(req));return response(r.data,r.status,origin);}
   if(req.method==="POST"&&url.pathname==="/api/auth/login"){const r=await loginUser(env,await readBody(req));return response(r.data,r.status,origin);}

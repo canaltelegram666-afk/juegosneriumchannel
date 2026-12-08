@@ -7,8 +7,15 @@ import { brotliDecompressSync } from 'node:zlib';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const partsDir = path.join(root, 'migration-source');
 const archive = path.join(root, '.tmp-dragon-gameboost.tar');
-const encoded = Array.from({ length: 9 }, (_, index) => {
-  const part = path.join(partsDir, `dragon-gameboost-${String(index + 1).padStart(2, '0')}.b64`);
+const partNames = [
+  '01', '02', '03a', '03b',
+  '04a', '04b', '04c', '04d',
+  '05',
+  '06a', '06b', '06c', '06d',
+  '07', '08', '09',
+];
+const encoded = partNames.map((name) => {
+  const part = path.join(partsDir, `dragon-gameboost-${name}.b64`);
   if (!existsSync(part)) throw new Error(`Missing GameBoost Dragon source part: ${path.basename(part)}`);
   return readFileSync(part, 'utf8').trim();
 }).join('');

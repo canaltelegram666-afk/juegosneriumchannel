@@ -13,16 +13,14 @@ Rutas:
 
 ## Fuente de NERIUM
 
-La versión maestra es el contenido de `firebase-site` del ZIP V6 original. Debe estar en el repositorio en:
+La fuente maestra V6 se tomó del ZIP original disponible en los archivos del proyecto. Su carpeta `firebase-site` se conserva en `migration-source/nerium-v6-01.b64` a `nerium-v6-10.b64` como fragmentos Base64 del archivo comprimido.
 
-`migration-source/NERIUM-GAMES-FLOR-LOGIN-TAB-FIX-V6.zip`
-
-El script `scripts/build-pages.mjs` extrae ese ZIP sin reconstruir sus juegos ni el helper compartido. Solo adapta los enlaces de regreso al menú para que funcionen bajo el subdirectorio de GitHub Pages.
+El script `scripts/build-pages.mjs` reconstruye y extrae esa fuente durante el workflow. No vuelve a crear los juegos desde cero. Solo adapta los dos enlaces de regreso al menú para el subdirectorio de GitHub Pages.
 
 ## Activación
 
-1. Sube el ZIP V6 original a la ruta indicada en **Fuente de NERIUM**.
-2. Espera a que pasen las comprobaciones del PR y fusiona la rama en `main`.
+1. Espera a que pasen todas las comprobaciones del PR.
+2. Fusiona la rama en `main`.
 3. En **Settings → Pages**, selecciona **GitHub Actions** como fuente.
 4. El workflow publicará el sitio en cada push a `main`.
 
@@ -34,4 +32,4 @@ El script `scripts/build-pages.mjs` extrae ese ZIP sin reconstruir sus juegos ni
 - El progreso y las cuentas de Cookie Defense se guardan en Neon mediante ese Worker. Google/Firebase se conserva únicamente como proveedor de inicio de sesión si el jugador elige Google; no se usa Firebase Hosting.
 - Las credenciales privadas no se incluyen en el repositorio.
 
-Antes de probar el registro de Cookie Defense, configura en Cloudflare los secretos `DATABASE_URL` y `SESSION_SECRET` para el Worker.
+Los secretos `DATABASE_URL` y `SESSION_SECRET` de Cookie Defense ya están configurados directamente en Cloudflare.

@@ -167,7 +167,7 @@ if (!s.includes('id="neriumProfileSettings"')) {
     <div><label for="neriumCurrentPassword">Contraseña actual</label><input id="neriumCurrentPassword" type="password" autocomplete="current-password"></div>
     <div><label for="neriumNewPassword">Nueva contraseña</label><input id="neriumNewPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password"></div>
   </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="neriumChangePassword" type="button">🔐 Cambiar contraseña</button><button class="btn" id="neriumSaveProfile" type="button">💾 Guardar perfil</button></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="neriumChangePassword" type="button">🔐 Cambiar contraseña</button><button class="btn" id="neriumSaveProfile" type="button">💾 Guardar perfil</button><button class="btn" id="neriumProfileLogout" type="button">Cerrar sesión</button></div>
   <div class="neriumProfileMessage" id="neriumProfileMessage" aria-live="polite"></div>
 </section>`;
   const heroStart=s.indexOf('<section class="card hero');
@@ -237,6 +237,7 @@ if (!s.includes('id="neriumProfileSettings"')) {
   }
   $('neriumOpenProfile').addEventListener('click',async()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))await loadProfile()});
   $('neriumProfileClose').addEventListener('click',()=>panel.classList.remove('open'));
+  $('neriumProfileLogout').addEventListener('click',()=>{NERIUM_API.clearSession('dragon');window.location.reload()});
   $('neriumDisplayName').addEventListener('input',()=>renderAvatar());
   $('neriumAvatarUpload').addEventListener('change',async e=>{
     const file=e.target.files?.[0];if(!file)return;

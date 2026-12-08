@@ -17,8 +17,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Check Cookie Defense Worker syntax
-        run: node --check cloudflare/cookie-defense-api/src/index.js
+      - name: Check Cloudflare Worker syntax
+        run: |
+          node --check cloudflare/cookie-defense-api/src/index.js
+          node --check cloudflare/nerium-flor/src/index.js
+          node --check cloudflare/nerium-dragon/src/index.js
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -49,5 +52,9 @@ jobs:
           test -f _site/flor/index.html
           test -f _site/mascota/index.html
           test -f _site/cookie-defense/index.html
+          grep -q 'Crear cuenta / Entrar' _site/flor/index.html
+          grep -q 'Crear cuenta / Entrar' _site/mascota/index.html
+          grep -q 'Ajustes de perfil' _site/flor/index.html
+          grep -q 'Ajustes de perfil' _site/mascota/index.html
           grep -q 'Cookie Defense' _site/index.html
           grep -q '/nerium-games-public/cookie-defense/' _site/cookie-defense/index.html

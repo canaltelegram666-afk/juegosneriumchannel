@@ -193,7 +193,6 @@ async function game(request,env){
   if(b.action==="profile"||b.action==="load_state"){
    const accountRowsResult=await accountRows(env,"dragon",id),account=accountRowsResult[0];
    if(!account)return json({ok:false,error:"account_not_found"},401);
-   await rpc(env,"register_telegram_user",{p_telegram_id:id,p_username:null,p_first_name:account.display_name,p_last_name:"",p_photo_url:""});
    const saved=await sql(env).query("SELECT state,updated_at FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    const state=saved[0]?.state||null;
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};

@@ -189,6 +189,7 @@ export async function getLeaderboards(currentUserId?: number): Promise<{
       id: `db_${r.id}`,
       playerName: r.playerName,
       avatarId: (r.avatarId as AvatarId) || 'elf',
+      avatarDataUrl: r.avatarDataUrl || '',
       badgeTitle: r.badgeTitle || '',
       modeLabel: r.modeLabel,
       score: r.score,
@@ -242,6 +243,7 @@ export async function getFullPlayerProfile(userId: number): Promise<PlayerProfil
     return {
       playerName: user.displayName,
       avatarId: (row.avatarId as AvatarId) || 'elf',
+      avatarDataUrl: user.avatarDataUrl || '',
       chocolateCoins: row.chocolateCoins,
       xp: row.xp,
       totalPoints: row.totalPoints,
@@ -290,12 +292,12 @@ export async function saveFullPlayerProfile(userId: number, profile: PlayerProfi
 
     await db
       .update(users)
-      .set({ displayName: cleanName })
+      .set({ displayName: cleanName, avatarDataUrl: profile.avatarDataUrl || '' })
       .where(eq(users.id, userId));
 
     await db
       .update(leaderboardScores)
-      .set({ playerName: cleanName, avatarId: cleanAvatar, badgeTitle: activeBadgeTitle })
+      .set({ playerName: cleanName, avatarId: cleanAvatar, avatarDataUrl: profile.avatarDataUrl || '', badgeTitle: activeBadgeTitle })
       .where(eq(leaderboardScores.userId, userId));
 
     await db
@@ -340,6 +342,34 @@ export async function saveFullPlayerProfile(userId: number, profile: PlayerProfi
   }
 }
 
+export async function getAccountSettings(userId: number) {
+  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  const [profile] = await db.select().from(gameProfiles).where(eq(gameProfiles.userId, userId)).limit(1);
+  if (!user || !profile) throw new Error('Usuario no encontrado.');
+  return { username:user.username, displayName:user.displayName, avatarId:(profile.avatarId as AvatarId)||'elf', avatarDataUrl:user.avatarDataUrl||'', hasPassword:Boolean(user.passwordHash) };
+}
+
+export async function updateAccountSettings(userId: number, input: { displayName: string; avatarId: AvatarId; avatarDataUrl: string }) {
+  const displayName=input.displayName.trim().slice(0,24);
+  if(displayName.length<2||displayName.length>24)throw new Error('El nombre visible debe tener entre 2 y 24 caracteres.');
+  const validAvatars: AvatarId[]=['elf','santa','reindeer','snowman','gingerbread','penguin','tree','grinch'];
+  if(!validAvatars.includes(input.avatarId))throw new Error('Icono de perfil no válido.');
+  const avatarDataUrl=input.avatarDataUrl||'';
+  if(avatarDataUrl.length>200000||(avatarDataUrl&&!/^data:image\\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatarDataUrl)))throw new Error('La imagen de perfil no es válida o supera el tamaño permitido.');
+  await db.update(users).set({displayName,avatarDataUrl}).where(eq(users.id,userId));
+  await db.update(gameProfiles).set({avatarId:input.avatarId,updatedAt:new Date()}).where(eq(gameProfiles.userId,userId));
+  await db.update(leaderboardScores).set({playerName:displayName,avatarId:input.avatarId,avatarDataUrl}).where(eq(leaderboardScores.userId,userId));
+  return getAccountSettings(userId);
+}
+
+export async function changeAccountPassword(userId: number,currentPassword: string,newPassword: string) {
+  if(newPassword.length<6||newPassword.length>128)throw new Error('La nueva contraseña debe tener entre 6 y 128 caracteres.');
+  const [user]=await db.select().from(users).where(eq(users.id,userId)).limit(1);
+  if(!user)throw new Error('Usuario no encontrado.');
+  if(user.passwordHash&&!verifyPassword(currentPassword,user.passwordHash))throw new Error('La contraseña actual no es correcta.');
+  await db.update(users).set({passwordHash:hashPassword(newPassword)}).where(eq(users.id,userId));
+}
+
 export async function recordLeaderboardEntry(
   userId: number,
   modeLabel: string,
@@ -364,6 +394,7 @@ export async function recordLeaderboardEntry(
         userId,
         playerName: userRow?.displayName || 'Guardián',
         avatarId: (profRow?.avatarId as AvatarId) || 'elf',
+        avatarDataUrl: userRow?.avatarDataUrl || '',
         badgeTitle,
         modeLabel,
         score,

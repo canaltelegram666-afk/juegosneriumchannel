@@ -1,8 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
-const FIREBASE_PROJECT_ID = "vernal-pilot-vbpf3";
-const FIREBASE_ISSUER = "https://securetoken.google.com/" + FIREBASE_PROJECT_ID;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const ORIGINS = new Set(["https://canaltelegram666-afk.github.io","http://localhost:5173","http://127.0.0.1:5173"]);
 const AVATARS = ["elf","santa","reindeer","snowman","gingerbread","penguin","tree","grinch"];
@@ -25,8 +23,6 @@ const WEEKLY_SEED = [
  {id:"w4",playerName:"MentaHelada",avatarId:"penguin",badgeTitle:"Taller Intocable",modeLabel:"Invasión de Ratones",score:11850,wave:9,dateLabel:"Esta semana"}
 ];
 const BADGES = {first_blood:"Primer Guardián",untouchable:"Taller Intocable",star_collector:"Coleccionista Estelar",combo_master:"Maestro de Sinergias",ninja_raider:"Asaltante Ninja",cookie_baker:"Maestro Galletero",streak_hero:"Fiel al Polo",daily_champion:"Retador del Grinch"};
-let firebaseJwks = null;
-let firebaseJwksUntil = 0;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -95,50 +91,10 @@ async function verifyLocalToken(token,env) {
   return Number.isInteger(p.userId)&&p.userId>0&&p.uid&&Number.isFinite(p.exp)&&p.exp>Date.now()?p:null;
  } catch{return null;}
 }
-async function getFirebaseJwk(kid) {
- if(!firebaseJwks||Date.now()>=firebaseJwksUntil){
-  const res=await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",{headers:{accept:"application/json"}});
-  if(!res.ok)throw new Error("Firebase signing keys unavailable");
-  const data=await res.json(); firebaseJwks=Array.isArray(data.keys)?data.keys:[];
-  const m=(res.headers.get("cache-control")||"").match(/max-age=(\d+)/i);
-  firebaseJwksUntil=Date.now()+Math.min(3600,Math.max(300,Number(m?.[1]||3600)))*1000;
- }
- return firebaseJwks.find(k=>k.kid===kid)||null;
-}
-async function verifyFirebaseIdToken(token) {
- const parts=String(token||"").split("."); if(parts.length!==3)throw new Error("Invalid Firebase token");
- let header,claims; try{header=JSON.parse(dec.decode(fromB64url(parts[0])));claims=JSON.parse(dec.decode(fromB64url(parts[1])));}catch{throw new Error("Invalid Firebase token");}
- const now=Math.floor(Date.now()/1000);
- if(header.alg!=="RS256"||!header.kid||claims.aud!==FIREBASE_PROJECT_ID||claims.iss!==FIREBASE_ISSUER||
-  typeof claims.sub!=="string"||!claims.sub||claims.sub.length>128||!Number.isFinite(claims.exp)||claims.exp<=now||
-  !Number.isFinite(claims.iat)||claims.iat>now+300||!Number.isFinite(claims.auth_time)||claims.auth_time>now+300)
-  throw new Error("Firebase token claims rejected");
- const jwk=await getFirebaseJwk(header.kid); if(!jwk){firebaseJwks=null;throw new Error("Unknown Firebase signing key");}
- const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
- const ok=await crypto.subtle.verify({name:"RSASSA-PKCS1-v1_5"},key,fromB64url(parts[2]),enc.encode(parts[0]+"."+parts[1]));
- if(!ok||(claims.user_id&&claims.user_id!==claims.sub))throw new Error("Firebase token signature rejected");
- return claims;
-}
-
-async function ensureProfileRow(env,id) {
- const q="INSERT INTO public.game_profiles (user_id,chocolate_coins,xp,total_points,highest_campaign_level,level_stars,claimed_world_chests,infinite_unlocked,skill_ranks,unlocked_cookies,equipped_legendary_id,unlocked_elf_skins,equipped_elf_skin,unlocked_enemy_cosmetics,enabled_enemy_cosmetics,unopened_gifts,next_gift_threshold,double_damage_charges,advent_claimed_days,daily_challenges,daily_mystery_claimed,last_daily_reset,daily_streak,last_streak_date,streak_claimed_today,unlocked_badges,equipped_badge_id,daily_grinch_completed_date,counterattack_wins,total_matches_played) "+
- "VALUES ($1,350,220,0,1,'{}'::jsonb,'[]'::jsonb,false,$2::jsonb,$3::jsonb,'cookie_rainbow',$4::jsonb,'classic','[]'::jsonb,'[]'::jsonb,1,500,0,'[]'::jsonb,$5::jsonb,false,$6,1,$6,false,'[]'::jsonb,'','',0,0) ON CONFLICT (user_id) DO NOTHING";
- await sql(env,q,[id,JSON.stringify({speed:0,damage:0,economy:0,magic:0}),JSON.stringify(["cookie_rainbow","cookie_giant"]),JSON.stringify(["classic"]),JSON.stringify(DAILY),todayKey()]);
-}
-async function getOrCreateFirebaseUser(env,claims) {
- const uid=claims.sub,email=typeof claims.email==="string"?claims.email:"";
- const display=(typeof claims.name==="string"&&claims.name)||email.split("@")[0]||"Guardián";
- const base=(display||email.split("@")[0]||"guardian").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,18)||"guardian";
- const username="g_"+uid.slice(0,12).toLowerCase();
- const q="INSERT INTO public.users(uid,username,display_name,email) VALUES($1,$2,$3,$4) ON CONFLICT (uid) DO UPDATE SET email=EXCLUDED.email,display_name=EXCLUDED.display_name RETURNING id,uid,username,display_name";
- const rows=await sql(env,q,[uid,username,display||base,email]); if(!rows.length)throw new Error("Firebase user upsert failed");
- await ensureProfileRow(env,Number(rows[0].id)); return rows[0];
-}
 async function authenticateRequest(req,env) {
- const m=(req.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i); if(!m)return null;
- const token=m[1].trim();
- if(token.startsWith("local.")){const p=await verifyLocalToken(token,env);return p?{userId:p.userId,uid:p.uid,displayName:p.displayName,kind:"local"}:null;}
- try{const claims=await verifyFirebaseIdToken(token),user=await getOrCreateFirebaseUser(env,claims);return{userId:Number(user.id),uid:user.uid,displayName:user.display_name,kind:"firebase"};}catch{return null;}
+ const m=(req.headers.get("authorization")||"").match(/^Bearer\\s+(.+)$/i);if(!m)return null;
+ const payload=await verifyLocalToken(m[1].trim(),env);
+ return payload?{userId:payload.userId,uid:payload.uid,displayName:payload.displayName,kind:"local"}:null;
 }
 
 async function registerUser(env,b) {
@@ -326,11 +282,6 @@ async function handle(req,env) {
   if(req.method==="GET"&&url.pathname==="/health"){await sql(env,"SELECT 1 AS ok");return response({ok:true,service:"cookie-defense-api"},200,origin);}
   if(req.method==="POST"&&url.pathname==="/api/auth/register"){const r=await registerUser(env,await readBody(req));return response(r.data,r.status,origin);}
   if(req.method==="POST"&&url.pathname==="/api/auth/login"){const r=await loginUser(env,await readBody(req));return response(r.data,r.status,origin);}
-  if(req.method==="POST"&&url.pathname==="/api/auth/firebase"){
-   const user=await authenticateRequest(req,env);
-   if(!user||user.kind!=="firebase")return response({error:"No se pudo validar la sesión."},401,origin);
-   return response({profile:await getFullProfile(env,user.userId),username:user.username},200,origin);
-  }
   if(req.method==="POST"&&url.pathname==="/api/auth/logout")return response({ok:true},200,origin);
   if(req.method==="GET"&&url.pathname==="/api/account/settings"){const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);return response({settings:await getAccountSettings(env,user.userId)},200,origin);}
   if(req.method==="PUT"&&url.pathname==="/api/account/settings"){const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);const result=await updateAccountSettings(env,user.userId,await readBody(req));return response(result.data,result.status,origin);}

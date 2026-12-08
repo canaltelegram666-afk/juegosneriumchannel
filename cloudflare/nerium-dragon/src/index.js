@@ -57,7 +57,7 @@ function accountAvatarValid(value) {
   if (value === "" || value == null) return true;
   return typeof value === "string" && value.length <= 200000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
 }
-function accountAvatarIdValid(value) { return ["elf","santa","reindeer","snowman","gingerbread","penguin","tree","grinch"].includes(value); }
+function accountAvatarIdValid(value) { return ["dragon","phoenix","knight","mage","wolf","crown","blade","shield"].includes(value); }
 function accountBase64Url(bytes) { let binary=""; for(const byte of bytes)binary+=String.fromCharCode(byte); return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,""); }
 async function accountPasswordDigest(password,salt,iterations=210000) {
  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
@@ -76,9 +76,9 @@ async function signGameAccountSession(row,game,env) {
  return encoded+"."+hex(await hmac(new TextEncoder().encode(env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL),encoded));
 }
 async function accountRows(env,game,id) { return sql(env).query("SELECT id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url,unlocked_rank_frames,equipped_rank_frame FROM "+accountTable(game)+" WHERE game_user_id=$1 LIMIT 1",[id]); }
-function publicAccount(row) { return {username:row.username,displayName:row.display_name,avatarId:row.avatar_id||"elf",avatarDataUrl:row.avatar_data_url||"",unlockedRankFrames:Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[],equippedRankFrame:row.equipped_rank_frame||""}; }
+function publicAccount(row) { return {username:row.username,displayName:row.display_name,avatarId:row.avatar_id||"dragon",avatarDataUrl:row.avatar_data_url||"",unlockedRankFrames:Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[],equippedRankFrame:row.equipped_rank_frame||""}; }
 async function accountRegister(env,game,body) {
- const username=String(body.username||"").trim().toLowerCase(),password=String(body.password||""),displayName=String(body.displayName||username).trim().slice(0,24),avatarId=accountAvatarIdValid(body.avatarId)?body.avatarId:"elf",avatarDataUrl=body.avatarDataUrl||"";
+ const username=String(body.username||"").trim().toLowerCase(),password=String(body.password||""),displayName=String(body.displayName||username).trim().slice(0,24),avatarId=accountAvatarIdValid(body.avatarId)?body.avatarId:"dragon",avatarDataUrl=body.avatarDataUrl||"";
  if(!/^[a-z0-9_-]{3,24}$/.test(username))return json({ok:false,error:"invalid_username"},400);
  if(password.length<8||password.length>128)return json({ok:false,error:"invalid_password"},400);
  if(displayName.length<2||displayName.length>24)return json({ok:false,error:"invalid_display_name"},400);
@@ -165,18 +165,18 @@ async function accountApi(request,env,game) {
  }catch(error){console.error("[NERIUM ACCOUNT] "+game+" request failed",error?.message||"service error");return json({ok:false,error:"account_service_unavailable"},503);}
 }
 async function awardDragonRankFrames(env) {
- const top=await sql(env).query("WITH ranked AS (SELECT p.telegram_id,row_number() OVER (ORDER BY p.points DESC,p.telegram_id ASC) AS place FROM community.pet_users p JOIN community.dragon_accounts a ON a.game_user_id=p.telegram_id WHERE p.points>0) SELECT telegram_id,place FROM ranked WHERE place<=3 ORDER BY place");
+ const top=await sql(env).query("WITH ranked AS (SELECT a.game_user_id,row_number() OVER (ORDER BY COALESCE((s.state->>'points')::bigint,0) DESC,a.created_at ASC,a.id ASC) AS place FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0) SELECT game_user_id,place FROM ranked WHERE place<=3 ORDER BY place");
  const frames=["gold","silver","bronze"];
  for(const row of top){
   const frame=frames[Number(row.place)-1];
-  await sql(env).query("UPDATE community.dragon_accounts SET unlocked_rank_frames=CASE WHEN unlocked_rank_frames ? $2 THEN unlocked_rank_frames ELSE unlocked_rank_frames || to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=now() WHERE game_user_id=$1",[Number(row.telegram_id),frame]);
+  await sql(env).query("UPDATE community.dragon_accounts SET unlocked_rank_frames=CASE WHEN unlocked_rank_frames ? $2 THEN unlocked_rank_frames ELSE unlocked_rank_frames || to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=now() WHERE game_user_id=$1",[Number(row.game_user_id),frame]);
  }
 }
 async function dragonLeaderboard(env,offset) {
  await awardDragonRankFrames(env);
  const [leaderboard,totalRows]=await Promise.all([
-  sql(env).query("SELECT p.first_name,p.username,p.points,a.avatar_id,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.pet_users p LEFT JOIN community.dragon_accounts a ON a.game_user_id=p.telegram_id WHERE p.points>0 ORDER BY p.points DESC,p.telegram_id ASC LIMIT 5 OFFSET $1",[offset]),
-  sql(env).query("SELECT count(*)::int AS total FROM community.pet_users p JOIN community.dragon_accounts a ON a.game_user_id=p.telegram_id WHERE p.points>0")
+  sql(env).query("SELECT a.username,a.display_name,COALESCE((s.state->>'points')::bigint,0) AS points,COALESCE((s.state->>'weeklyPoints')::bigint,0) AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0 ORDER BY points DESC,a.created_at ASC,a.id ASC LIMIT 100 OFFSET $1",[offset]),
+  sql(env).query("SELECT count(*)::int AS total FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0")
  ]);
  const total=Number(totalRows[0]?.total||0);
  return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});
@@ -190,12 +190,26 @@ async function game(request,env){
   const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,"dragon"),u=auth?.user,isAccount=auth?.account===true;
   if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
-  if(b.action==="profile"){
-   let account=null;if(isAccount){const rows=await accountRows(env,"dragon",id);account=rows[0];if(!account)return json({ok:false,error:"account_not_found"},401);}
-   if(isAccount)await rpc(env,"register_telegram_user",{p_telegram_id:id,p_username:null,p_first_name:account.display_name,p_last_name:"",p_photo_url:""});
-   const [rows,total,leaderboard,leaderboardCount,minigames]=await Promise.all([get(env,"pet_users?telegram_id=eq."+id+"&select=telegram_id,username,first_name,last_name,photo_url,points,feeds,streak,last_checkin,last_gift,last_feed,last_train,last_pet,last_quiz,last_wheel,wheel_extra_spins"),get(env,"pet_total?id=eq.1&select=total_points"),get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset=0"),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0"),get(env,"pet_minigame_best?telegram_id=eq."+id+"&select=game,best_level,current_level,window_started_at,updated_at&order=game.asc")]);
-   let user=rows[0]||null;if(isAccount&&user)user={...user,username:account.username,first_name:account.display_name,photo_url:account.avatar_data_url||"",avatar_id:account.avatar_id,avatar_data_url:account.avatar_data_url||"",is_account:true};
-   return json({ok:true,user,total:total[0]?.total_points||0,leaderboard,leaderboardTotal:Number(leaderboardCount[0]?.total||0),minigames,account:isAccount?publicAccount(account):null});
+  if(b.action==="profile"||b.action==="load_state"){
+   const accountRowsResult=await accountRows(env,"dragon",id),account=accountRowsResult[0];
+   if(!account)return json({ok:false,error:"account_not_found"},401);
+   await rpc(env,"register_telegram_user",{p_telegram_id:id,p_username:null,p_first_name:account.display_name,p_last_name:"",p_photo_url:""});
+   const saved=await sql(env).query("SELECT state,updated_at FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+   const state=saved[0]?.state||null;
+   const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
+   return json({ok:true,user,account:publicAccount(account),state,updatedAt:saved[0]?.updated_at||null});
+  }
+  if(b.action==="save_state"){
+   const input=b.state;
+   if(!input||typeof input!=="object"||Array.isArray(input))return json({ok:false,error:"invalid_state"},400);
+   const clean={...input};
+   for(const key of ["passwordHash","rivals","playerName","username","avatarIcon","avatarPhotoDataUrl","avatarPhotoSizeKb","neriumUsername","neriumConnected","accountCreated"])delete clean[key];
+   const points=Number(clean.points),weekly=Number(clean.weeklyPoints);
+   if(!Number.isFinite(points)||points<0||points>1000000000||!Number.isFinite(weekly)||weekly<0||weekly>1000000000)return json({ok:false,error:"invalid_score"},400);
+   const serialized=JSON.stringify(clean);
+   if(serialized.length>60000)return json({ok:false,error:"state_too_large"},413);
+   await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state,updated_at=now()",[id,serialized]);
+   return json({ok:true,updatedAt:new Date().toISOString()});
   }
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});}
   if(b.action==="checkin")return json(await rpc(env,"do_checkin",{p_telegram_id:id}));

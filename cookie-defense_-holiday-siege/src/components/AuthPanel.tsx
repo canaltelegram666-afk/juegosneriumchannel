@@ -52,7 +52,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
 
   const handleForgotPassword = async () => {
     const cleanEmail = forgotEmail.trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(cleanEmail)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
       setForgotMessage('Introduce un correo electrónico válido.');
       return;
     }

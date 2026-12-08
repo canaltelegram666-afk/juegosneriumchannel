@@ -75,82 +75,56 @@ async function signGameAccountSession(row,game,env) {
  const encoded=accountBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
  return encoded+"."+hex(await hmac(new TextEncoder().encode(env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL),encoded));
 }
-async function accountRows(env,game,id) { return sql(env).query("SELECT id,game_user_id,username,email,display_name,password_hash,avatar_id,avatar_data_url,unlocked_rank_frames,equipped_rank_frame FROM "+accountTable(game)+" WHERE game_user_id=$1 LIMIT 1",[id]); }
-function publicAccount(row) { return {username:row.username,email:row.email,displayName:row.display_name,avatarId:row.avatar_id||"elf",avatarDataUrl:row.avatar_data_url||"",unlockedRankFrames:Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[],equippedRankFrame:row.equipped_rank_frame||""}; }
+async function accountRows(env,game,id) { return sql(env).query("SELECT id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url,unlocked_rank_frames,equipped_rank_frame FROM "+accountTable(game)+" WHERE game_user_id=$1 LIMIT 1",[id]); }
+function publicAccount(row) { return {username:row.username,displayName:row.display_name,avatarId:row.avatar_id||"elf",avatarDataUrl:row.avatar_data_url||"",unlockedRankFrames:Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[],equippedRankFrame:row.equipped_rank_frame||""}; }
 async function accountRegister(env,game,body) {
- if(!accountEmailConfigured(env))return json({ok:false,error:"email_service_not_configured"},503);
- const username=String(body.username||"").trim().toLowerCase(),email=String(body.email||"").trim().toLowerCase(),password=String(body.password||""),displayName=String(body.displayName||username).trim().slice(0,24),avatarId=accountAvatarIdValid(body.avatarId)?body.avatarId:"elf",avatarDataUrl=body.avatarDataUrl||"";
+ const username=String(body.username||"").trim().toLowerCase(),password=String(body.password||""),displayName=String(body.displayName||username).trim().slice(0,24),avatarId=accountAvatarIdValid(body.avatarId)?body.avatarId:"elf",avatarDataUrl=body.avatarDataUrl||"";
  if(!/^[a-z0-9_-]{3,24}$/.test(username))return json({ok:false,error:"invalid_username"},400);
- if(!accountEmailValid(email))return json({ok:false,error:"invalid_email"},400);
  if(password.length<8||password.length>128)return json({ok:false,error:"invalid_password"},400);
  if(displayName.length<2||displayName.length>24)return json({ok:false,error:"invalid_display_name"},400);
  if(!accountAvatarValid(avatarDataUrl))return json({ok:false,error:"invalid_avatar"},400);
- const passwordHash=await accountMakePasswordHash(password);
- const rows=await sql(env).query("INSERT INTO "+accountTable(game)+" (username,email,display_name,password_hash,avatar_id,avatar_data_url) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id,game_user_id,username,email,display_name,password_hash,avatar_id,avatar_data_url",[username,email,displayName,passwordHash,avatarId,avatarDataUrl]);
- if(!rows.length)return json({ok:false,error:"username_or_email_taken"},409);
+ const recoveryCode=accountNewRecoveryCode(),recoveryHash=await accountTokenHash(recoveryCode.toLowerCase()),passwordHash=await accountMakePasswordHash(password);
+ const rows=await sql(env).query("WITH created AS (INSERT INTO "+accountTable(game)+" (username,display_name,password_hash,avatar_id,avatar_data_url) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url), recovery AS (INSERT INTO "+recoveryTable(game)+" (account_id,code_hash) SELECT id,$6 FROM created RETURNING account_id) SELECT c.* FROM created c JOIN recovery r ON r.account_id=c.id",[username,displayName,passwordHash,avatarId,avatarDataUrl,recoveryHash]);
+ if(!rows.length)return json({ok:false,error:"username_taken"},409);
  const row=rows[0],id=Number(row.game_user_id);
  try{if(game==="flor")await rpc(env,"flor_register_user",{p_telegram_id:id,p_username:null,p_first_name:displayName,p_last_name:"",p_photo_url:""});else await rpc(env,"register_telegram_user",{p_telegram_id:id,p_username:null,p_first_name:displayName,p_last_name:"",p_photo_url:""});}
  catch(error){await sql(env).query("DELETE FROM "+accountTable(game)+" WHERE id=$1",[row.id]);throw error;}
  const session=await signGameAccountSession(row,game,env);
- return json({ok:true,session,user:{id,username,first_name:displayName,last_name:"",photo_url:avatarDataUrl,is_account:true,avatar_id:avatarId,avatar_data_url:avatarDataUrl}},201);
+ return json({ok:true,session,recoveryCode,user:{id,username,first_name:displayName,last_name:"",photo_url:avatarDataUrl,is_account:true,avatar_id:avatarId,avatar_data_url:avatarDataUrl}},201);
 }
 async function accountLogin(env,game,body) {
- const identifier=String(body.identifier||body.username||"").trim().toLowerCase(),password=String(body.password||"");
- if(!identifier||!password)return json({ok:false,error:"invalid_credentials"},401);
- const rows=await sql(env).query("SELECT id,game_user_id,username,email,display_name,password_hash,avatar_id,avatar_data_url FROM "+accountTable(game)+" WHERE username=$1 OR lower(email)=$1 LIMIT 1",[identifier]),row=rows[0];
+ const username=String(body.identifier||body.username||"").trim().toLowerCase(),password=String(body.password||"");
+ if(!username||!password)return json({ok:false,error:"invalid_credentials"},401);
+ const rows=await sql(env).query("SELECT id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url FROM "+accountTable(game)+" WHERE username=$1 LIMIT 1",[username]),row=rows[0];
  if(!row||!await accountVerifyPassword(password,row.password_hash))return json({ok:false,error:"invalid_credentials"},401);
  await sql(env).query("UPDATE "+accountTable(game)+" SET last_login_at=now() WHERE id=$1",[row.id]);
  const session=await signGameAccountSession(row,game,env);
  return json({ok:true,session,user:{id:Number(row.game_user_id),username:row.username,first_name:row.display_name,last_name:"",photo_url:row.avatar_data_url||"",is_account:true,avatar_id:row.avatar_id,avatar_data_url:row.avatar_data_url||""}});
 }
-function resetTable(game) {
- if(game==="flor")return "community.flor_password_resets";
- if(game==="dragon")return "community.dragon_password_resets";
+function recoveryTable(game) {
+ if(game==="flor")return "community.flor_recovery_codes";
+ if(game==="dragon")return "community.dragon_recovery_codes";
  throw new Error("game_not_supported");
 }
-function accountEmailValid(value){return typeof value==="string"&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);}
-function accountEmailConfigured(env){return Boolean(env.RESEND_API_KEY&&env.EMAIL_FROM);}
+function accountNewRecoveryCode(){return hex(crypto.getRandomValues(new Uint8Array(24))).toUpperCase();}
+function accountNormalizeRecoveryCode(value){return String(value||"").replace(/[\\s-]/g,"").toLowerCase();}
 async function accountTokenHash(token){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))));}
-async function sendAccountResetEmail(env,game,email,token){
- if(!accountEmailConfigured(env))throw new Error("email_service_not_configured");
- const host=game==="dragon"?"nerium-dragon":"nerium-flor";
- const resetUrl="https://"+host+".canaltelegram666.workers.dev/reset?token="+encodeURIComponent(token);
- const gameName=game==="dragon"?"Dragón del Grupo":"Flor de la Muerte";
- const html="<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:28px;color:#222'><h2>Recuperar contraseña · NERIUM</h2><p>Hemos recibido una solicitud para cambiar la contraseña de tu cuenta de "+gameName+".</p><p><a href='"+resetUrl+"' style='display:inline-block;background:#7c3aed;color:white;text-decoration:none;padding:12px 20px;border-radius:8px'>Crear nueva contraseña</a></p><p>El enlace caduca en 30 minutos y solo puede utilizarse una vez.</p><p>Si no has solicitado este cambio, ignora este mensaje. Tu contraseña no cambiará.</p></div>";
- const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:env.EMAIL_FROM,to:[email],subject:"Recupera tu contraseña de "+gameName,html,text:"Recupera tu contraseña de "+gameName+": "+resetUrl})});
- if(!response.ok){console.error("[NERIUM EMAIL] send failed",response.status);throw new Error("email_send_failed");}
-}
-function accountResetPage(game){
- const gameName=game==="dragon"?"Dragón del Grupo":"Flor de la Muerte";
- const appUrl=game==="dragon"?"https://canaltelegram666-afk.github.io/nerium-games-public/mascota/":"https://canaltelegram666-afk.github.io/nerium-games-public/flor/";
- const html="<!doctype html><html lang='es'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Recuperar contraseña · NERIUM</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#100b18;color:#fff;font-family:system-ui,sans-serif}.card{width:min(100%,430px);padding:28px;border:1px solid #55406c;border-radius:18px;background:#1b1426}h1{font-size:25px}p{color:#c8bfd1;line-height:1.5}label{display:block;margin:18px 0 6px}input{width:100%;box-sizing:border-box;padding:12px;border-radius:9px;border:1px solid #665777;background:#100b18;color:#fff}button,a{display:block;width:100%;box-sizing:border-box;margin-top:16px;padding:12px;border:0;border-radius:9px;background:#8b5cf6;color:#fff;text-align:center;text-decoration:none;font-weight:700;cursor:pointer}small{display:block;margin-top:12px;color:#e9a6b0}</style></head><body><main class='card'><h1>Restablecer contraseña</h1><p>Cuenta de "+gameName+". Elige una contraseña nueva.</p><form id='form'><label for='password'>Nueva contraseña</label><input id='password' type='password' minlength='8' maxlength='128' autocomplete='new-password' required><label for='confirm'>Repite la contraseña</label><input id='confirm' type='password' minlength='8' maxlength='128' autocomplete='new-password' required><button id='submit'>Guardar contraseña</button></form><small id='message' role='status'></small><a id='back' href='"+appUrl+"' style='display:none'>Volver al juego</a></main><script>const token=new URLSearchParams(location.search).get('token')||'';const form=document.getElementById('form');const message=document.getElementById('message');form.addEventListener('submit',async e=>{e.preventDefault();const password=document.getElementById('password').value;const confirm=document.getElementById('confirm').value;if(password.length<8){message.textContent='La contraseña debe tener al menos 8 caracteres.';return;}if(password!==confirm){message.textContent='Las contraseñas no coinciden.';return;}const button=document.getElementById('submit');button.disabled=true;message.textContent='Guardando…';try{const r=await fetch('/api/account',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game:'"+game+"',action:'resetPassword',token,newPassword:password})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error==='invalid_or_expired_token'?'El enlace ha caducado o ya se ha utilizado. Solicita uno nuevo.':'No se pudo cambiar la contraseña.');form.style.display='none';message.textContent='Contraseña actualizada correctamente.';document.getElementById('back').style.display='block';}catch(err){message.textContent=err.message||'Error de conexión.';button.disabled=false;}});</script></body></html>";
- return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
-}
-async function accountForgotPassword(env,game,body,request){
- if(!accountEmailConfigured(env))return json({ok:false,error:"email_service_not_configured"},503);
- const email=String(body.email||"").trim().toLowerCase();
- if(!accountEmailValid(email))return json({ok:true,message:"Si existe una cuenta con ese correo, recibirás un enlace de recuperación."});
- const found=await sql(env).query("SELECT id,email FROM "+accountTable(game)+" WHERE lower(email)=$1 LIMIT 1",[email]);
- if(found.length){
-  const accountId=Number(found[0].id),table=resetTable(game);
-  const recent=await sql(env).query("SELECT id FROM "+table+" WHERE account_id=$1 AND used_at IS NULL AND created_at>now()-interval '1 minute' LIMIT 1",[accountId]);
-  if(!recent.length){
-   await sql(env).query("UPDATE "+table+" SET used_at=now() WHERE account_id=$1 AND used_at IS NULL",[accountId]);
-   const token=accountBase64Url(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await accountTokenHash(token);
-   await sql(env).query("INSERT INTO "+table+"(account_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 minutes')",[accountId,tokenHash]);
-   try{await sendAccountResetEmail(env,game,email,token);}catch(error){await sql(env).query("UPDATE "+table+" SET used_at=now() WHERE token_hash=$1",[tokenHash]);throw error;}
-  }
+async function accountRecoverPassword(env,game,body){
+ const username=String(body.username||"").trim().toLowerCase(),recoveryCode=accountNormalizeRecoveryCode(body.recoveryCode),newPassword=String(body.newPassword||"");
+ const invalid=()=>json({ok:false,error:"invalid_recovery_details"},400);
+ if(!/^[a-z0-9_-]{3,24}$/.test(username)||!/^[a-f0-9]{48}$/.test(recoveryCode)||newPassword.length<8||newPassword.length>128)return invalid();
+ const found=await sql(env).query("SELECT a.id,r.code_hash,r.locked_until FROM "+accountTable(game)+" a JOIN "+recoveryTable(game)+" r ON r.account_id=a.id WHERE a.username=$1 LIMIT 1",[username]),row=found[0];
+ if(!row)return invalid();
+ if(row.locked_until&&Date.parse(row.locked_until)>Date.now())return invalid();
+ const codeHash=await accountTokenHash(recoveryCode);
+ if(!equal(row.code_hash,codeHash)){
+  await sql(env).query("UPDATE "+recoveryTable(game)+" SET failed_attempts=failed_attempts+1,locked_until=CASE WHEN failed_attempts+1>=5 THEN now()+interval '15 minutes' ELSE locked_until END,updated_at=now() WHERE account_id=$1 AND (locked_until IS NULL OR locked_until<=now())",[Number(row.id)]);
+  return invalid();
  }
- return json({ok:true,message:"Si existe una cuenta con ese correo, recibirás un enlace de recuperación."});
-}
-async function accountResetPassword(env,game,body){
- const token=String(body.token||""),newPassword=String(body.newPassword||"");
- if(token.length<30||token.length>100||newPassword.length<8||newPassword.length>128)return json({ok:false,error:"invalid_password_or_token"},400);
- const tokenHash=await accountTokenHash(token),passwordHash=await accountMakePasswordHash(newPassword);
- const table=resetTable(game);
- const rows=await sql(env).query("WITH consumed AS (UPDATE "+table+" SET used_at=now() WHERE token_hash=$1 AND used_at IS NULL AND expires_at>now() RETURNING account_id) UPDATE "+accountTable(game)+" a SET password_hash=$2,updated_at=now() FROM consumed c WHERE a.id=c.account_id RETURNING a.id",[tokenHash,passwordHash]);
- if(!rows.length)return json({ok:false,error:"invalid_or_expired_token"},400);
- return json({ok:true});
+ const nextRecoveryCode=accountNewRecoveryCode(),nextHash=await accountTokenHash(nextRecoveryCode.toLowerCase()),passwordHash=await accountMakePasswordHash(newPassword);
+ const rows=await sql(env).query("WITH consumed AS (DELETE FROM "+recoveryTable(game)+" WHERE account_id=$1 AND code_hash=$2 AND (locked_until IS NULL OR locked_until<=now()) RETURNING account_id), changed AS (UPDATE "+accountTable(game)+" a SET password_hash=$3,updated_at=now() FROM consumed c WHERE a.id=c.account_id RETURNING a.id) INSERT INTO "+recoveryTable(game)+"(account_id,code_hash,failed_attempts,locked_until,created_at,updated_at) SELECT id,$4,0,NULL,now(),now() FROM changed RETURNING account_id",[Number(row.id),codeHash,passwordHash,nextHash]);
+ if(!rows.length)return invalid();
+ return json({ok:true,recoveryCode:nextRecoveryCode});
 }
 
 async function accountApi(request,env,game) {
@@ -158,9 +132,8 @@ async function accountApi(request,env,game) {
  if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
  try{
   const body=await request.json();if(body.game!==game)return json({ok:false,error:"game_not_supported"},400);
-  if(game==="flor"&&!["forgotPassword","resetPassword"].includes(body.action))return json({ok:false,error:"maintenance_mode",message:"Flor de la Muerte está en mantenimiento."},503);
-  if(body.action==="forgotPassword")return await accountForgotPassword(env,game,body,request);
-  if(body.action==="resetPassword")return await accountResetPassword(env,game,body);
+  if(game==="flor"&&!["recoverPassword","register","login","profile","update","password"].includes(body.action))return json({ok:false,error:"maintenance_mode",message:"Flor de la Muerte está en mantenimiento."},503);
+  if(body.action==="recoverPassword")return await accountRecoverPassword(env,game,body);
   if(body.action==="register")return await accountRegister(env,game,body);
   if(body.action==="login")return await accountLogin(env,game,body);
   const auth=await resolveUser(body,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,game);
@@ -175,7 +148,7 @@ async function accountApi(request,env,game) {
    if(!accountAvatarIdValid(avatarId))return json({ok:false,error:"invalid_avatar_id"},400);
    if(!accountAvatarValid(avatarDataUrl))return json({ok:false,error:"invalid_avatar"},400);
    if(!["","gold","silver","bronze"].includes(equippedRankFrame)|| (equippedRankFrame&&!unlockedFrames.includes(equippedRankFrame)))return json({ok:false,error:"rank_frame_locked"},403);
-   const updated=await sql(env).query("UPDATE "+accountTable(game)+" SET display_name=$2,avatar_id=$3,avatar_data_url=$4,equipped_rank_frame=$5,updated_at=now() WHERE game_user_id=$1 RETURNING username,email,display_name,avatar_id,avatar_data_url,unlocked_rank_frames,equipped_rank_frame",[id,displayName,avatarId,avatarDataUrl,equippedRankFrame]);
+   const updated=await sql(env).query("UPDATE "+accountTable(game)+" SET display_name=$2,avatar_id=$3,avatar_data_url=$4,equipped_rank_frame=$5,updated_at=now() WHERE game_user_id=$1 RETURNING username,display_name,avatar_id,avatar_data_url,unlocked_rank_frames,equipped_rank_frame",[id,displayName,avatarId,avatarDataUrl,equippedRankFrame]);
    const gameTable=game==="flor"?"flor_users":"pet_users";
    await sql(env).query('UPDATE community."'+gameTable+'" SET first_name=$2 WHERE telegram_id=$1',[id,displayName]);
    return json({ok:true,user:publicAccount(updated[0])});
@@ -236,8 +209,7 @@ async function game(request,env){
 }
 export default {async fetch(request,env){
  const p=new URL(request.url).pathname;
- if(p==="/health")return json({ok:true,service:"NERIUM DRAGON",configured:Boolean(env.DATABASE_URL),emailReady:accountEmailConfigured(env),ready:Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET)});
- if(p==="/reset"&&request.method==="GET")return accountResetPage("dragon");
+ if(p==="/health")return json({ok:true,service:"NERIUM DRAGON",configured:Boolean(env.DATABASE_URL),ready:Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET)});
  if(p==="/api/account")return accountApi(request,env,"dragon");
  if(p==="/api/game")return game(request,env);
  return Response.redirect("https://canaltelegram666-afk.github.io/nerium-games-public/mascota/",302);

@@ -19,6 +19,7 @@ import {
   submitScoreToDb,
   syncFirebaseUserSession,
   changePasswordApi,
+  updateAccountSettingsApi,
 } from './utils/apiClient';
 import {
   buyElfSkin,
@@ -183,12 +184,13 @@ export default function App() {
     setProfile(next);
     saveProfile(next);
     if (getAuthToken()) {
-      const ok = await saveProfileToDb(next);
-      if (!ok) {
+      try {
+        await updateAccountSettingsApi(name, avatarId, avatarDataUrl);
+        setSyncError(null);
+      } catch (error) {
         setSyncError('No se pudo sincronizar tu perfil con el servidor.');
-        throw new Error('Sync failed');
+        throw error;
       }
-      setSyncError(null);
     }
     audioEngine.playDing();
   };

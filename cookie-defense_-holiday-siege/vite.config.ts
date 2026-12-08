@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: process.env.GITHUB_ACTIONS === 'true' ? '/juegosneriumchannel/cookie-defense/' : '/',
+    base: process.env.GITHUB_ACTIONS === 'true' ? '/nerium-games-public/cookie-defense/' : '/',
     plugins: [
       react(),
       tailwindcss(),

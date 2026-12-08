@@ -1,6 +1,18 @@
-import { neon } from "@neondatabase/serverless";
 const RPCS=new Set(["flor_register_user","flor_get_user","flor_regar"]);
-function sql(env){if(!env.DATABASE_URL)throw new Error("DATABASE_URL is not configured");return neon(env.DATABASE_URL)}
+function neonSqlUrl(connectionString){
+ const u=new URL(connectionString);
+ if(!u.hostname.endsWith(".neon.tech"))throw new Error("Invalid Neon host");
+ return "https://api."+u.hostname.slice(u.hostname.indexOf(".")+1)+"/sql";
+}
+function sql(env){
+ if(!env.DATABASE_URL)throw new Error("DATABASE_URL is not configured");
+ return {query:async(query,params=[])=>{
+  const response=await fetch(neonSqlUrl(env.DATABASE_URL),{method:"POST",headers:{"content-type":"application/json","accept":"application/json","Neon-Connection-String":env.DATABASE_URL},body:JSON.stringify({query,params})});
+  const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw new Error("Invalid database response")}
+  if(!response.ok||(data?.message&&!Array.isArray(data?.rows)))throw new Error("Database request failed");
+  return Array.isArray(data)?data:(Array.isArray(data?.rows)?data.rows:[]);
+ }};
+}
 function ident(v){if(!/^[a-z_][a-z0-9_]*$/i.test(String(v)))throw new Error("Invalid SQL identifier");return '"'+v+'"'}
 async function rpc(env,fn,params={}){if(!RPCS.has(fn))throw new Error("RPC not allowed");const e=Object.entries(params),v=e.map(([,x])=>x),m=v.map((_,i)=>"$"+(i+1)).join(",");const r=await sql(env).query("SELECT community."+ident(fn)+"("+m+") AS result",v);return r[0]?.result??null}
 async function hmac(k,m){const key=await crypto.subtle.importKey("raw",k,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(m)))}

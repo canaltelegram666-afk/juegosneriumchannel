@@ -104,3 +104,15 @@ export async function submitScoreToDb(modeLabel: string, score: number, wave: nu
   if (!res.ok) return null;
   return await res.json();
 }
+
+
+export async function changePasswordApi(currentPassword: string, newPassword: string): Promise<void> {
+  if (!memoryBearerToken) throw new Error('Debes iniciar sesión para cambiar la contraseña.');
+  const res = await fetch('/api/auth/password', {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'No se pudo cambiar la contraseña.');
+}

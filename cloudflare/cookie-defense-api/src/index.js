@@ -199,7 +199,7 @@ async function changeAccountPassword(env,user,b) {
  const stored=rows[0].password_hash;
  if(stored) {
   if(!currentPassword||!verifyPassword(currentPassword,stored))return {status:401,data:{error:"La contraseña actual no es correcta."}};
- } else if(user.kind!=="firebase") {
+ } else {
   return {status:401,data:{error:"No se pudo verificar la cuenta."}};
  }
  await sql(env,"UPDATE public.users SET password_hash=$2 WHERE id=$1",[user.userId,hashPassword(newPassword)]);

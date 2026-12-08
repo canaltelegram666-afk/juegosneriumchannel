@@ -81,17 +81,20 @@ jobs:
             if grep -R -F -q "$pattern" "$file"; then echo "CHECK $name: PASS"; else echo "CHECK $name: FAIL"; fi
           done
           grep -q 'En mantenimiento' _site/flor/index.html
+          grep -q 'En mantenimiento' _site/mascota/index.html
+          grep -q 'Dragón del Grupo' _site/mascota/index.html
+          grep -q 'Mi cuenta' _site/mascota/index.html
           grep -q 'Código personal de recuperación' _site/mascota/index.html
           grep -q 'Código personal de recuperación' _site/flor/index.html
           grep -q 'id="dragonRecoveryPanel"' _site/mascota/index.html
-          grep -q 'id="dragonRecoverPassword"' _site/mascota/index.html
+          grep -q 'id="dragonRecover"' _site/mascota/index.html
           grep -q 'id="florRecoveryPanel"' _site/flor/index.html
           grep -q 'id="florRecover"' _site/flor/index.html
           grep -q 'recoverPassword' _site/shared/nerium-api.js
           ! grep -qi 'correo electrónico' _site/shared/nerium-api.js
           ! grep -qi 'correo electrónico' _site/mascota/index.html
           ! grep -qi 'correo electrónico' _site/flor/index.html
-          grep -q 'Ajustes de perfil' _site/mascota/index.html
+          grep -q 'Nombre visible' _site/mascota/index.html
           grep -q '¿Has olvidado tu contraseña?' _site/mascota/index.html
           ! grep -q 'telegram-web-app.js' _site/mascota/index.html
           ! grep -R -q 'telegram-web-app.js' _site
@@ -102,5 +105,8 @@ jobs:
           grep -R -q '/api/auth/recover-password' _site/cookie-defense/assets
           grep -R -q '¿Has olvidado tu contraseña?' _site/cookie-defense/assets
           ! grep -R -qi 'correo electrónico' _site/cookie-defense/assets
+          ! grep -R -F -q 'nerium-juegos-dbed3.web.app' _site
+          grep -q 'https://canaltelegram666-afk.github.io/nerium-games-public/' _site/mascota/index.html
+          grep -q 'https://canaltelegram666-afk.github.io/nerium-games-public/' _site/flor/index.html
           grep -q 'Cookie Defense' _site/index.html
           grep -q '/nerium-games-public/cookie-defense/' _site/cookie-defense/index.html

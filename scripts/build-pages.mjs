@@ -47,9 +47,8 @@ const accountPatchB64 = Array.from({ length: 4 }, (_, index) => {
 const accountPatchFile = path.join(extracted, 'nerium-account-ui.patch');
 writeFileSync(accountPatchFile, brotliDecompressSync(Buffer.from(accountPatchB64, 'base64')));
 execFileSync('patch', ['-p1', '-i', accountPatchFile], { cwd: destination, stdio: 'inherit' });
-const extraAccountPatch = path.join(extracted, 'nerium-account-ui-extra.patch');
-writeFileSync(extraAccountPatch, brotliDecompressSync(Buffer.from(readFileSync(path.join(sourcePartsDir, 'nerium-account-ui-extra.patch.br.b64'), 'utf8').trim(), 'base64')));
-execFileSync('patch', ['-p1', '-i', extraAccountPatch], { cwd: destination, stdio: 'inherit' });
+// Remove Telegram/guest entrypoints, pause Flor, and add email recovery UI.
+execFileSync(process.execPath, [path.join(root, 'scripts', 'patch-nerium-account-only.mjs'), destination], { stdio: 'inherit' });
 
 // Adapt only the two menu-return links for GitHub Pages' project subpath.
 for (const page of ['flor/index.html', 'mascota/index.html']) {

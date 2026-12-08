@@ -285,7 +285,7 @@ async function handle(req,env) {
   if(req.method==="POST"&&url.pathname==="/api/auth/firebase"){
    const user=await authenticateRequest(req,env);
    if(!user||user.kind!=="firebase")return response({error:"No se pudo validar la sesión."},401,origin);
-   return response({profile:await getFullProfile(env,user.userId),username:user.displayName},200,origin);
+   return response({profile:await getFullProfile(env,user.userId),username:user.username},200,origin);
   }
   if(req.method==="POST"&&url.pathname==="/api/auth/logout")return response({ok:true},200,origin);
   if(req.method==="GET"&&url.pathname==="/api/account/settings"){const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);return response({settings:await getAccountSettings(env,user.userId)},200,origin);}

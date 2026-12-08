@@ -47,7 +47,7 @@ const accountPatchB64 = Array.from({ length: 4 }, (_, index) => {
 const accountPatchFile = path.join(extracted, 'nerium-account-ui.patch');
 writeFileSync(accountPatchFile, brotliDecompressSync(Buffer.from(accountPatchB64, 'base64')));
 execFileSync('patch', ['-p1', '-i', accountPatchFile], { cwd: destination, stdio: 'inherit' });
-// Remove Telegram/guest entrypoints, pause Flor, and add email recovery UI.
+// Remove Telegram/guest entrypoints, pause Flor, and add personal recovery-code UI.
 try {
   execFileSync(process.execPath, [path.join(root, 'scripts', 'patch-nerium-account-only.mjs'), destination], { stdio: 'inherit' });
   console.log('[NERIUM] Account-only UI patch applied.');

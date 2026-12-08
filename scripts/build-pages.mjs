@@ -58,15 +58,15 @@ const cookieCard = `
     </a>
 `;
 if (!menuHtml.includes('href="./cookie-defense/"')) {
-  const menuEnd = '  </div>\\n\\n  <div class="footer">';
+  const menuEnd = '  </div>\n\n  <div class="footer">';
   if (!menuHtml.includes(menuEnd)) {
     throw new Error('No se encontró el cierre de tarjetas del menú NERIUM V6.');
   }
-  menuHtml = menuHtml.replace(menuEnd, cookieCard + '\\n  </div>\\n\\n  <div class="footer">');
+  menuHtml = menuHtml.replace(menuEnd, cookieCard + '\n  </div>\n\n  <div class="footer">');
 }
 menuHtml = menuHtml.replace(
-  "if (juego === 'mascota')\\n    window.location.href = './mascota/';",
-  "if (juego === 'mascota')\\n    window.location.href = './mascota/';\\nif (juego === 'cookie' || juego === 'cookie-defense')\\n    window.location.href = './cookie-defense/';"
+  "if (juego === 'mascota')\n    window.location.href = './mascota/';",
+  "if (juego === 'mascota')\n    window.location.href = './mascota/';\nif (juego === 'cookie' || juego === 'cookie-defense')\n    window.location.href = './cookie-defense/';"
 );
 writeFileSync(menuFile, menuHtml);
 

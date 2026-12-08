@@ -171,7 +171,7 @@ async function accountApi(request,env,game) {
   const auth=await resolveUser(body,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,game);
   if(!auth||auth.account!==true)return json({ok:false,error:"account_session_required"},401);
   const id=Number(auth.user.id),rows=await accountRows(env,game,id),row=rows[0];if(!row)return json({ok:false,error:"account_not_found"},404);
-  if(body.action==="profile"){if(game==="flor")await awardFlorRankFrames(env);const refreshed=await accountRows(env,game,id);return json({ok:true,user:publicAccount(refreshed[0]||row)});
+  if(body.action==="profile"){if(game==="flor")await awardFlorRankFrames(env);const refreshed=await accountRows(env,game,id);return json({ok:true,user:publicAccount(refreshed[0]||row)});}
   if(body.action==="update"){
    const displayName=String(body.displayName===undefined?row.display_name:body.displayName).trim().slice(0,24),avatarId=body.avatarId===undefined?row.avatar_id:body.avatarId,avatarDataUrl=body.avatarDataUrl===undefined?(row.avatar_data_url||""):body.avatarDataUrl;
    const unlockedFrames=Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[];

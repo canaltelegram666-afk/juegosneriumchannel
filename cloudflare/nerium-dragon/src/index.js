@@ -196,7 +196,7 @@ async function awardDragonRankFrames(env) {
  const frames=["gold","silver","bronze"];
  for(const row of top){
   const frame=frames[Number(row.place)-1];
-  await sql(env).query("UPDATE community.dragon_accounts SET unlocked_rank_frames=CASE WHEN unlocked_rank_frames ? $2 THEN unlocked_rank_frames ELSE unlocked_rank_frames || to_jsonb($2::text) END,updated_at=now() WHERE game_user_id=$1",[Number(row.telegram_id),frame]);
+  await sql(env).query("UPDATE community.dragon_accounts SET unlocked_rank_frames=CASE WHEN unlocked_rank_frames ? $2 THEN unlocked_rank_frames ELSE unlocked_rank_frames || to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=now() WHERE game_user_id=$1",[Number(row.telegram_id),frame]);
  }
 }
 async function dragonLeaderboard(env,offset) {

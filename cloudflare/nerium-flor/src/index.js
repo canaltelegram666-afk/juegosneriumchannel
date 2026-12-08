@@ -104,7 +104,7 @@ function recoveryTable(game) {
  throw new Error("game_not_supported");
 }
 function accountNewRecoveryCode(){return hex(crypto.getRandomValues(new Uint8Array(24))).toUpperCase();}
-function accountNormalizeRecoveryCode(value){return String(value||"").replace(/[\\s-]/g,"").toLowerCase();}
+function accountNormalizeRecoveryCode(value){return String(value||"").replace(/[\s-]/g,"").toLowerCase();}
 async function accountTokenHash(token){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))));}
 async function accountRecoverPassword(env,game,body){
  const username=String(body.username||"").trim().toLowerCase(),recoveryCode=accountNormalizeRecoveryCode(body.recoveryCode),newPassword=String(body.newPassword||"");

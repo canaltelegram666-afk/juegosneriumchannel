@@ -149,7 +149,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
       <form onSubmit={handleSubmit} className="mt-4 grid gap-3 sm:grid-cols-2 items-end">
         <div>
           <label htmlFor="auth-username" className="block text-[11px] font-medium text-slate-300 mb-1">
-            Usuario
+            Usuario o correo electrónico
           </label>
           <input
             id="auth-username"

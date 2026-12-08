@@ -55,7 +55,7 @@ put('flor/index.html',`<!doctype html>
 <div id="florRecoveryCodePanel" class="recoveryCodePanel" hidden><strong>🔐 Guarda tu código de recuperación</strong><p>Es la única forma automática de recuperar la cuenta si olvidas la contraseña. Guárdalo fuera del juego y no lo compartas.</p><code id="florRecoveryCodeValue" data-raw=""></code><button class="linkButton" id="florCopyRecoveryCode" type="button">Copiar código</button></div>
 <div class="accountMessage" id="florAccountMessage" aria-live="polite"></div>
 </section>
-<footer>Gracias por tu paciencia · <a href="../">Volver a NERIUM Games</a></footer></main>
+<footer>Gracias por tu paciencia · <a href="https://canaltelegram666-afk.github.io/nerium-games-public/">Volver a NERIUM Games</a></footer></main>
 <script src="../shared/nerium-api.js"></script>
 <script>
 (() => {
@@ -109,166 +109,19 @@ put('flor/index.html',`<!doctype html>
 })();
 </script></body></html>
 `);
-const file=path.join(root,'mascota/index.html');let s=readFileSync(file,'utf8');
-s=s.replace(/<script[^>]*telegram-web-app\.js[^>]*>/gi,'').replace(/telegram-web-app\.js/gi,'');
-s=s.replace(/\(function\s*\(\)\s*\{\s*var tg = window\.Telegram && window\.Telegram\.WebApp;[\s\S]*?\}\)\(\);/i,'');
-s=s.replace(/const tg = \(_a = window\.Telegram\) === null \|\| _a === void 0 \? void 0 : _a\.WebApp;/,'const tg = null;');
-s=s.replace(/<script\b[^>]*src=["'][^"']*nerium-external-browser-gate\.js[^"']*["'][^>]*>\s*<\/script>/gi,'');
-s=s.replace('</head>','<style>#guestBtn,#telegramBtn,#cancelLogin,#telegramOpen{display:none!important}</style></head>');
-
-s=s.replace("        if(dragonAccountMode==='login'){\n          // Login includes the password; keep it out of the identifier-only payload.\n        }\n",'');
-s=s.replace("showAuth('La sesión ha caducado. Vuelve a identificarte.');","showAuth('La sesión ha caducado. Vuelve a iniciar sesión.');");
-for(const line of ["    $('guestBtn').onclick = loginGuest;\n","    $('telegramBtn').onclick = loginTelegram;\n","    $('cancelLogin').onclick = cancelTelegramLogin;\n"])s=s.replace(line,'');
-s=s.replace("    $('accountBtn').onclick = () => $('dragonAccountPanel').classList.toggle('hidden');\n","    $('accountBtn').onclick = () => $('dragonAccountPanel').classList.toggle('hidden');\n    $('dragonForgotPassword').onclick = () => { $('dragonRecoveryPanel').classList.toggle('hidden'); };\n    $('dragonRecoverPassword').onclick = async () => { const username=$('dragonAccountUsername').value.trim().toLowerCase(),recoveryCode=$('dragonRecoveryCode').value,newPassword=$('dragonRecoveryPassword').value; if(newPassword.length<8){$('dragonAccountMessage').textContent='La nueva contraseña debe tener al menos 8 caracteres.';return;} const result=await NERIUM_API.recoverPassword('dragon',username,recoveryCode,newPassword); if(!result?.ok){$('dragonAccountMessage').textContent='Usuario o código incorrectos, o recuperación temporalmente bloqueada.';return;} $('dragonRecoveryPanel').classList.add('hidden');$('dragonRecoveryCode').value='';$('dragonRecoveryPassword').value='';$('dragonAccountMessage').textContent='Contraseña cambiada. Guarda el nuevo código que aparece arriba.'; };\n");
-s=s.replace('<button class="shareDragon" id="shareDragon" type="button" disabled>📣 Compartir mis logros</button>','<button class="shareDragon" id="shareDragon" type="button" disabled style="display:none">📣 Compartir mis logros</button>');
-s=s.replace('updateTelegramName','updateAccountName').replace('__neriumTelegramNameWrapped','__neriumAccountNameWrapped').replace('ACCESO TELEGRAM','ACCESO CUENTA').replaceAll('belongsToTelegramAccess','belongsToAccountAccess').replace('telegramUser','currentUser');
-s=s.replace(/    function updateAccountName\(user\) \{\n        if \(user\) \{.*?\n        \}\n        const displayName = getDisplayName\(currentUser\);/s,"    function updateAccountName(user) {\n        if (user) currentUser = Object.assign({}, currentUser || {}, user);\n        const displayName = getDisplayName(currentUser);");
-s=s.replace('function removeGuestAccess() {\n        // Guest play is intentionally available on desktop and mobile.\n    }','function removeGuestAccess() {\n        // Independent accounts are required; guest access is disabled.\n    }');
-s=s.replace(/(<input\b[^>]*id=["']dragonAccountPassword["'][^>]*>)/i,'$1<button type="button" class="authOpen" id="dragonForgotPassword">¿Has olvidado tu contraseña?</button><div id="dragonRecoveryPanel" class="hidden" style="margin-top:10px"><label for="dragonRecoveryCode">Código personal de recuperación</label><input id="dragonRecoveryCode" autocomplete="off" autocapitalize="characters" placeholder="Código de 48 caracteres"><label for="dragonRecoveryPassword">Nueva contraseña</label><input id="dragonRecoveryPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Mínimo 8 caracteres"><button type="button" class="authOpen" id="dragonRecoverPassword">Restablecer contraseña</button></div>');
-s=s.replaceAll('minlength="6"','minlength="8"').replace('newPassword.length<6','newPassword.length<8').replace('La nueva contraseña debe tener al menos 6 caracteres.','La nueva contraseña debe tener al menos 8 caracteres.');
-s.replace('password.length<6','password.length<8').replace('La contraseña debe tener al menos 6 caracteres.','La contraseña debe tener al menos 8 caracteres.');
-s=s.replace('Telegram e invitado siguen disponibles.','Acceso exclusivo mediante cuenta propia.');
-
-// Shared profile settings: immutable username, editable display name, password,
-// uploaded/preset avatar and permanent podium frames.
-if (!s.includes('id="neriumProfileSettings"')) {
-  s=s.replace('</head>',`<script src="../shared/nerium-api.js"></script><style>
-    .neriumProfilePanel{display:none;margin-bottom:14px}.neriumProfilePanel.open{display:block}
-    .neriumProfileGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-    .neriumProfilePanel label{display:block;font-size:12px;color:#d9c8cc;margin:10px 0 5px}
-    .neriumProfilePanel input{width:100%;border:1px solid #5b3038;border-radius:10px;background:#090a0d;color:#fff;padding:10px}
-    .neriumProfilePanel input[readonly]{opacity:.65}
-    .neriumAvatarChoices,.neriumFrameChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
-    .neriumAvatarChoice,.neriumFrameChoice{border:1px solid #533039;border-radius:12px;background:#171015;color:#fff;padding:10px 5px;font-size:23px}
-    .neriumAvatarChoice.selected{border:2px solid #ffbd55;box-shadow:0 0 12px #ffbd5544}
-    .neriumFrameChoice{font-size:12px;font-weight:800}
-    .neriumFrameChoice.gold{border:2px solid #f5c542;color:#ffe08a}.neriumFrameChoice.silver{border:2px solid #cbd5e1;color:#e2e8f0}.neriumFrameChoice.bronze{border:2px solid #c47a45;color:#e8a879}
-    .neriumFrameChoice:disabled{opacity:.35}
-    .neriumProfileAvatar{width:58px;height:58px;border-radius:50%;object-fit:cover;border:4px solid #5b3038}
-    .neriumProfileAvatar.gold{border-color:#f5c542;box-shadow:0 0 15px #f5c54288}.neriumProfileAvatar.silver{border-color:#cbd5e1;box-shadow:0 0 12px #cbd5e188}.neriumProfileAvatar.bronze{border-color:#c47a45;box-shadow:0 0 12px #c47a4588}
-    .neriumProfileMessage{font-size:12px;margin-top:9px;color:#ffdca5;min-height:18px}
-    .neriumLeaderAvatar{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:grid;place-items:center;overflow:hidden;border:3px solid #5b3038;background:#08090c;font-size:18px}
-    .neriumLeaderAvatar img{width:100%;height:100%;object-fit:cover}
-    .neriumLeaderAvatar.gold{border-color:#f5c542;box-shadow:0 0 12px #f5c54288}.neriumLeaderAvatar.silver{border-color:#cbd5e1;box-shadow:0 0 10px #cbd5e188}.neriumLeaderAvatar.bronze{border-color:#c47a45;box-shadow:0 0 10px #c47a4588}
-    @media(max-width:420px){.neriumProfileGrid{grid-template-columns:1fr}.neriumAvatarChoices,.neriumFrameChoices{grid-template-columns:repeat(4,minmax(0,1fr))}}
-  </style></head>`);
-  const profilePanel = `
-<section class="card neriumProfilePanel" id="neriumProfileSettings">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h2 class="sectionTitle">⚙ Ajustes de perfil</h2><button class="leaderboardNav" id="neriumProfileClose" type="button">Cerrar</button></div>
-  <div style="display:flex;align-items:center;gap:14px;margin:12px 0">
-    <img id="neriumProfileAvatar" class="neriumProfileAvatar" alt="Avatar de perfil" style="display:none"><span id="neriumPresetAvatar" style="width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:#171015;border:4px solid #5b3038;font-size:30px">🐉</span>
-    <div><strong id="neriumProfileDisplayPreview">Tu perfil</strong><div class="small" id="neriumProfileUserPreview">Nombre de usuario fijo</div></div>
-  </div>
-  <div class="neriumProfileGrid">
-    <div><label for="neriumDisplayName">Nombre visible</label><input id="neriumDisplayName" maxlength="24" autocomplete="nickname"></div>
-    <div><label for="neriumUsername">Nombre de usuario · fijo</label><input id="neriumUsername" readonly></div>
-    <div><label for="neriumAvatarUpload">Subir imagen propia</label><input id="neriumAvatarUpload" type="file" accept="image/png,image/jpeg,image/webp"></div>
-  </div>
-  <label>Iconos predeterminados</label><div class="neriumAvatarChoices" id="neriumAvatarChoices"></div>
-  <label>Marcos de clasificación · se desbloquean al alcanzar el podio global</label><div class="neriumFrameChoices" id="neriumFrameChoices"></div>
-  <div class="neriumProfileGrid" style="margin-top:14px">
-    <div><label for="neriumCurrentPassword">Contraseña actual</label><input id="neriumCurrentPassword" type="password" autocomplete="current-password"></div>
-    <div><label for="neriumNewPassword">Nueva contraseña</label><input id="neriumNewPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password"></div>
-  </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="neriumChangePassword" type="button">🔐 Cambiar contraseña</button><button class="btn" id="neriumSaveProfile" type="button">💾 Guardar perfil</button><button class="btn" id="neriumProfileLogout" type="button">Cerrar sesión</button></div>
-  <div class="neriumProfileMessage" id="neriumProfileMessage" aria-live="polite"></div>
-</section>`;
-  const heroStart=s.indexOf('<section class="card hero');
-  const heroEnd=heroStart>=0?s.indexOf('</section>',heroStart):-1;
-  if (heroEnd<0) throw new Error('No se encontró la cabecera del Dragón para insertar el perfil.');
-  s=s.slice(0,heroEnd+'</section>'.length)+'\n'+profilePanel+'\n'+s.slice(heroEnd+'</section>'.length);
-  s=s.replace('<div class="stats"><div class="stat">', '<button class="btn" id="neriumOpenProfile" type="button" style="width:100%;margin-top:12px">⚙ Ajustes de perfil</button><div class="stats"><div class="stat">');
-  const leaderboardOld = `    const left=document.createElement('strong');
-    left.textContent=medal+' '+name;
-    const right=document.createElement('span');
-    right.className='points';
-    right.textContent=(u.points||0)+' pts';
-    row.append(left,right);`;
-  const leaderboardNew = `    const avatar=document.createElement('span');
-    avatar.className='neriumLeaderAvatar'+(['gold','silver','bronze'].includes(u.rank_frame)?' '+u.rank_frame:'');
-    if(u.avatar_data_url){const image=document.createElement('img');image.src=u.avatar_data_url;image.alt='Avatar';avatar.append(image)}
-    else avatar.textContent=({elf:'🧝',santa:'🎅',reindeer:'🦌',snowman:'⛄',gingerbread:'🍪',penguin:'🐧',tree:'🎄',grinch:'💚'})[u.avatar_id]||'🐉';
-    const left=document.createElement('strong');
-    left.textContent=medal+' '+name;
-    const right=document.createElement('span');
-    right.className='points';
-    right.textContent=(u.points||0)+' pts';
-    row.append(avatar,left,right);`;
-  s=s.replace(leaderboardOld,leaderboardNew);
-  if (!s.includes('neriumLeaderAvatar')) throw new Error('No se pudo añadir el marco al avatar del ranking del Dragón.');
-  const profileScript = `
-<script id="nerium-profile-settings-script">
-(() => {
-  const $ = id => document.getElementById(id);
-  const frames = [{id:'gold',label:'🥇 Oro',css:'gold'},{id:'silver',label:'🥈 Plata',css:'silver'},{id:'bronze',label:'🥉 Bronce',css:'bronze'}];
-  const avatars = [{id:'elf',icon:'🧝'},{id:'santa',icon:'🎅'},{id:'reindeer',icon:'🦌'},{id:'snowman',icon:'⛄'},{id:'gingerbread',icon:'🍪'},{id:'penguin',icon:'🐧'},{id:'tree',icon:'🎄'},{id:'grinch',icon:'💚'}];
-  let selectedAvatar='elf', avatarDataUrl='', equippedFrame='';
-  const panel=$('neriumProfileSettings'), message=$('neriumProfileMessage');
-  const say=t=>{if(message)message.textContent=t};
-  const accountPanel=$('dragonAccountPanel');
-  if(accountPanel&&!$('dragonRecoveryCodeNotice')){const notice=document.createElement('div');notice.id='dragonRecoveryCodeNotice';notice.hidden=true;notice.style.cssText='position:fixed;z-index:99999;left:50%;bottom:16px;transform:translateX(-50%);width:min(92vw,460px);padding:16px;border:1px solid #c99a3b;border-radius:14px;background:#30240f;color:#ffe9b0;box-shadow:0 12px 40px #000b';notice.innerHTML='<strong>🔐 Guarda tu código de recuperación</strong><p style="font-size:12px;margin:6px 0">Es la única forma automática de recuperar la cuenta si olvidas la contraseña. Guárdalo fuera del juego y no lo compartas.</p><code id="dragonRecoveryCodeValue" style="display:block;overflow-wrap:anywhere;padding:10px;border-radius:8px;background:#090a0d;color:#fff"></code><div style="display:flex;gap:8px;margin-top:10px"><button type="button" id="dragonCopyRecoveryCode" class="authOpen">Copiar código</button><button type="button" id="dragonDismissRecoveryCode" class="authOpen">Cerrar</button></div>';document.body.append(notice);$('dragonCopyRecoveryCode').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('dragonRecoveryCodeValue').dataset.raw||'');$('dragonAccountMessage').textContent='Código copiado. Guárdalo en un lugar seguro.'}catch{$('dragonAccountMessage').textContent='No se pudo copiar. Selecciona el código y cópialo manualmente.'}});$('dragonDismissRecoveryCode').addEventListener('click',()=>{notice.hidden=true;});}
-  window.addEventListener('nerium:recovery-code',e=>{if(e.detail?.game!=='dragon'||!e.detail.code)return;const code=$('dragonRecoveryCodeValue');code.dataset.raw=e.detail.code;code.textContent=e.detail.code.match(/.{1,4}/g)?.join('-')||e.detail.code;$('dragonRecoveryCodeNotice').hidden=false;const m=$('dragonAccountMessage');if(m)m.textContent='Guarda tu nuevo código de recuperación en un lugar seguro.';});
-  function renderAvatarChoices(){
-    const root=$('neriumAvatarChoices');if(!root)return;root.innerHTML='';
-    avatars.forEach(a=>{const b=document.createElement('button');b.type='button';b.className='neriumAvatarChoice'+(selectedAvatar===a.id&&!avatarDataUrl?' selected':'');b.textContent=a.icon;b.title=a.id;b.addEventListener('click',()=>{selectedAvatar=a.id;avatarDataUrl='';renderAvatarChoices();renderAvatar();});root.append(b)});
-  }
-  function renderAvatar(){
-    const img=$('neriumProfileAvatar');if(!img)return;
-    img.src=avatarDataUrl||'';
-    img.style.display=avatarDataUrl?'block':'none';
-    img.className='neriumProfileAvatar'+(equippedFrame?' '+equippedFrame:'');
-    const preset=$('neriumPresetAvatar');preset.style.display=avatarDataUrl?'none':'grid';preset.textContent=({elf:'🧝',santa:'🎅',reindeer:'🦌',snowman:'⛄',gingerbread:'🍪',penguin:'🐧',tree:'🎄',grinch:'💚'})[selectedAvatar]||'🐉';preset.className=equippedFrame?'neriumProfileAvatar '+equippedFrame:'';
-    $('neriumProfileDisplayPreview').textContent=$('neriumDisplayName').value||'Tu perfil';
-  }
-  function renderFrames(unlocked=[]){
-    const root=$('neriumFrameChoices');if(!root)return;root.innerHTML='';
-    const none=document.createElement('button');none.type='button';none.className='neriumFrameChoice';none.textContent='Sin marco';none.disabled=false;none.addEventListener('click',()=>{equippedFrame='';renderFrames(unlocked);renderAvatar()});root.append(none);
-    frames.forEach(f=>{const b=document.createElement('button');b.type='button';b.className='neriumFrameChoice '+f.css;b.textContent=f.label;b.disabled=!unlocked.includes(f.id);if(equippedFrame===f.id)b.style.background='#392b13';b.addEventListener('click',()=>{equippedFrame=f.id;renderFrames(unlocked);renderAvatar()});root.append(b)});
-  }
-  async function loadProfile(){
-    if(!window.NERIUM_API){say('No se pudo cargar el módulo de cuentas.');return}
-    const data=await NERIUM_API.accountProfile('dragon');
-    if(!data?.ok||!data.user){say('Inicia sesión para consultar tu perfil.');return}
-    const u=data.user;
-    $('neriumDisplayName').value=u.displayName||'';
-    $('neriumUsername').value='@'+(u.username||'');
-    selectedAvatar=u.avatarId||'elf';avatarDataUrl=u.avatarDataUrl||'';
-    equippedFrame=u.equippedRankFrame||'';
-    $('neriumProfileUserPreview').textContent='@'+(u.username||'');
-    $('neriumProfileDisplayPreview').textContent=u.displayName||u.username||'';
-    renderAvatarChoices();renderFrames(u.unlockedRankFrames||[]);
-    renderAvatar();
-    say('Perfil cargado.');
-  }
-  $('neriumOpenProfile').addEventListener('click',async()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))await loadProfile()});
-  $('neriumProfileClose').addEventListener('click',()=>panel.classList.remove('open'));
-  $('neriumProfileLogout').addEventListener('click',()=>{NERIUM_API.clearSession('dragon');window.location.reload()});
-  $('neriumDisplayName').addEventListener('input',()=>renderAvatar());
-  $('neriumAvatarUpload').addEventListener('change',async e=>{
-    const file=e.target.files?.[0];if(!file)return;
-    if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024){say('Sube PNG, JPG o WebP de máximo 5 MB.');return}
-    const url=URL.createObjectURL(file),img=new Image();
-    img.onload=()=>{const c=document.createElement('canvas'),scale=Math.min(1,256/Math.max(img.width,img.height));c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);avatarDataUrl=c.toDataURL('image/webp',.78);URL.revokeObjectURL(url);if(avatarDataUrl.length>200000){say('La imagen ocupa demasiado. Prueba otra.');return}renderAvatar();say('Imagen lista. Pulsa Guardar perfil.')};
-    img.onerror=()=>{URL.revokeObjectURL(url);say('No se pudo leer la imagen')};img.src=url;
-  });
-  $('neriumSaveProfile').addEventListener('click',async()=>{
-    const displayName=$('neriumDisplayName').value.trim();
-    if(displayName.length<2||displayName.length>24){say('El nombre visible debe tener entre 2 y 24 caracteres.');return}
-    const result=await NERIUM_API.updateAccountProfile('dragon',{displayName,avatarId:selectedAvatar,avatarDataUrl,equippedRankFrame:equippedFrame});
-    if(!result?.ok){say(result?.error==='rank_frame_locked'?'Ese marco todavía está bloqueado.':'No se pudo guardar el perfil.');return}
-    say('Perfil actualizado correctamente.');
-  });
-  $('neriumChangePassword').addEventListener('click',async()=>{
-    const current=$('neriumCurrentPassword').value,newPassword=$('neriumNewPassword').value;
-    if(newPassword.length<8){say('La nueva contraseña debe tener al menos 8 caracteres.');return}
-    const result=await NERIUM_API.changePassword('dragon',current,newPassword);
-    if(!result?.ok){say('No se pudo cambiar la contraseña. Comprueba la actual.');return}
-    $('neriumCurrentPassword').value='';$('neriumNewPassword').value='';say('Contraseña cambiada correctamente.');
-  });
-})();
-</script>`;
-  s=s.replace('</body>',profileScript+'</body>');
-  if (!s.includes('id="neriumProfileSettings"') || !s.includes('id="nerium-profile-settings-script"')) throw new Error('No se pudo inyectar la pantalla de perfil de Dragón.');
+// Dragón usa la misma pantalla de mantenimiento y administración de cuenta que Flor.
+// Solo cambia la identidad visual y el identificador de juego; no se carga el juego interactivo.
+const florFile=path.join(root,'flor/index.html');
+const dragonFile=path.join(root,'mascota/index.html');
+let dragonPage=readFileSync(florFile,'utf8');
+dragonPage=dragonPage
+  .replaceAll('La Flor volverá a estar disponible cuando terminemos. No necesitas hacer nada mientras tanto.','El Dragón volverá a estar disponible cuando terminemos. No necesitas hacer nada mientras tanto.')
+  .replaceAll('Flor de la Muerte','Dragón del Grupo')
+  .replaceAll('flor','dragon')
+  .replaceAll('Flor','Dragón')
+  .replaceAll('🌺','🐉')
+  .replaceAll('flower','dragon');
+writeFileSync(dragonFile,dragonPage);
+if(!dragonPage.includes('Dragón del Grupo')||!dragonPage.includes("accountProfile('dragon')")||!dragonPage.includes('Código personal de recuperación')) {
+  throw new Error('No se pudo generar la pantalla de mantenimiento y cuenta de Dragón.');
 }
-
-writeFileSync(file,s);

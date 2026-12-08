@@ -172,15 +172,39 @@ export async function getLeaderboards(currentUserId?: number): Promise<{
 }> {
   try {
     const globalRows = await db
-      .select()
+      .select({
+        id: leaderboardScores.id,
+        userId: leaderboardScores.userId,
+        playerName: leaderboardScores.playerName,
+        avatarId: leaderboardScores.avatarId,
+        avatarDataUrl: users.avatarDataUrl,
+        badgeTitle: leaderboardScores.badgeTitle,
+        modeLabel: leaderboardScores.modeLabel,
+        score: leaderboardScores.score,
+        wave: leaderboardScores.wave,
+        createdAt: leaderboardScores.createdAt,
+      })
       .from(leaderboardScores)
+      .innerJoin(users, eq(leaderboardScores.userId, users.id))
       .orderBy(desc(leaderboardScores.score))
       .limit(10);
 
     const startOfWeekUtc = getStartOfUtcWeek();
     const weeklyRows = await db
-      .select()
+      .select({
+        id: leaderboardScores.id,
+        userId: leaderboardScores.userId,
+        playerName: leaderboardScores.playerName,
+        avatarId: leaderboardScores.avatarId,
+        avatarDataUrl: users.avatarDataUrl,
+        badgeTitle: leaderboardScores.badgeTitle,
+        modeLabel: leaderboardScores.modeLabel,
+        score: leaderboardScores.score,
+        wave: leaderboardScores.wave,
+        createdAt: leaderboardScores.createdAt,
+      })
       .from(leaderboardScores)
+      .innerJoin(users, eq(leaderboardScores.userId, users.id))
       .where(gte(leaderboardScores.createdAt, startOfWeekUtc))
       .orderBy(desc(leaderboardScores.score))
       .limit(10);
@@ -297,7 +321,7 @@ export async function saveFullPlayerProfile(userId: number, profile: PlayerProfi
 
     await db
       .update(leaderboardScores)
-      .set({ playerName: cleanName, avatarId: cleanAvatar, avatarDataUrl: profile.avatarDataUrl || '', badgeTitle: activeBadgeTitle })
+      .set({ playerName: cleanName, avatarId: cleanAvatar, badgeTitle: activeBadgeTitle })
       .where(eq(leaderboardScores.userId, userId));
 
     await db
@@ -358,7 +382,6 @@ export async function updateAccountSettings(userId: number, input: { displayName
   if(avatarDataUrl.length>200000||(avatarDataUrl&&!/^data:image\\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatarDataUrl)))throw new Error('La imagen de perfil no es válida o supera el tamaño permitido.');
   await db.update(users).set({displayName,avatarDataUrl}).where(eq(users.id,userId));
   await db.update(gameProfiles).set({avatarId:input.avatarId,updatedAt:new Date()}).where(eq(gameProfiles.userId,userId));
-  await db.update(leaderboardScores).set({playerName:displayName,avatarId:input.avatarId,avatarDataUrl}).where(eq(leaderboardScores.userId,userId));
   return getAccountSettings(userId);
 }
 
@@ -394,7 +417,6 @@ export async function recordLeaderboardEntry(
         userId,
         playerName: userRow?.displayName || 'Guardián',
         avatarId: (profRow?.avatarId as AvatarId) || 'elf',
-        avatarDataUrl: userRow?.avatarDataUrl || '',
         badgeTitle,
         modeLabel,
         score,

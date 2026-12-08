@@ -182,13 +182,12 @@ async function game(request,env){
  try{
   const b=await request.json();if(b.game!=="dragon")return json({ok:false,error:"game_not_supported"},400);
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});}
-  const auth=await resolveUser(b,env.TG_TOKEN,"dragon"),u=auth?.user,guest=auth?.guest===true,isAccount=auth?.account===true;
-  if(!u?.id)return json({ok:false,error:"telegram_auth_required"},401);
-  const id=Number(u.id);if(!Number.isSafeInteger(id)||(isAccount?id>=0:id<=0))return json({ok:false,error:"telegram_auth_required"},401);
-  if(!guest&&!isAccount&&!await member(env,id))return json({ok:false,error:"not_group_member"},403);
+  const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET,"dragon"),u=auth?.user,isAccount=auth?.account===true;
+  if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
+  const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
   if(b.action==="profile"){
    let account=null;if(isAccount){const rows=await accountRows(env,"dragon",id);account=rows[0];if(!account)return json({ok:false,error:"account_not_found"},401);}
-   if(isAccount)await rpc(env,"register_telegram_user",{p_telegram_id:id,p_username:isAccount?null:(u.username||""),p_first_name:isAccount?account.display_name:(u.first_name||"Usuario"),p_last_name:u.last_name||"",p_photo_url:isAccount?"":(u.photo_url||"")});
+   if(isAccount)await rpc(env,"register_telegram_user",{p_telegram_id:id,p_username:null,p_first_name:account.display_name,p_last_name:"",p_photo_url:""});
    const [rows,total,leaderboard,leaderboardCount,minigames]=await Promise.all([get(env,"pet_users?telegram_id=eq."+id+"&select=telegram_id,username,first_name,last_name,photo_url,points,feeds,streak,last_checkin,last_gift,last_feed,last_train,last_pet,last_quiz,last_wheel,wheel_extra_spins"),get(env,"pet_total?id=eq.1&select=total_points"),get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset=0"),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0"),get(env,"pet_minigame_best?telegram_id=eq."+id+"&select=game,best_level,current_level,window_started_at,updated_at&order=game.asc")]);
    let user=rows[0]||null;if(isAccount&&user)user={...user,username:account.username,first_name:account.display_name,photo_url:account.avatar_data_url||"",avatar_id:account.avatar_id,avatar_data_url:account.avatar_data_url||"",is_account:true};
    return json({ok:true,user,total:total[0]?.total_points||0,leaderboard,leaderboardTotal:Number(leaderboardCount[0]?.total||0),minigames,account:isAccount?publicAccount(account):null});

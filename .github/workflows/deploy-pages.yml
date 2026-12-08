@@ -53,15 +53,16 @@ jobs:
           test -f _site/mascota/index.html
           test -f _site/cookie-defense/index.html
           echo "---- Dragon account page diagnostics ----"
-          grep -oiE '.{0,40}(email|correo|olvid|password|contraseñ|telegram).{0,80}' _site/mascota/index.html | head -30 || true
+          grep -oiE '.{0,40}(recovery|recuperación|código|password|contraseñ|telegram).{0,80}' _site/mascota/index.html | head -30 || true
           echo "---- end diagnostics ----"
           for item in \
             "maintenance|En mantenimiento|_site/flor/index.html" \
-            "email|Correo electrónico|_site/mascota/index.html" \
+            "dragon-recovery|Código personal de recuperación|_site/mascota/index.html" \
+            "flor-recovery|Código personal de recuperación|_site/flor/index.html" \
             "profile|Ajustes de perfil|_site/mascota/index.html" \
             "forgot|¿Has olvidado tu contraseña?|_site/mascota/index.html" \
             "telegram|telegram-web-app.js|_site/mascota/index.html" \
-            "cookie-email|Correo electrónico|_site/cookie-defense/assets" \
+            "cookie-recovery|Código personal de recuperación|_site/cookie-defense/assets" \
             "cookie-forgot|¿Has olvidado tu contraseña?|_site/cookie-defense/assets"; do
             name="${item%%|*}"
             rest="${item#*|}"
@@ -70,7 +71,10 @@ jobs:
             if grep -R -F -q "$pattern" "$file"; then echo "CHECK $name: PASS"; else echo "CHECK $name: FAIL"; fi
           done
           grep -q 'En mantenimiento' _site/flor/index.html
-          grep -q 'Correo electrónico' _site/mascota/index.html
+          grep -q 'Código personal de recuperación' _site/mascota/index.html
+          grep -q 'Código personal de recuperación' _site/flor/index.html
+          ! grep -qi 'correo electrónico\|email' _site/mascota/index.html
+          ! grep -qi 'correo electrónico\|email' _site/flor/index.html
           grep -q 'Ajustes de perfil' _site/mascota/index.html
           grep -q '¿Has olvidado tu contraseña?' _site/mascota/index.html
           ! grep -q 'telegram-web-app.js' _site/mascota/index.html
@@ -78,7 +82,9 @@ jobs:
           ! grep -q 'window.Telegram' _site/mascota/index.html
           ! grep -q 'Jugar con Telegram' _site/mascota/index.html
           ! grep -q 'Telegram e invitado' _site/mascota/index.html
-          grep -R -q 'Correo electrónico' _site/cookie-defense/assets
+          grep -R -q 'Código personal de recuperación' _site/cookie-defense/assets
+          grep -R -q '/api/auth/recover-password' _site/cookie-defense/assets
           grep -R -q '¿Has olvidado tu contraseña?' _site/cookie-defense/assets
+          ! grep -R -qi 'correo electrónico\|email' _site/cookie-defense/assets
           grep -q 'Cookie Defense' _site/index.html
           grep -q '/nerium-games-public/cookie-defense/' _site/cookie-defense/index.html

@@ -135,6 +135,7 @@ export interface LeaderboardEntry {
   avatarId?: AvatarId;
   avatarDataUrl?: string;
   badgeTitle?: string;
+  rankFrame?: string;
   modeLabel: string;
   score: number;
   wave: number;
@@ -181,6 +182,8 @@ export interface PlayerProfile {
   streakClaimedToday: boolean;
   unlockedBadges: string[];
   equippedBadgeId: string;
+  unlockedRankFrames?: string[];
+  equippedRankFrame?: string;
   dailyGrinchCompletedDate: string;
   globalLeaderboard: LeaderboardEntry[];
   weeklyLeaderboard: LeaderboardEntry[];

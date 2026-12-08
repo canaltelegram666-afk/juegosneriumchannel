@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { LogIn, LogOut, UserPlus } from 'lucide-react';
 import { PlayerProfile } from '../types/game';
 import {
-  loginWithGoogleApi,
   loginWithPasswordApi,
   registerWithPasswordApi,
   forgotPasswordApi,
@@ -68,18 +67,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
     }
   };
 
-  const handleGoogle = async () => {
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await loginWithGoogleApi();
-      onAuthenticated(res.profile, res.username);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo iniciar con Google.');
-    } finally {
-      setLoading(false);
-    }
-  };
+
 
   if (signedInUser) {
     return (
@@ -210,14 +198,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           {loading ? 'Procesando...' : authMode === 'login' ? 'Entrar' : 'Registrarme'}
         </button>
 
-        <button
-          type="button"
-          onClick={handleGoogle}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-slate-900 px-4 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
-        >
-          Google
-        </button>
+
       </form>
 
             {authMode === 'login' && (

@@ -1108,11 +1108,13 @@ export const RankingView: React.FC<{
                     </td>
                     <td className="py-3 pr-4">
                       <div className="flex items-center gap-2.5">
-                        {r.avatarDataUrl ? (
-                          <img src={r.avatarDataUrl} alt="Avatar" className="h-8 w-8 rounded-full object-cover" />
-                        ) : (
-                          <ChristmasAvatarSvg avatarId={r.avatarId || 'elf'} size={32} />
-                        )}
+                        <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[3px] ${r.rankFrame === 'gold' ? 'border-amber-300 shadow-[0_0_12px_rgba(251,191,36,.55)]' : r.rankFrame === 'silver' ? 'border-slate-200 shadow-[0_0_10px_rgba(226,232,240,.4)]' : r.rankFrame === 'bronze' ? 'border-orange-500 shadow-[0_0_10px_rgba(194,112,62,.45)]' : 'border-white/10'}`}>
+                          {r.avatarDataUrl ? (
+                            <img src={r.avatarDataUrl} alt="Avatar" className="h-8 w-8 rounded-full object-cover" />
+                          ) : (
+                            <ChristmasAvatarSvg avatarId={r.avatarId || 'elf'} size={32} />
+                          )}
+                        </span>
                         <div>
                           <div className="font-semibold text-white">
                             {r.playerName}{' '}
@@ -1150,7 +1152,8 @@ export const ProfileView: React.FC<{
   onSaveIdentity: (name: string, avatarId: AvatarId, avatarDataUrl: string) => Promise<void> | void;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<void> | void;
   onEquipBadge: (badgeId: string) => void;
-}> = ({ profile, signedInUser, onSaveIdentity, onChangePassword, onEquipBadge }) => {
+  onEquipRankFrame: (frameId: string) => void;
+}> = ({ profile, signedInUser, onSaveIdentity, onChangePassword, onEquipBadge, onEquipRankFrame }) => {
   const [nameInput, setNameInput] = useState(profile.playerName);
   const [selectedAvatar, setSelectedAvatar] = useState<AvatarId>(profile.avatarId || 'elf');
   const [avatarDataUrl, setAvatarDataUrl] = useState(profile.avatarDataUrl || '');
@@ -1370,6 +1373,36 @@ export const ProfileView: React.FC<{
           </form>
         </section>
       )}
+
+      <section className="rounded-2xl border border-white/10 bg-[#10202d] p-6">
+        <div className="font-display text-xl font-bold text-white">Marcos de clasificación</div>
+        <p className="mt-1 text-xs text-slate-400">Consigue un puesto entre los tres primeros del ranking global histórico para desbloquear su marco. Los marcos obtenidos son permanentes.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          {([
+            { id: 'gold', label: 'Oro · 1.º puesto', color: '#fbbf24', detail: 'Primer puesto' },
+            { id: 'silver', label: 'Plata · 2.º puesto', color: '#cbd5e1', detail: 'Segundo puesto' },
+            { id: 'bronze', label: 'Bronce · 3.º puesto', color: '#c47a45', detail: 'Tercer puesto' },
+          ] as const).map((frame) => {
+            const unlocked = (profile.unlockedRankFrames || []).includes(frame.id);
+            const equipped = (profile.equippedRankFrame || '') === frame.id;
+            return (
+              <button key={frame.id} type="button" disabled={!unlocked} onClick={() => onEquipRankFrame(frame.id)}
+                className={`rounded-xl border p-4 text-left transition-colors ${equipped ? 'border-amber-400 bg-amber-500/10' : unlocked ? 'border-white/15 bg-slate-900/70 hover:bg-slate-900' : 'border-white/5 bg-slate-950/50 opacity-60 cursor-not-allowed'}`}>
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-full border-[5px] bg-slate-800" style={{ borderColor: frame.color, boxShadow: unlocked ? `0 0 12px ${frame.color}66` : 'none' }}>
+                    <ChristmasAvatarSvg avatarId={profile.avatarId} size={30} />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-bold text-white">{frame.label}</span>
+                    <span className="block text-[11px] text-slate-400">{equipped ? 'Equipado' : unlocked ? 'Desbloqueado · Pulsa para equipar' : 'Bloqueado · Alcanza el podio'}</span>
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <button type="button" onClick={() => onEquipRankFrame('')} className="mt-3 text-xs font-semibold text-slate-300 hover:text-white">Quitar marco equipado</button>
+      </section>
 
       {/* Unlockable Badges & Titles */}
       <section className="rounded-2xl border border-white/10 bg-[#10202d] p-6">

@@ -107,7 +107,7 @@ async function sendAccountResetEmail(env,game,email,token){
  const resetUrl="https://"+host+".canaltelegram666.workers.dev/reset?token="+encodeURIComponent(token);
  const gameName=game==="dragon"?"Dragón del Grupo":"Flor de la Muerte";
  const html="<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:28px;color:#222'><h2>Recuperar contraseña · NERIUM</h2><p>Hemos recibido una solicitud para cambiar la contraseña de tu cuenta de "+gameName+".</p><p><a href='"+resetUrl+"' style='display:inline-block;background:#7c3aed;color:white;text-decoration:none;padding:12px 20px;border-radius:8px'>Crear nueva contraseña</a></p><p>El enlace caduca en 30 minutos y solo puede utilizarse una vez.</p><p>Si no has solicitado este cambio, ignora este mensaje. Tu contraseña no cambiará.</p></div>";
- const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:env.EMAIL_FROM,to:[email],subject:"Recupera tu contraseña de "+gameName,html,text:"Recupera tu contraseña de "+gameName:+" "+resetUrl})});
+ const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:env.EMAIL_FROM,to:[email],subject:"Recupera tu contraseña de "+gameName,html,text:"Recupera tu contraseña de "+gameName+": "+resetUrl})});
  if(!response.ok){console.error("[NERIUM EMAIL] send failed",response.status);throw new Error("email_send_failed");}
 }
 function accountResetPage(game){

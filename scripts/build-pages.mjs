@@ -4,14 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const archive = path.join(root, 'migration-source', 'nerium-v6.tar.xz');
+const archive = path.join(root, 'migration-source', 'NERIUM-GAMES-FLOR-LOGIN-TAB-FIX-V6.zip');
 const extracted = path.join(root, '.tmp-nerium-v6');
-const source = path.join(extracted, 'firebase-site');
+const source = path.join(extracted, 'NERIUM-GAMES-UPDATED', 'firebase-site');
 const destination = path.join(root, '_site');
 
 if (!existsSync(archive)) {
   throw new Error(
-    'Falta migration-source/nerium-v6.tar.xz. Sube el archivo fuente V6 original a esa ruta antes de publicar.'
+    'Falta migration-source/NERIUM-GAMES-FLOR-LOGIN-TAB-FIX-V6.zip. Sube el ZIP V6 original a esa ruta antes de publicar.'
   );
 }
 
@@ -20,12 +20,12 @@ rmSync(destination, { recursive: true, force: true });
 mkdirSync(extracted, { recursive: true });
 mkdirSync(destination, { recursive: true });
 
-execFileSync('tar', ['-xJf', archive, '-C', extracted], { stdio: 'inherit' });
+execFileSync('unzip', ['-q', archive, '-d', extracted], { stdio: 'inherit' });
 if (!existsSync(path.join(source, 'index.html')) ||
     !existsSync(path.join(source, 'flor', 'index.html')) ||
     !existsSync(path.join(source, 'mascota', 'index.html')) ||
     !existsSync(path.join(source, 'shared', 'nerium-api.js'))) {
-  throw new Error('El archivo V6 no contiene la estructura firebase-site esperada.');
+  throw new Error('El ZIP V6 no contiene la estructura firebase-site esperada.');
 }
 
 cpSync(source, destination, { recursive: true });

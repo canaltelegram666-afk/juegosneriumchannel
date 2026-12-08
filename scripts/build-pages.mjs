@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { brotliDecompressSync } from 'node:zlib';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const extracted = path.join(root, '.tmp-nerium-v6');
@@ -36,6 +37,12 @@ if (!existsSync(path.join(source, 'index.html')) ||
 }
 
 cpSync(source, destination, { recursive: true });
+
+// Apply the independent Flor and Dragon account UI while keeping the archived V6 game source.
+const accountPatchB64 = readFileSync(path.join(sourcePartsDir, 'nerium-account-ui.patch.br.b64'), 'utf8').trim();
+const accountPatchFile = path.join(extracted, 'nerium-account-ui.patch');
+writeFileSync(accountPatchFile, brotliDecompressSync(Buffer.from(accountPatchB64, 'base64')));
+execFileSync('patch', ['-p1', '-i', accountPatchFile], { cwd: destination, stdio: 'inherit' });
 
 // Adapt only the two menu-return links for GitHub Pages' project subpath.
 for (const page of ['flor/index.html', 'mascota/index.html']) {

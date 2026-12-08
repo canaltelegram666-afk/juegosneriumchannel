@@ -1957,7 +1957,7 @@ module.exports = async (req, res) => {
   const texto = (msg.text || '').trim();
   const threadId = msg.message_thread_id || null;
  
-  const baseUrl = 'https://nerium-juegos-dbed3.web.app/';
+  const baseUrl = 'https://canaltelegram666-afk.github.io/nerium-games-public/';
  
   const gamesMenuButton = msg.chat.type === 'private'
     ? {

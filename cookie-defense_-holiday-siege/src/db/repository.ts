@@ -366,6 +366,8 @@ export async function saveFullPlayerProfile(userId: number, profile: PlayerProfi
         streakClaimedToday: Boolean(profile.streakClaimedToday),
         unlockedBadges: unlockedSet,
         equippedBadgeId: unlockedSet.includes(cleanBadgeId) ? cleanBadgeId : '',
+        unlockedRankFrames: Array.isArray(profile.unlockedRankFrames) ? profile.unlockedRankFrames : [],
+        equippedRankFrame: ['gold','silver','bronze'].includes(profile.equippedRankFrame || '') && (profile.unlockedRankFrames || []).includes(profile.equippedRankFrame || '') ? profile.equippedRankFrame : '',
         dailyGrinchCompletedDate: profile.dailyGrinchCompletedDate || '',
         counterattackWins: profile.counterattackWins,
         totalMatchesPlayed: profile.totalMatchesPlayed,

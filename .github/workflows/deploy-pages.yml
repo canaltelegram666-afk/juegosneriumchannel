@@ -22,6 +22,10 @@ jobs:
           node --check cloudflare/cookie-defense-api/src/index.js
           node --check cloudflare/nerium-flor/src/index.js
           node --check cloudflare/nerium-dragon/src/index.js
+          grep -q 'public.password_recovery_codes' cloudflare/cookie-defense-api/src/index.js
+          grep -q 'community.dragon_recovery_codes' cloudflare/nerium-dragon/src/index.js
+          grep -q 'community.flor_recovery_codes' cloudflare/nerium-flor/src/index.js
+          ! grep -R -E -q 'RESEND_API_KEY|forgotPassword|resetPassword' cloudflare/cookie-defense-api/src cloudflare/nerium-dragon/src cloudflare/nerium-flor/src
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

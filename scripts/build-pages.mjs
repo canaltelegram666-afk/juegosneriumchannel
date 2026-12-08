@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -93,3 +93,20 @@ writeFileSync(menuFile, menuHtml);
 // Firebase Hosting configuration is not needed in a static GitHub Pages artifact.
 rmSync(path.join(destination, 'firebase.json'), { force: true });
 rmSync(path.join(destination, '.firebaserc'), { force: true });
+
+// Normalize every legacy Firebase game URL in the published artifact to the one official NERIUM Games URL.
+// The internal /flor/, /mascota/ and /cookie-defense/ routes remain part of that same official site.
+const officialGamesUrl = 'https://canaltelegram666-afk.github.io/nerium-games-public/';
+function normalizeLegacyGameLinks(directory) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      normalizeLegacyGameLinks(file);
+    } else if (/\.(html?|js|mjs|css|json|txt|md|xml|svg)$/i.test(entry.name)) {
+      const original = readFileSync(file, 'utf8');
+      const cleaned = original.replace(/https?:\\/\\/nerium-juegos-dbed3\\.web\\.app(?:\\/[^\\s"'<>)]*)?/gi, officialGamesUrl);
+      if (cleaned !== original) writeFileSync(file, cleaned);
+    }
+  }
+}
+normalizeLegacyGameLinks(destination);

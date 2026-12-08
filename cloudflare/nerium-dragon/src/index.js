@@ -122,7 +122,7 @@ async function accountRecoverPassword(env,game,body){
   return invalid();
  }
  const nextRecoveryCode=accountNewRecoveryCode(),nextHash=await accountTokenHash(nextRecoveryCode.toLowerCase()),passwordHash=await accountMakePasswordHash(newPassword);
- const rows=await sql(env).query("WITH consumed AS (DELETE FROM "+recoveryTable(game)+" WHERE account_id=$1 AND code_hash=$2 AND (locked_until IS NULL OR locked_until<=now()) RETURNING account_id), changed AS (UPDATE "+accountTable(game)+" a SET password_hash=$3,updated_at=now() FROM consumed c WHERE a.id=c.account_id RETURNING a.id) INSERT INTO "+recoveryTable(game)+"(account_id,code_hash,failed_attempts,locked_until,created_at,updated_at) SELECT id,$4,0,NULL,now(),now() FROM changed RETURNING account_id",[Number(row.id),codeHash,passwordHash,nextHash]);
+ const rows=await sql(env).query("WITH consumed AS (UPDATE "+recoveryTable(game)+" SET code_hash=$4,failed_attempts=0,locked_until=NULL,created_at=now(),updated_at=now() WHERE account_id=$1 AND code_hash=$2 AND (locked_until IS NULL OR locked_until<=now()) RETURNING account_id), changed AS (UPDATE "+accountTable(game)+" a SET password_hash=$3,updated_at=now() FROM consumed c WHERE a.id=c.account_id RETURNING a.id) SELECT id FROM changed",[Number(row.id),codeHash,passwordHash,nextHash]);
  if(!rows.length)return invalid();
  return json({ok:true,recoveryCode:nextRecoveryCode});
 }

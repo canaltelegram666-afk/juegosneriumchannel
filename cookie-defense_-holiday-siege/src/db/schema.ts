@@ -9,6 +9,7 @@ export const users = pgTable('users', {
   displayName: text('display_name').notNull(),
   email: text('email'),
   passwordHash: text('password_hash'),
+  avatarDataUrl: text('avatar_data_url').notNull().default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -58,6 +59,7 @@ export const leaderboardScores = pgTable('leaderboard_scores', {
     .notNull(),
   playerName: text('player_name').notNull(),
   avatarId: text('avatar_id').$type<AvatarId>().notNull().default('elf'),
+  avatarDataUrl: text('avatar_data_url').notNull().default(''),
   badgeTitle: text('badge_title').notNull().default(''),
   modeLabel: text('mode_label').notNull(),
   score: integer('score').notNull(),

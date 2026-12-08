@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { getBadgeTitle, getUtcEventStatus, LEGENDARY_COOKIES, LIVE_EVENTS } from './data/gameData';
 import {

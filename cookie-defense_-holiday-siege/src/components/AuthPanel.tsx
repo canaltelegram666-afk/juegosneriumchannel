@@ -5,6 +5,7 @@ import {
   loginWithGoogleApi,
   loginWithPasswordApi,
   registerWithPasswordApi,
+  forgotPasswordApi,
 } from '../utils/apiClient';
 
 interface AuthPanelProps {
@@ -22,6 +23,11 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
 }) => {
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,13 +40,31 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
       const res =
         authMode === 'login'
           ? await loginWithPasswordApi(username, password)
-          : await registerWithPasswordApi(username, password);
+          : await registerWithPasswordApi(username, email, password);
       setPassword('');
       onAuthenticated(res.profile, res.username);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error de autenticación.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(cleanEmail)) {
+      setForgotMessage('Introduce un correo electrónico válido.');
+      return;
+    }
+    setForgotLoading(true);
+    setForgotMessage('Enviando enlace…');
+    try {
+      await forgotPasswordApi(cleanEmail);
+      setForgotMessage('Si existe una cuenta con ese correo, recibirás un enlace para cambiar la contraseña.');
+    } catch (err) {
+      setForgotMessage(err instanceof Error ? err.message : 'No se pudo enviar el enlace.');
+    } finally {
+      setForgotLoading(false);
     }
   };
 
@@ -122,7 +146,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] items-end">
+      <form onSubmit={handleSubmit} className="mt-4 grid gap-3 sm:grid-cols-2 items-end">
         <div>
           <label htmlFor="auth-username" className="block text-[11px] font-medium text-slate-300 mb-1">
             Usuario
@@ -132,14 +156,33 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
             type="text"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="ej. ElfoGuardián"
+            placeholder="usuario o correo@ejemplo.com"
             required
             minLength={3}
-            maxLength={24}
+            maxLength={254}
             autoComplete="username"
             className="w-full rounded-lg border border-white/15 bg-slate-950/80 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
           />
         </div>
+
+        {authMode === 'register' && (
+          <div>
+            <label htmlFor="auth-email" className="block text-[11px] font-medium text-slate-300 mb-1">
+              Correo electrónico
+            </label>
+            <input
+              id="auth-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="tu@correo.com"
+              required
+              maxLength={254}
+              autoComplete="email"
+              className="w-full rounded-lg border border-white/15 bg-slate-950/80 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+            />
+          </div>
+        )}
 
         <div>
           <label htmlFor="auth-password" className="block text-[11px] font-medium text-slate-300 mb-1">
@@ -177,7 +220,32 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
         </button>
       </form>
 
-      {error && (
+            {authMode === 'login' && (
+        <div className="mt-3">
+          <button type="button" onClick={() => { setForgotOpen(!forgotOpen); setForgotMessage(null); }} className="text-xs font-semibold text-amber-300 hover:text-amber-200">
+            ¿Has olvidado tu contraseña?
+          </button>
+          {forgotOpen && (
+            <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+              <input
+                type="email"
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                placeholder="Correo de tu cuenta"
+                maxLength={254}
+                autoComplete="email"
+                className="w-full rounded-lg border border-white/15 bg-slate-950/80 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+              />
+              <button type="button" onClick={handleForgotPassword} disabled={forgotLoading} className="rounded-lg border border-amber-400/40 px-4 py-2 text-xs font-semibold text-amber-200 disabled:opacity-50">
+                {forgotLoading ? 'Enviando…' : 'Enviar enlace'}
+              </button>
+              {forgotMessage && <p className="sm:col-span-2 text-xs text-amber-200" role="status">{forgotMessage}</p>}
+            </div>
+          )}
+        </div>
+      )}
+
+{error && (
         <p className="mt-3 text-xs font-medium text-rose-400" role="alert">
           {error}
         </p>

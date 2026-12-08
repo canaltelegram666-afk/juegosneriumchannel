@@ -57,6 +57,8 @@ export const gameProfiles = pgTable('game_profiles', {
   streakClaimedToday: boolean('streak_claimed_today').notNull().default(false),
   unlockedBadges: jsonb('unlocked_badges').$type<string[]>().notNull().default([]),
   equippedBadgeId: text('equipped_badge_id').notNull().default(''),
+  unlockedRankFrames: jsonb('unlocked_rank_frames').$type<string[]>().notNull().default([]),
+  equippedRankFrame: text('equipped_rank_frame').notNull().default(''),
   dailyGrinchCompletedDate: text('daily_grinch_completed_date').notNull().default(''),
   counterattackWins: integer('counterattack_wins').notNull().default(0),
   totalMatchesPlayed: integer('total_matches_played').notNull().default(0),

@@ -30,6 +30,9 @@ put('flor/index.html',`<!doctype html>
 <body><main><div class="flower" aria-hidden="true">🌺</div><div class="eyebrow">NERIUM GAMES</div><h1>Flor de la Muerte</h1><p>Estamos realizando tareas de mantenimiento y preparando un reinicio del juego y de su sistema de cuentas.</p><p>La Flor volverá a estar disponible cuando terminemos. No necesitas hacer nada mientras tanto.</p><div class="status">🛠️ Juego temporalmente fuera de servicio</div><footer>Gracias por tu paciencia · <a href="../">Volver a NERIUM Games</a></footer></main></body></html>
 `);
 const file=path.join(root,'mascota/index.html');let s=readFileSync(file,'utf8');
+s=s.replace(/<script\\b[^>]*src=["'][^"']*telegram-web-app\\.js[^"']*["'][^>]*>\\s*<\\/script>/gi,'');
+s=s.replace(/<script\\b[^>]*src=["'][^"']*nerium-external-browser-gate\\.js[^"']*["'][^>]*>\\s*<\\/script>/gi,'');
+s=s.replace('</head>','<style>#guestBtn,#telegramBtn,#cancelLogin{display:none!important}</style></head>');
 s=s.replace(/    const tg = null;\n    if \(tg\) \{\n        try \{\n            tg\.ready\(\);\n            tg\.expand\(\);\n        \}\n        catch \(e\) \{ \}\n    \}\n/,'');
 s=s.replace("        if(dragonAccountMode==='login'){\n          // Login includes the password; keep it out of the identifier-only payload.\n        }\n",'');
 s=s.replace("showAuth('La sesión ha caducado. Vuelve a identificarte.');","showAuth('La sesión ha caducado. Vuelve a iniciar sesión.');");

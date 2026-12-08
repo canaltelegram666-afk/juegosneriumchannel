@@ -1,6 +1,6 @@
 import { LeaderboardEntry, PlayerProfile } from '../types/game';
 
-const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || 'https://cookie-defense-api.canaltelegram666.workers.dev').replace(/\\/+$/, '');
+const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || 'https://cookie-defense-api.canaltelegram666.workers.dev').replace(/\/+$/, '');
 const apiUrl = (path: string) => API_BASE_URL + path;
 
 // Bearer token is held only in memory; no browser storage is used for credentials.

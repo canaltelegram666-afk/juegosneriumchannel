@@ -39,7 +39,11 @@ if (!existsSync(path.join(source, 'index.html')) ||
 cpSync(source, destination, { recursive: true });
 
 // Apply the independent Flor and Dragon account UI while keeping the archived V6 game source.
-const accountPatchB64 = readFileSync(path.join(sourcePartsDir, 'nerium-account-ui.patch.br.b64'), 'utf8').trim();
+const accountPatchB64 = Array.from({ length: 4 }, (_, index) => {
+  const part = path.join(sourcePartsDir, `nerium-account-ui.patch.br.${String(index + 1).padStart(2, '0')}.b64`);
+  if (!existsSync(part)) throw new Error(`Falta el fragmento de parche de cuentas: ${path.basename(part)}`);
+  return readFileSync(part, 'utf8').trim();
+}).join('');
 const accountPatchFile = path.join(extracted, 'nerium-account-ui.patch');
 writeFileSync(accountPatchFile, brotliDecompressSync(Buffer.from(accountPatchB64, 'base64')));
 execFileSync('patch', ['-p1', '-i', accountPatchFile], { cwd: destination, stdio: 'inherit' });

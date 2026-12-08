@@ -104,7 +104,7 @@ function normalizeLegacyGameLinks(directory) {
       normalizeLegacyGameLinks(file);
     } else if (/\.(html?|js|mjs|css|json|txt|md|xml|svg)$/i.test(entry.name)) {
       const original = readFileSync(file, 'utf8');
-      const cleaned = original.replace(/https?:\\/\\/nerium-juegos-dbed3\\.web\\.app(?:\\/[^\\s"'<>)]*)?/gi, officialGamesUrl);
+      const cleaned = original.replace(/https?:\/\/nerium-juegos-dbed3\.web\.app(?:\/[^\s"'<>)]*)?/gi, officialGamesUrl);
       if (cleaned !== original) writeFileSync(file, cleaned);
     }
   }

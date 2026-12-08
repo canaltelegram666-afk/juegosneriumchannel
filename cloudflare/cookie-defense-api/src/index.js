@@ -9,19 +9,8 @@ const DAILY = [
  {id:"daily_no_cookies",title:"Guardia Pura",description:"Sobrevive 120 segundos acumulados sin activar galletas sagradas.",target:120,progress:0,metric:"no_cookie_seconds",completed:false},
  {id:"daily_forest_score",title:"Guardián del Bosque",description:"Consigue 10,000 puntos totales en el Bosque Encantado.",target:10000,progress:0,metric:"forest_score",completed:false}
 ];
-const GLOBAL_SEED = [
- {id:"g1",playerName:"CapitanaPolvorón",avatarId:"gingerbread",badgeTitle:"Taller Intocable",modeLabel:"Modo Infinito",score:48200,wave:34,dateLabel:"Dic 2026"},
- {id:"g2",playerName:"ElfoSombra_99",avatarId:"elf",badgeTitle:"Asaltante Ninja",modeLabel:"Supervivencia Flash",score:36950,wave:24,dateLabel:"Dic 2026"},
- {id:"g3",playerName:"RudolphLaser",avatarId:"reindeer",badgeTitle:"Coleccionista Estelar",modeLabel:"Modo Caos Total",score:29400,wave:19,dateLabel:"Dic 2026"},
- {id:"g4",playerName:"NieveEterna",avatarId:"snowman",badgeTitle:"Maestro de Sinergias",modeLabel:"Campaña Nv.50",score:24100,wave:12,dateLabel:"Dic 2026"},
- {id:"g5",playerName:"MaestroJengibre",avatarId:"santa",badgeTitle:"Maestro Galletero",modeLabel:"Navidad Épica",score:19850,wave:15,dateLabel:"Dic 2026"}
-];
-const WEEKLY_SEED = [
- {id:"w1",playerName:"DuendeVeloz",avatarId:"grinch",badgeTitle:"Retador del Grinch",modeLabel:"Supervivencia Flash",score:22400,wave:16,dateLabel:"Esta semana"},
- {id:"w2",playerName:"GalletaDorada",avatarId:"tree",badgeTitle:"Fiel al Polo",modeLabel:"Bosque Encantado",score:17600,wave:12,dateLabel:"Esta semana"},
- {id:"w3",playerName:"TrineoTurbo",avatarId:"reindeer",badgeTitle:"Primer Guardián",modeLabel:"Modo Caos Total",score:14200,wave:10,dateLabel:"Esta semana"},
- {id:"w4",playerName:"MentaHelada",avatarId:"penguin",badgeTitle:"Taller Intocable",modeLabel:"Invasión de Ratones",score:11850,wave:9,dateLabel:"Esta semana"}
-];
+const GLOBAL_SEED = [];
+const WEEKLY_SEED = [];
 const BADGES = {first_blood:"Primer Guardián",untouchable:"Taller Intocable",star_collector:"Coleccionista Estelar",combo_master:"Maestro de Sinergias",ninja_raider:"Asaltante Ninja",cookie_baker:"Maestro Galletero",streak_hero:"Fiel al Polo",daily_champion:"Retador del Grinch"};
 const enc = new TextEncoder();
 const dec = new TextDecoder();

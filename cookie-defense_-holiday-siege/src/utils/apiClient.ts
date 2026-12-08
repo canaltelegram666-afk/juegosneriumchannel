@@ -31,11 +31,11 @@ async function authHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
-export async function registerWithPasswordApi(username: string, password: string): Promise<{ profile: PlayerProfile; username: string }> {
+export async function registerWithPasswordApi(username: string, email: string, password: string): Promise<{ profile: PlayerProfile; username: string }> {
   const res = await fetch(apiUrl('/api/auth/register'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, email, password }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'No se pudo crear la cuenta.');
@@ -44,11 +44,11 @@ export async function registerWithPasswordApi(username: string, password: string
   return { profile: data.profile, username: data.username };
 }
 
-export async function loginWithPasswordApi(username: string, password: string): Promise<{ profile: PlayerProfile; username: string }> {
+export async function loginWithPasswordApi(identifier: string, password: string): Promise<{ profile: PlayerProfile; username: string }> {
   const res = await fetch(apiUrl('/api/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ identifier, password }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Usuario o contraseña incorrectos.');
@@ -128,4 +128,18 @@ export async function updateAccountSettingsApi(displayName: string, avatarId: st
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'No se pudo guardar el perfil.');
+}
+
+
+export async function forgotPasswordApi(email: string): Promise<void> {
+  const res = await fetch(apiUrl('/api/auth/forgot-password'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (data.error === 'email_service_not_configured') throw new Error('La recuperación por correo aún no está configurada.');
+    throw new Error(data.error || 'No se pudo enviar el enlace de recuperación.');
+  }
 }

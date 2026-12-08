@@ -111,7 +111,7 @@ async function accountApi(request,env,game) {
    if(!accountAvatarValid(avatarDataUrl))return json({ok:false,error:"invalid_avatar"},400);
    const updated=await sql(env).query("UPDATE "+accountTable(game)+" SET display_name=$2,avatar_id=$3,avatar_data_url=$4,updated_at=now() WHERE game_user_id=$1 RETURNING username,display_name,avatar_id,avatar_data_url",[id,displayName,avatarId,avatarDataUrl]);
    const gameTable=game==="flor"?"flor_users":"pet_users";
-   await sql(env).query('UPDATE community."'+gameTable+'" SET first_name=$2,photo_url=$3 WHERE telegram_id=$1',[id,displayName,avatarDataUrl]);
+   await sql(env).query('UPDATE community."'+gameTable+'" SET first_name=$2 WHERE telegram_id=$1',[id,displayName]);
    return json({ok:true,user:publicAccount(updated[0])});
   }
   if(body.action==="password"){

@@ -336,6 +336,17 @@ export default function App() {
     await changePasswordApi(currentPassword, newPassword);
   };
 
+  const handleEquipRankFrame = (frameId: string) => {
+    setProfile((prev) => {
+      const unlocked = prev.unlockedRankFrames || [];
+      if (frameId && (!['gold', 'silver', 'bronze'].includes(frameId) || !unlocked.includes(frameId))) return prev;
+      const next = { ...prev, equippedRankFrame: frameId };
+      persistProfile(next);
+      audioEngine.playDing();
+      return next;
+    });
+  };
+
   const handleEquipBadge = (badgeId: string) => {
     setProfile((prev) => {
       if (!prev.unlockedBadges.includes(badgeId)) return prev;
@@ -582,6 +593,7 @@ export default function App() {
               onSaveIdentity={handleSaveProfileIdentity}
               onChangePassword={handleChangePassword}
               onEquipBadge={handleEquipBadge}
+              onEquipRankFrame={handleEquipRankFrame}
             />
           )}
         </main>

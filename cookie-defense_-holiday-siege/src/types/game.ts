@@ -133,6 +133,7 @@ export interface LeaderboardEntry {
   id: string;
   playerName: string;
   avatarId?: AvatarId;
+  avatarDataUrl?: string;
   badgeTitle?: string;
   modeLabel: string;
   score: number;
@@ -153,6 +154,7 @@ export interface GiftReward {
 export interface PlayerProfile {
   playerName: string;
   avatarId: AvatarId;
+  avatarDataUrl?: string;
   chocolateCoins: number;
   xp: number;
   totalPoints: number;

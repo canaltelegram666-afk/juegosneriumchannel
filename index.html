@@ -1,41 +1,215 @@
 <!doctype html>
 <html lang="es">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#a20f1b">
-<title>Juegos NERIUM</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="./shared/nerium-external-browser-gate.js"></script>
-<style>
-:root{color-scheme:dark;--red:#c51624;--red2:#8f101a;--black:#08090c;--white:#fff;--muted:#c6c6cc}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;padding:26px 18px 36px;background:radial-gradient(ellipse at 50% -10%,#4a1119 0,#1b0b0f 44%,#08090c 100%);color:var(--white);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;justify-content:center}
-main{width:min(560px,100%);margin:auto}
-.brand{text-align:center;margin:14px 0 28px}
-.logo{width:78px;height:78px;margin:0 auto 16px;border-radius:25px;display:grid;place-items:center;background:linear-gradient(145deg,#e52b38,#790b14);font-size:42px;box-shadow:0 14px 35px #0008,0 0 25px #c5162444}
-h1{font-size:clamp(30px,8vw,42px);line-height:1.05;margin:0 0 10px;letter-spacing:-1.3px}
-.sub{margin:0;color:var(--muted)}
-.games{display:grid;gap:16px}
-.game{display:grid;grid-template-columns:86px 1fr;gap:16px;align-items:center;text-decoration:none;color:inherit;padding:18px;border-radius:24px;border:1px solid #74232c;background:linear-gradient(145deg,#1a171b,#0d0e12);box-shadow:0 14px 36px #0007,0 0 18px #b40f1d12;transition:transform .16s,border-color .16s}
-.game:active{transform:scale(.985)}
-.art{height:86px;width:86px;border-radius:22px;display:grid;place-items:center;font-size:48px;background:radial-gradient(circle at 35% 25%,#fff,#8c111b 80%);box-shadow:inset 0 0 18px #0004}
-.pet .art{background:radial-gradient(circle at 35% 25%,#f8d9dc,#b20f20 78%)}
-.game h2{font-size:21px;margin:0 0 5px;color:#fff}
-.game p{margin:0;color:#c6c6cc;font-size:14px}
-.open{display:inline-block;margin-top:10px;font-size:13px;font-weight:850;color:#ff747e}
-.foot{text-align:center;color:#a9a2a5;font-size:12px;margin-top:24px}
-@media(max-width:390px){.game{grid-template-columns:70px 1fr;padding:14px;gap:13px}.art{width:70px;height:70px;font-size:40px}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#a20f1b">
+  <meta name="description" content="Elige tu aventura y juega a los juegos de la comunidad NERIUM.">
+  <title>Juegos NERIUM</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --red: #c51624;
+      --white: #fff;
+      --muted: #c6c6cc;
+      --surface: #111116;
+      --border: #74232c;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { min-height: 100%; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 48px) 36px;
+      background: radial-gradient(ellipse at 50% -10%, #4a1119 0, #1b0b0f 44%, #08090c 100%);
+      color: var(--white);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    main {
+      width: min(1160px, 100%);
+      margin: auto;
+    }
+
+    .brand {
+      text-align: center;
+      margin: 8px 0 clamp(26px, 4vw, 46px);
+    }
+
+    .logo {
+      width: clamp(66px, 8vw, 86px);
+      height: clamp(66px, 8vw, 86px);
+      margin: 0 auto 16px;
+      border-radius: 25px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(145deg, #e52b38, #790b14);
+      font-size: clamp(36px, 5vw, 48px);
+      box-shadow: 0 14px 35px #0008, 0 0 25px #c5162444;
+    }
+
+    h1 {
+      font-size: clamp(32px, 5vw, 52px);
+      line-height: 1.05;
+      margin: 0 0 12px;
+      letter-spacing: -1.5px;
+    }
+
+    .sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: clamp(14px, 1.8vw, 17px);
+    }
+
+    .games {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(14px, 2vw, 22px);
+      align-items: stretch;
+    }
+
+    .game {
+      min-width: 0;
+      min-height: 174px;
+      display: grid;
+      grid-template-columns: 76px minmax(0, 1fr);
+      gap: 16px;
+      align-items: center;
+      text-decoration: none;
+      color: inherit;
+      padding: clamp(15px, 2vw, 22px);
+      border-radius: 24px;
+      border: 1px solid var(--border);
+      background: linear-gradient(145deg, #1a171b, #0d0e12);
+      box-shadow: 0 14px 36px #0007, 0 0 18px #b40f1d12;
+      transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+    }
+
+    .game:hover {
+      transform: translateY(-3px);
+      border-color: #c94b57;
+      box-shadow: 0 18px 42px #0009, 0 0 24px #b40f1d22;
+    }
+
+    .game:focus-visible {
+      outline: 3px solid #ff8b95;
+      outline-offset: 4px;
+    }
+
+    .art {
+      width: 76px;
+      height: 76px;
+      border-radius: 21px;
+      display: grid;
+      place-items: center;
+      font-size: 43px;
+      background: radial-gradient(circle at 35% 25%, #fff, #8c111b 80%);
+      box-shadow: inset 0 0 18px #0004;
+    }
+
+    .pet .art { background: radial-gradient(circle at 35% 25%, #f8d9dc, #b20f20 78%); }
+    .cookie .art { background: radial-gradient(circle at 35% 25%, #ffe9b7, #a95b18 78%); }
+
+    .game h2 {
+      font-size: clamp(17px, 1.6vw, 21px);
+      line-height: 1.2;
+      margin: 0 0 7px;
+      color: #fff;
+    }
+
+    .game p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .open {
+      display: inline-block;
+      margin-top: 12px;
+      font-size: 12px;
+      font-weight: 850;
+      letter-spacing: .04em;
+      color: #ff747e;
+    }
+
+    .foot {
+      text-align: center;
+      color: #a9a2a5;
+      font-size: 12px;
+      margin-top: clamp(22px, 4vw, 38px);
+    }
+
+    @media (max-width: 900px) {
+      main { max-width: 760px; }
+      .games { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 22px 15px 28px; }
+      .brand { margin-bottom: 26px; }
+      .games { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+      .game { min-height: 132px; grid-template-columns: 72px minmax(0, 1fr); }
+      .art { width: 72px; height: 72px; font-size: 40px; }
+      .game h2 { font-size: 19px; }
+    }
+
+    @media (max-width: 360px) {
+      .game { grid-template-columns: 60px minmax(0, 1fr); gap: 12px; padding: 13px; }
+      .art { width: 60px; height: 60px; border-radius: 17px; font-size: 34px; }
+      .game p { font-size: 13px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
 </head>
 <body>
-<main>
-<header class="brand"><div class="logo">🎮</div><h1>Juegos NERIUM</h1><p class="sub">Elige tu aventura y haz crecer la comunidad</p></header>
-<section class="games" aria-label="Juegos disponibles">
-<a class="game" href="./flor/"><div class="art">🌱</div><div><h2>🌺 Flor de la Muerte</h2><p>Riega tu planta, cuida tu racha y hazla crecer día a día.</p><span class="open">ABRIR JUEGO →</span></div></a>
-<a class="game pet" href="./mascota/"><div class="art">🐉</div><div><h2>Dragón del Grupo</h2><p>Cuida al dragón, consigue puntos y participa con el grupo.</p><span class="open">ABRIR JUEGO →</span></div></a>
-<a class="game cookie" href="./cookie-defense/"><div class="art">🍪</div><div><h2>Cookie Defense</h2><p>Defiende el taller navideño, desbloquea galletas y escala en la clasificación.</p><span class="open">ABRIR JUEGO →</span></div></a>
-</section>
-<p class="foot">NERIUM · Juegos de la comunidad</p>
-</main>
-<script>const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();</script>
-</body></html>
+  <main>
+    <header class="brand">
+      <div class="logo" aria-hidden="true">🎮</div>
+      <h1>Juegos NERIUM</h1>
+      <p class="sub">Elige tu aventura y haz crecer la comunidad</p>
+    </header>
+
+    <section class="games" aria-label="Juegos disponibles">
+      <a class="game" href="./flor/">
+        <div class="art" aria-hidden="true">🌱</div>
+        <div>
+          <h2>🌺 Flor de la Muerte</h2>
+          <p>Riega tu planta, cuida tu racha y hazla crecer día a día.</p>
+          <span class="open">ABRIR JUEGO →</span>
+        </div>
+      </a>
+
+      <a class="game pet" href="./mascota/">
+        <div class="art" aria-hidden="true">🐉</div>
+        <div>
+          <h2>Dragón del Grupo</h2>
+          <p>Cuida al dragón, consigue puntos y participa con el grupo.</p>
+          <span class="open">ABRIR JUEGO →</span>
+        </div>
+      </a>
+
+      <a class="game cookie" href="./cookie-defense/">
+        <div class="art" aria-hidden="true">🍪</div>
+        <div>
+          <h2>Cookie Defense</h2>
+          <p>Defiende el taller navideño, desbloquea galletas y escala en la clasificación.</p>
+          <span class="open">ABRIR JUEGO →</span>
+        </div>
+      </a>
+    </section>
+
+    <p class="foot">NERIUM · Juegos de la comunidad</p>
+  </main>
+</body>
+</html>

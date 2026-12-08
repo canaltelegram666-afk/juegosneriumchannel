@@ -1,7 +1,7 @@
 import { asc, desc, eq, gte, sql } from 'drizzle-orm';
 import crypto from 'node:crypto';
 import { db } from './index.ts';
-import { gameProfiles, leaderboardScores, users } from './schema.ts';
+import { gameProfiles, leaderboardScores, passwordRecoveryCodes, users } from './schema.ts';
 import {
   getBadgeTitle,
   INITIAL_DAILY_CHALLENGES,
@@ -107,6 +107,8 @@ export async function registerUserWithPassword(usernameInput: string, password: 
     if (!/^[a-zA-Z0-9_-]{3,24}$/.test(normalized) || password.length < 8 || password.length > 128) return { conflict: true as const };
     const uid = `local:${normalized}`;
     const pwHash = hashPassword(password);
+    const recoveryCode = crypto.randomBytes(24).toString('hex').toUpperCase();
+    const recoveryHash = crypto.createHash('sha256').update(recoveryCode.toLowerCase()).digest('hex');
 
     const existing = await db
       .select({ id: users.id })
@@ -128,8 +130,9 @@ export async function registerUserWithPassword(usernameInput: string, password: 
       })
       .returning();
 
+    await db.insert(passwordRecoveryCodes).values({ userId: created.id, codeHash: recoveryHash });
     await ensureProfileRow(created.id);
-    return { conflict: false as const, user: created };
+    return { conflict: false as const, user: created, recoveryCode };
   } catch (error) {
     console.error('Database error during registration:', error);
     throw new Error('No se pudo registrar la cuenta.', { cause: error });
@@ -395,6 +398,30 @@ export async function updateAccountSettings(userId: number, input: { displayName
   await db.update(users).set({displayName,avatarDataUrl}).where(eq(users.id,userId));
   await db.update(gameProfiles).set({avatarId:input.avatarId,updatedAt:new Date()}).where(eq(gameProfiles.userId,userId));
   return getAccountSettings(userId);
+}
+
+export async function recoverUserPassword(usernameInput: string,recoveryCodeInput: string,newPassword: string) {
+  const username=usernameInput.trim().toLowerCase();
+  const recoveryCode=recoveryCodeInput.replace(/[\\s-]/g,'').toLowerCase();
+  if(!/^[a-z0-9_-]{3,24}$/.test(username)||!/^[a-f0-9]{48}$/.test(recoveryCode)||newPassword.length<8||newPassword.length>128) return { ok:false as const };
+  return db.transaction(async (tx) => {
+    const [row]=await tx.select({id:users.id,codeHash:passwordRecoveryCodes.codeHash,failedAttempts:passwordRecoveryCodes.failedAttempts,lockedUntil:passwordRecoveryCodes.lockedUntil})
+      .from(users).innerJoin(passwordRecoveryCodes,eq(passwordRecoveryCodes.userId,users.id)).where(eq(users.username,username)).limit(1).for('update');
+    if(!row || (row.lockedUntil && row.lockedUntil.getTime()>Date.now())) return { ok:false as const };
+    const supplied=crypto.createHash('sha256').update(recoveryCode).digest();
+    const stored=Buffer.from(row.codeHash,'hex');
+    const matches=stored.length===supplied.length&&crypto.timingSafeEqual(stored,supplied);
+    if(!matches){
+      const attempts=row.failedAttempts+1;
+      await tx.update(passwordRecoveryCodes).set({failedAttempts:attempts,lockedUntil:attempts>=5?new Date(Date.now()+15*60*1000):row.lockedUntil,updatedAt:new Date()}).where(eq(passwordRecoveryCodes.userId,row.id));
+      return { ok:false as const };
+    }
+    const nextRecoveryCode=crypto.randomBytes(24).toString('hex').toUpperCase();
+    const nextHash=crypto.createHash('sha256').update(nextRecoveryCode.toLowerCase()).digest('hex');
+    await tx.update(users).set({passwordHash:hashPassword(newPassword)}).where(eq(users.id,row.id));
+    await tx.update(passwordRecoveryCodes).set({codeHash:nextHash,failedAttempts:0,lockedUntil:null,createdAt:new Date(),updatedAt:new Date()}).where(eq(passwordRecoveryCodes.userId,row.id));
+    return { ok:true as const,recoveryCode:nextRecoveryCode };
+  });
 }
 
 export async function changeAccountPassword(userId: number,currentPassword: string,newPassword: string) {

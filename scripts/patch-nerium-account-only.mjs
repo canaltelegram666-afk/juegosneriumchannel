@@ -47,6 +47,8 @@ s=s.replace('function removeGuestAccess() {\n        // Guest play is intentiona
 s=s.replace(/(<input\b[^>]*id=["']dragonAccountUsername["'][^>]*>)/i,'$1<label for="dragonAccountEmail">Correo electrónico</label><input id="dragonAccountEmail" type="email" autocomplete="email" placeholder="tu@correo.com" required>');
 s=s.replace(/(<input\b[^>]*id=["']dragonAccountPassword["'][^>]*>)/i,'$1<button type="button" class="authOpen" id="dragonForgotPassword">¿Has olvidado tu contraseña?</button>');
 s=s.replaceAll('minlength="6"','minlength="8"').replace('newPassword.length<6','newPassword.length<8').replace('La nueva contraseña debe tener al menos 6 caracteres.','La nueva contraseña debe tener al menos 8 caracteres.');
+s=s.replace("const username=$('dragonAccountUsername').value.trim().toLowerCase(),password=","const username=$('dragonAccountUsername').value.trim().toLowerCase(),email=$('dragonAccountEmail').value.trim().toLowerCase(),password=");
+s=s.replace('password.length<6','password.length<8').replace('La contraseña debe tener al menos 6 caracteres.','La contraseña debe tener al menos 8 caracteres.');
 s=s.replace("accountRegister('dragon',{username,password,displayName","accountRegister('dragon',{username,email,password,displayName");
 s=s.replace('Telegram e invitado siguen disponibles.','Acceso exclusivo mediante cuenta propia.');
 writeFileSync(file,s);

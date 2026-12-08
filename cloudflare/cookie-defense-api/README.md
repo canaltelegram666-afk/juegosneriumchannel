@@ -8,12 +8,12 @@
 
 ## Required secrets
 
-Add these in Cloudflare Dashboard → Workers & Pages → `cookie-defense-api` → Settings → Variables and Secrets → Add secret.
+The Worker has both required secrets configured:
 
-1. `DATABASE_URL` — the Neon connection string for database `cookie_defense`, using role `cookie_defense_app`.
-2. `SESSION_SECRET` — a newly generated random value with at least 32 characters. Do not reuse the Neon password.
+- `DATABASE_URL` — Neon connection string for database `cookie_defense`, using role `cookie_defense_app`.
+- `SESSION_SECRET` — random signing secret (32+ characters).
 
-Do not put either value in this repository, in GitHub Actions variables, or in a `VITE_*` variable.
+Secret values are stored only in Cloudflare and must not be added to this repository, GitHub Actions variables, or any `VITE_*` variable. If either secret is rotated, update it in Cloudflare Worker settings.
 
 ## Allowed browser origins
 
@@ -25,7 +25,7 @@ If the site later moves to a custom domain, update the origin allowlist in `src/
 
 ## Health check
 
-After adding both secrets, open:
+After deployment, open:
 
 `https://cookie-defense-api.canaltelegram666.workers.dev/health`
 

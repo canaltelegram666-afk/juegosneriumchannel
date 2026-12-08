@@ -72,8 +72,8 @@ async function signGameAccountSession(row,game,env) {
  const encoded=accountBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
  return encoded+"."+hex(await hmac(new TextEncoder().encode(env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL),encoded));
 }
-async function accountRows(env,game,id) { return sql(env).query("SELECT id,game_user_id,username,email,display_name,password_hash,avatar_id,avatar_data_url FROM "+accountTable(game)+" WHERE game_user_id=$1 LIMIT 1",[id]); }
-function publicAccount(row) { return {username:row.username,email:row.email,displayName:row.display_name,avatarId:row.avatar_id||"elf",avatarDataUrl:row.avatar_data_url||""}; }
+async function accountRows(env,game,id) { return sql(env).query("SELECT id,game_user_id,username,email,display_name,password_hash,avatar_id,avatar_data_url,unlocked_rank_frames,equipped_rank_frame FROM "+accountTable(game)+" WHERE game_user_id=$1 LIMIT 1",[id]); }
+function publicAccount(row) { return {username:row.username,email:row.email,displayName:row.display_name,avatarId:row.avatar_id||"elf",avatarDataUrl:row.avatar_data_url||"",unlockedRankFrames:Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[],equippedRankFrame:row.equipped_rank_frame||""}; }
 async function accountRegister(env,game,body) {
  if(!accountEmailConfigured(env))return json({ok:false,error:"email_service_not_configured"},503);
  const username=String(body.username||"").trim().toLowerCase(),email=String(body.email||"").trim().toLowerCase(),password=String(body.password||""),displayName=String(body.displayName||username).trim().slice(0,24),avatarId=accountAvatarIdValid(body.avatarId)?body.avatarId:"elf",avatarDataUrl=body.avatarDataUrl||"";
@@ -166,10 +166,13 @@ async function accountApi(request,env,game) {
   if(body.action==="profile")return json({ok:true,user:publicAccount(row)});
   if(body.action==="update"){
    const displayName=String(body.displayName===undefined?row.display_name:body.displayName).trim().slice(0,24),avatarId=body.avatarId===undefined?row.avatar_id:body.avatarId,avatarDataUrl=body.avatarDataUrl===undefined?(row.avatar_data_url||""):body.avatarDataUrl;
+   const unlockedFrames=Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[];
+   const equippedRankFrame=body.equippedRankFrame===undefined?(row.equipped_rank_frame||""):String(body.equippedRankFrame);
    if(displayName.length<2||displayName.length>24)return json({ok:false,error:"invalid_display_name"},400);
    if(!accountAvatarIdValid(avatarId))return json({ok:false,error:"invalid_avatar_id"},400);
    if(!accountAvatarValid(avatarDataUrl))return json({ok:false,error:"invalid_avatar"},400);
-   const updated=await sql(env).query("UPDATE "+accountTable(game)+" SET display_name=$2,avatar_id=$3,avatar_data_url=$4,updated_at=now() WHERE game_user_id=$1 RETURNING username,email,display_name,avatar_id,avatar_data_url",[id,displayName,avatarId,avatarDataUrl]);
+   if(!["","gold","silver","bronze"].includes(equippedRankFrame)||(equippedRankFrame&&!unlockedFrames.includes(equippedRankFrame)))return json({ok:false,error:"rank_frame_locked"},403);
+   const updated=await sql(env).query("UPDATE "+accountTable(game)+" SET display_name=$2,avatar_id=$3,avatar_data_url=$4,equipped_rank_frame=$5,updated_at=now() WHERE game_user_id=$1 RETURNING username,email,display_name,avatar_id,avatar_data_url,unlocked_rank_frames,equipped_rank_frame",[id,displayName,avatarId,avatarDataUrl,equippedRankFrame]);
    const gameTable=game==="flor"?"flor_users":"pet_users";
    await sql(env).query('UPDATE community."'+gameTable+'" SET first_name=$2 WHERE telegram_id=$1',[id,displayName]);
    return json({ok:true,user:publicAccount(updated[0])});

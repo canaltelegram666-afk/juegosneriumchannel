@@ -44,6 +44,32 @@ for (const page of ['flor/index.html', 'mascota/index.html']) {
   writeFileSync(file, html);
 }
 
+// Add Cookie Defense to the original V6 menu; keep the two original game cards intact.
+const menuFile = path.join(destination, 'index.html');
+let menuHtml = readFileSync(menuFile, 'utf8');
+const cookieCard = `
+    <a href="./cookie-defense/" class="tarjeta flor">
+      <div class="icono">🍪</div>
+      <div class="info">
+        <div class="titulo">Cookie Defense</div>
+        <div class="descripcion">Defiende el taller navideño, mejora tus galletas y guarda tu progreso.</div>
+      </div>
+      <div class="flecha">→</div>
+    </a>
+`;
+if (!menuHtml.includes('href="./cookie-defense/"')) {
+  const menuEnd = '  </div>\\n\\n  <div class="footer">';
+  if (!menuHtml.includes(menuEnd)) {
+    throw new Error('No se encontró el cierre de tarjetas del menú NERIUM V6.');
+  }
+  menuHtml = menuHtml.replace(menuEnd, cookieCard + '\\n  </div>\\n\\n  <div class="footer">');
+}
+menuHtml = menuHtml.replace(
+  "if (juego === 'mascota')\\n    window.location.href = './mascota/';",
+  "if (juego === 'mascota')\\n    window.location.href = './mascota/';\\nif (juego === 'cookie' || juego === 'cookie-defense')\\n    window.location.href = './cookie-defense/';"
+);
+writeFileSync(menuFile, menuHtml);
+
 // Firebase Hosting configuration is not needed in a static GitHub Pages artifact.
 rmSync(path.join(destination, 'firebase.json'), { force: true });
 rmSync(path.join(destination, '.firebaserc'), { force: true });

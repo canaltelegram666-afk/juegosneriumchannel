@@ -163,7 +163,7 @@ async function accountApi(request,env,game) {
  if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
  try{
   const body=await request.json();if(body.game!==game)return json({ok:false,error:"game_not_supported"},400);
-  if(game==="flor"&&!["forgotPassword","resetPassword","profile","update","password"].includes(body.action))return json({ok:false,error:"maintenance_mode",message:"Flor de la Muerte está en mantenimiento."},503);
+  if(game==="flor"&&!["forgotPassword","resetPassword","register","login","profile","update","password"].includes(body.action))return json({ok:false,error:"maintenance_mode",message:"Flor de la Muerte está en mantenimiento."},503);
   if(body.action==="forgotPassword")return await accountForgotPassword(env,game,body,request);
   if(body.action==="resetPassword")return await accountResetPassword(env,game,body);
   if(body.action==="register")return await accountRegister(env,game,body);

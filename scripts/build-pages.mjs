@@ -64,8 +64,15 @@ for (const page of ['flor/index.html', 'mascota/index.html']) {
   writeFileSync(file, html);
 }
 
-// Add Cookie Defense to the original V6 menu; keep the two original game cards intact.
+// Use the maintained responsive NERIUM Games portal instead of the archived Telegram Mini App landing page.
 const menuFile = path.join(destination, 'index.html');
+const maintainedMenuFile = path.join(root, 'index.html');
+if (!existsSync(maintainedMenuFile)) {
+  throw new Error('Falta el menú adaptable mantenido en la raíz del repositorio.');
+}
+writeFileSync(menuFile, readFileSync(maintainedMenuFile, 'utf8'));
+
+// Add Cookie Defense only when the maintained menu does not already contain its card.
 let menuHtml = readFileSync(menuFile, 'utf8');
 const cookieCard = `
     <a href="./cookie-defense/" class="tarjeta flor">

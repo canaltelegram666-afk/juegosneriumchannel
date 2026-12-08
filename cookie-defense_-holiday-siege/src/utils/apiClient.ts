@@ -9,6 +9,11 @@ const apiUrl = (path: string) => API_BASE_URL + path;
 let memoryBearerToken: string | null = null;
 let memoryAuthMode: 'local' | 'firebase' | null = null;
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+function apiUrl(path: string): string {
+  return API_BASE_URL ? API_BASE_URL + path : path;
+}
+
 export function getAuthToken(): string | null {
   return memoryBearerToken;
 }
@@ -108,7 +113,7 @@ export async function submitScoreToDb(modeLabel: string, score: number, wave: nu
 
 export async function changePasswordApi(currentPassword: string, newPassword: string): Promise<void> {
   if (!memoryBearerToken) throw new Error('Debes iniciar sesión para cambiar la contraseña.');
-  const res = await fetch('/api/auth/password', {
+  const res = await fetch(apiUrl('/api/auth/password'), {
     method: 'POST',
     headers: await authHeaders(),
     body: JSON.stringify({ currentPassword, newPassword }),
@@ -120,7 +125,7 @@ export async function changePasswordApi(currentPassword: string, newPassword: st
 
 export async function updateAccountSettingsApi(displayName: string, avatarId: string, avatarDataUrl: string): Promise<void> {
   if (!memoryBearerToken) throw new Error('Debes iniciar sesión para guardar tu perfil.');
-  const res = await fetch('/api/account/settings', {
+  const res = await fetch(apiUrl('/api/account/settings'), {
     method: 'PUT',
     headers: await authHeaders(),
     body: JSON.stringify({ displayName, avatarId, avatarDataUrl }),

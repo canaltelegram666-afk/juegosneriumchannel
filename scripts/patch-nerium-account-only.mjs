@@ -52,4 +52,142 @@ s=s.replace('password.length<6','password.length<8').replace('La contraseña deb
 s=s.replace("if(password.length<8){","if(dragonAccountMode!=='login'&&(!email.includes('@')||!email.split('@')[1]?.includes('.'))){$('dragonAccountMessage').textContent='Introduce un correo electrónico válido.';return;}if(password.length<8){");
 s=s.replace("accountRegister('dragon',{username,password,displayName","accountRegister('dragon',{username,email,password,displayName");
 s=s.replace('Telegram e invitado siguen disponibles.','Acceso exclusivo mediante cuenta propia.');
+
+// Shared profile settings: immutable username, editable display name, email, password,
+// uploaded/preset avatar and permanent podium frames.
+if (!s.includes('id="neriumProfileSettings"')) {
+  s=s.replace('</head>','<script src="../shared/nerium-api.js"></script><style>
+    .neriumProfilePanel{display:none;margin-bottom:14px}.neriumProfilePanel.open{display:block}
+    .neriumProfileGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .neriumProfilePanel label{display:block;font-size:12px;color:#d9c8cc;margin:10px 0 5px}
+    .neriumProfilePanel input{width:100%;border:1px solid #5b3038;border-radius:10px;background:#090a0d;color:#fff;padding:10px}
+    .neriumProfilePanel input[readonly]{opacity:.65}
+    .neriumAvatarChoices,.neriumFrameChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+    .neriumAvatarChoice,.neriumFrameChoice{border:1px solid #533039;border-radius:12px;background:#171015;color:#fff;padding:10px 5px;font-size:23px}
+    .neriumAvatarChoice.selected{border:2px solid #ffbd55;box-shadow:0 0 12px #ffbd5544}
+    .neriumFrameChoice{font-size:12px;font-weight:800}
+    .neriumFrameChoice.gold{border:2px solid #f5c542;color:#ffe08a}.neriumFrameChoice.silver{border:2px solid #cbd5e1;color:#e2e8f0}.neriumFrameChoice.bronze{border:2px solid #c47a45;color:#e8a879}
+    .neriumFrameChoice:disabled{opacity:.35}
+    .neriumProfileAvatar{width:58px;height:58px;border-radius:50%;object-fit:cover;border:4px solid #5b3038}
+    .neriumProfileAvatar.gold{border-color:#f5c542;box-shadow:0 0 15px #f5c54288}.neriumProfileAvatar.silver{border-color:#cbd5e1;box-shadow:0 0 12px #cbd5e188}.neriumProfileAvatar.bronze{border-color:#c47a45;box-shadow:0 0 12px #c47a4588}
+    .neriumProfileMessage{font-size:12px;margin-top:9px;color:#ffdca5;min-height:18px}
+    .neriumLeaderAvatar{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:grid;place-items:center;overflow:hidden;border:3px solid #5b3038;background:#08090c;font-size:18px}
+    .neriumLeaderAvatar img{width:100%;height:100%;object-fit:cover}
+    .neriumLeaderAvatar.gold{border-color:#f5c542;box-shadow:0 0 12px #f5c54288}.neriumLeaderAvatar.silver{border-color:#cbd5e1;box-shadow:0 0 10px #cbd5e188}.neriumLeaderAvatar.bronze{border-color:#c47a45;box-shadow:0 0 10px #c47a4588}
+    @media(max-width:420px){.neriumProfileGrid{grid-template-columns:1fr}.neriumAvatarChoices,.neriumFrameChoices{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  </style></head>');
+  const profilePanel = `
+<section class="card neriumProfilePanel" id="neriumProfileSettings">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h2 class="sectionTitle">⚙ Ajustes de perfil</h2><button class="leaderboardNav" id="neriumProfileClose" type="button">Cerrar</button></div>
+  <div style="display:flex;align-items:center;gap:14px;margin:12px 0">
+    <img id="neriumProfileAvatar" class="neriumProfileAvatar" alt="Avatar de perfil" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">
+    <div><strong id="neriumProfileDisplayPreview">Tu perfil</strong><div class="small" id="neriumProfileUserPreview">Nombre de usuario fijo</div></div>
+  </div>
+  <div class="neriumProfileGrid">
+    <div><label for="neriumDisplayName">Nombre visible</label><input id="neriumDisplayName" maxlength="24" autocomplete="nickname"></div>
+    <div><label for="neriumUsername">Nombre de usuario · fijo</label><input id="neriumUsername" readonly></div>
+    <div><label for="neriumEmail">Correo de la cuenta</label><input id="neriumEmail" readonly></div>
+    <div><label for="neriumAvatarUpload">Subir imagen propia</label><input id="neriumAvatarUpload" type="file" accept="image/png,image/jpeg,image/webp"></div>
+  </div>
+  <label>Iconos predeterminados</label><div class="neriumAvatarChoices" id="neriumAvatarChoices"></div>
+  <label>Marcos de clasificación · se desbloquean al alcanzar el podio global</label><div class="neriumFrameChoices" id="neriumFrameChoices"></div>
+  <div class="neriumProfileGrid" style="margin-top:14px">
+    <div><label for="neriumCurrentPassword">Contraseña actual</label><input id="neriumCurrentPassword" type="password" autocomplete="current-password"></div>
+    <div><label for="neriumNewPassword">Nueva contraseña</label><input id="neriumNewPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password"></div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="neriumChangePassword" type="button">🔐 Cambiar contraseña</button><button class="btn" id="neriumSaveProfile" type="button">💾 Guardar perfil</button></div>
+  <div class="neriumProfileMessage" id="neriumProfileMessage" aria-live="polite"></div>
+</section>`;
+  s=s.replace('</section>\\n<section class="card"><h2 class="sectionTitle">Acciones diarias', '</section>\\n'+profilePanel+'\\n<section class="card"><h2 class="sectionTitle">Acciones diarias');
+  s=s.replace('<div class="stats"><div class="stat">', '<button class="btn" id="neriumOpenProfile" type="button" style="width:100%;margin-top:12px">⚙ Ajustes de perfil</button><div class="stats"><div class="stat">');
+  const leaderboardOld = `    const left=document.createElement('strong');
+    left.textContent=medal+' '+name;
+    const right=document.createElement('span');
+    right.className='points';
+    right.textContent=(u.points||0)+' pts';
+    row.append(left,right);`;
+  const leaderboardNew = `    const avatar=document.createElement('span');
+    avatar.className='neriumLeaderAvatar'+(['gold','silver','bronze'].includes(u.rank_frame)?' '+u.rank_frame:'');
+    if(u.avatar_data_url){const image=document.createElement('img');image.src=u.avatar_data_url;image.alt='Avatar';avatar.append(image)}
+    else avatar.textContent=({elf:'🧝',santa:'🎅',reindeer:'🦌',snowman:'⛄',gingerbread:'🍪',penguin:'🐧',tree:'🎄',grinch:'💚'})[u.avatar_id]||'🐉';
+    const left=document.createElement('strong');
+    left.textContent=medal+' '+name;
+    const right=document.createElement('span');
+    right.className='points';
+    right.textContent=(u.points||0)+' pts';
+    row.append(avatar,left,right);`;
+  s=s.replace(leaderboardOld,leaderboardNew);
+  const profileScript = `
+<script id="nerium-profile-settings-script">
+(() => {
+  const $ = id => document.getElementById(id);
+  const frames = [{id:'gold',label:'🥇 Oro',css:'gold'},{id:'silver',label:'🥈 Plata',css:'silver'},{id:'bronze',label:'🥉 Bronce',css:'bronze'}];
+  const avatars = [{id:'elf',icon:'🧝'},{id:'santa',icon:'🎅'},{id:'reindeer',icon:'🦌'},{id:'snowman',icon:'⛄'},{id:'gingerbread',icon:'🍪'},{id:'penguin',icon:'🐧'},{id:'tree',icon:'🎄'},{id:'grinch',icon:'💚'}];
+  let selectedAvatar='elf', avatarDataUrl='', equippedFrame='';
+  const panel=$('neriumProfileSettings'), message=$('neriumProfileMessage');
+  const say=t=>{if(message)message.textContent=t};
+  function renderAvatarChoices(){
+    const root=$('neriumAvatarChoices');if(!root)return;root.innerHTML='';
+    avatars.forEach(a=>{const b=document.createElement('button');b.type='button';b.className='neriumAvatarChoice'+(selectedAvatar===a.id&&!avatarDataUrl?' selected':'');b.textContent=a.icon;b.title=a.id;b.addEventListener('click',()=>{selectedAvatar=a.id;avatarDataUrl='';renderAvatarChoices();renderAvatar();});root.append(b)});
+  }
+  function renderAvatar(){
+    const img=$('neriumProfileAvatar');if(!img)return;
+    img.src=avatarDataUrl||'';
+    img.style.display=avatarDataUrl?'block':'none';
+    img.className='neriumProfileAvatar'+(equippedFrame?' '+equippedFrame:'');
+    if(!avatarDataUrl){img.style.display='none';}
+    $('neriumProfileDisplayPreview').textContent=$('neriumDisplayName').value||'Tu perfil';
+  }
+  function renderFrames(unlocked=[]){
+    const root=$('neriumFrameChoices');if(!root)return;root.innerHTML='';
+    const none=document.createElement('button');none.type='button';none.className='neriumFrameChoice';none.textContent='Sin marco';none.disabled=false;none.addEventListener('click',()=>{equippedFrame='';renderFrames(unlocked);renderAvatar()});root.append(none);
+    frames.forEach(f=>{const b=document.createElement('button');b.type='button';b.className='neriumFrameChoice '+f.css;b.textContent=f.label;b.disabled=!unlocked.includes(f.id);if(equippedFrame===f.id)b.style.background='#392b13';b.addEventListener('click',()=>{equippedFrame=f.id;renderFrames(unlocked);renderAvatar()});root.append(b)});
+  }
+  async function loadProfile(){
+    if(!window.NERIUM_API){say('No se pudo cargar el módulo de cuentas.');return}
+    const data=await NERIUM_API.accountProfile('dragon');
+    if(!data?.ok||!data.user){say('Inicia sesión para consultar tu perfil.');return}
+    const u=data.user;
+    $('neriumDisplayName').value=u.displayName||'';
+    $('neriumUsername').value='@'+(u.username||'');
+    $('neriumEmail').value=u.email||'';
+    selectedAvatar=u.avatarId||'elf';avatarDataUrl=u.avatarDataUrl||'';
+    equippedFrame=u.equippedRankFrame||'';
+    $('neriumProfileUserPreview').textContent='@'+(u.username||'');
+    $('neriumProfileDisplayPreview').textContent=u.displayName||u.username||'';
+    renderAvatarChoices();renderFrames(u.unlockedRankFrames||[]);
+    if(avatarDataUrl){$('neriumProfileAvatar').src=avatarDataUrl;$('neriumProfileAvatar').style.display='block';}
+    else{$('neriumProfileAvatar').style.display='none';}
+    $('neriumProfileAvatar').className='neriumProfileAvatar'+(equippedFrame?' '+equippedFrame:'');
+    say('Perfil cargado.');
+  }
+  $('neriumOpenProfile').addEventListener('click',async()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))await loadProfile()});
+  $('neriumProfileClose').addEventListener('click',()=>panel.classList.remove('open'));
+  $('neriumDisplayName').addEventListener('input',()=>renderAvatar());
+  $('neriumAvatarUpload').addEventListener('change',async e=>{
+    const file=e.target.files?.[0];if(!file)return;
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024){say('Sube PNG, JPG o WebP de máximo 5 MB.');return}
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{const c=document.createElement('canvas'),scale=Math.min(1,256/Math.max(img.width,img.height));c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);avatarDataUrl=c.toDataURL('image/webp',.78);URL.revokeObjectURL(url);if(avatarDataUrl.length>200000){say('La imagen ocupa demasiado. Prueba otra.');return}renderAvatar();say('Imagen lista. Pulsa Guardar perfil.')};
+    img.onerror=()=>{URL.revokeObjectURL(url);say('No se pudo leer la imagen')};img.src=url;
+  });
+  $('neriumSaveProfile').addEventListener('click',async()=>{
+    const displayName=$('neriumDisplayName').value.trim();
+    if(displayName.length<2||displayName.length>24){say('El nombre visible debe tener entre 2 y 24 caracteres.');return}
+    const result=await NERIUM_API.updateAccountProfile('dragon',{displayName,avatarId:selectedAvatar,avatarDataUrl,equippedRankFrame:equippedFrame});
+    if(!result?.ok){say(result?.error==='rank_frame_locked'?'Ese marco todavía está bloqueado.':'No se pudo guardar el perfil.');return}
+    say('Perfil actualizado correctamente.');
+  });
+  $('neriumChangePassword').addEventListener('click',async()=>{
+    const current=$('neriumCurrentPassword').value,newPassword=$('neriumNewPassword').value;
+    if(newPassword.length<8){say('La nueva contraseña debe tener al menos 8 caracteres.');return}
+    const result=await NERIUM_API.changePassword('dragon',current,newPassword);
+    if(!result?.ok){say('No se pudo cambiar la contraseña. Comprueba la actual.');return}
+    $('neriumCurrentPassword').value='';$('neriumNewPassword').value='';say('Contraseña cambiada correctamente.');
+  });
+})();
+</script>`;
+  s=s.replace('</body>',profileScript+'</body>');
+}
+
 writeFileSync(file,s);

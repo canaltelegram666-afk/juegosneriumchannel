@@ -98,9 +98,10 @@ if (!s.includes('id="neriumProfileSettings"')) {
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="neriumChangePassword" type="button">🔐 Cambiar contraseña</button><button class="btn" id="neriumSaveProfile" type="button">💾 Guardar perfil</button></div>
   <div class="neriumProfileMessage" id="neriumProfileMessage" aria-live="polite"></div>
 </section>`;
-  const actionsMarker='<section class="card"><h2 class="sectionTitle">Acciones diarias';
-  if (!s.includes(actionsMarker)) throw new Error('No se encontró la sección de acciones para insertar el perfil.');
-  s=s.replace(actionsMarker,profilePanel+'\n'+actionsMarker);
+  const heroStart=s.indexOf('<section class="card hero');
+  const heroEnd=heroStart>=0?s.indexOf('</section>',heroStart):-1;
+  if (heroEnd<0) throw new Error('No se encontró la cabecera del Dragón para insertar el perfil.');
+  s=s.slice(0,heroEnd+'</section>'.length)+'\n'+profilePanel+'\n'+s.slice(heroEnd+'</section>'.length);
   s=s.replace('<div class="stats"><div class="stat">', '<button class="btn" id="neriumOpenProfile" type="button" style="width:100%;margin-top:12px">⚙ Ajustes de perfil</button><div class="stats"><div class="stat">');
   const leaderboardOld = `    const left=document.createElement('strong');
     left.textContent=medal+' '+name;

@@ -9,10 +9,6 @@ const apiUrl = (path: string) => API_BASE_URL + path;
 let memoryBearerToken: string | null = null;
 let memoryAuthMode: 'local' | 'firebase' | null = null;
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
-function apiUrl(path: string): string {
-  return API_BASE_URL ? API_BASE_URL + path : path;
-}
 
 export function getAuthToken(): string | null {
   return memoryBearerToken;

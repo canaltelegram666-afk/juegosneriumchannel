@@ -27,6 +27,12 @@ jobs:
           grep -q 'community.flor_recovery_codes' cloudflare/nerium-flor/src/index.js
           ! grep -R -E -q 'RESEND_API_KEY|forgotPassword|resetPassword' cloudflare/cookie-defense-api/src cloudflare/nerium-dragon/src cloudflare/nerium-flor/src
 
+      - name: Smoke-test deployed account APIs
+        run: |
+          curl --fail --silent --show-error https://cookie-defense-api.canaltelegram666.workers.dev/health | grep -q '"ok":true'
+          curl --fail --silent --show-error https://nerium-dragon.canaltelegram666.workers.dev/health | grep -q '"ready":true'
+          curl --fail --silent --show-error https://nerium-flor.canaltelegram666.workers.dev/health | grep -q '"maintenance":true'
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:

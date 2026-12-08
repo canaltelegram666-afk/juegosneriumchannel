@@ -56,7 +56,7 @@ s=s.replace('Telegram e invitado siguen disponibles.','Acceso exclusivo mediante
 // Shared profile settings: immutable username, editable display name, email, password,
 // uploaded/preset avatar and permanent podium frames.
 if (!s.includes('id="neriumProfileSettings"')) {
-  s=s.replace('</head>','<script src="../shared/nerium-api.js"></script><style>
+  s=s.replace('</head>',`<script src="../shared/nerium-api.js"></script><style>
     .neriumProfilePanel{display:none;margin-bottom:14px}.neriumProfilePanel.open{display:block}
     .neriumProfileGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .neriumProfilePanel label{display:block;font-size:12px;color:#d9c8cc;margin:10px 0 5px}
@@ -75,7 +75,7 @@ if (!s.includes('id="neriumProfileSettings"')) {
     .neriumLeaderAvatar img{width:100%;height:100%;object-fit:cover}
     .neriumLeaderAvatar.gold{border-color:#f5c542;box-shadow:0 0 12px #f5c54288}.neriumLeaderAvatar.silver{border-color:#cbd5e1;box-shadow:0 0 10px #cbd5e188}.neriumLeaderAvatar.bronze{border-color:#c47a45;box-shadow:0 0 10px #c47a4588}
     @media(max-width:420px){.neriumProfileGrid{grid-template-columns:1fr}.neriumAvatarChoices,.neriumFrameChoices{grid-template-columns:repeat(4,minmax(0,1fr))}}
-  </style></head>');
+  </style></head>`);
   const profilePanel = `
 <section class="card neriumProfilePanel" id="neriumProfileSettings">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h2 class="sectionTitle">⚙ Ajustes de perfil</h2><button class="leaderboardNav" id="neriumProfileClose" type="button">Cerrar</button></div>
@@ -98,7 +98,7 @@ if (!s.includes('id="neriumProfileSettings"')) {
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="neriumChangePassword" type="button">🔐 Cambiar contraseña</button><button class="btn" id="neriumSaveProfile" type="button">💾 Guardar perfil</button></div>
   <div class="neriumProfileMessage" id="neriumProfileMessage" aria-live="polite"></div>
 </section>`;
-  s=s.replace('</section>\\n<section class="card"><h2 class="sectionTitle">Acciones diarias', '</section>\\n'+profilePanel+'\\n<section class="card"><h2 class="sectionTitle">Acciones diarias');
+  s=s.replace('</section>\n<section class="card"><h2 class="sectionTitle">Acciones diarias', '</section>\n'+profilePanel+'\n<section class="card"><h2 class="sectionTitle">Acciones diarias');
   s=s.replace('<div class="stats"><div class="stat">', '<button class="btn" id="neriumOpenProfile" type="button" style="width:100%;margin-top:12px">⚙ Ajustes de perfil</button><div class="stats"><div class="stat">');
   const leaderboardOld = `    const left=document.createElement('strong');
     left.textContent=medal+' '+name;

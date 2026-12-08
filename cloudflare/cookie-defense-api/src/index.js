@@ -126,7 +126,7 @@ async function recoverPasswordUser(env,b){
   return invalid;
  }
  const nextRecoveryCode=randomBytes(24).toString("hex").toUpperCase(),nextHash=createHash("sha256").update(nextRecoveryCode.toLowerCase()).digest("hex"),passwordHash=hashPassword(newPassword);
- const rows=await sql(env,"WITH consumed AS (DELETE FROM public.password_recovery_codes WHERE user_id=$1 AND code_hash=$2 AND (locked_until IS NULL OR locked_until<=NOW()) RETURNING user_id), changed AS (UPDATE public.users u SET password_hash=$3 FROM consumed c WHERE u.id=c.user_id RETURNING u.id) INSERT INTO public.password_recovery_codes(user_id,code_hash,failed_attempts,locked_until,created_at,updated_at) SELECT id,$4,0,NULL,NOW(),NOW() FROM changed RETURNING user_id",[Number(row.id),codeHash,passwordHash,nextHash]);
+ const rows=await sql(env,"WITH consumed AS (UPDATE public.password_recovery_codes SET code_hash=$4,failed_attempts=0,locked_until=NULL,created_at=NOW(),updated_at=NOW() WHERE user_id=$1 AND code_hash=$2 AND (locked_until IS NULL OR locked_until<=NOW()) RETURNING user_id), changed AS (UPDATE public.users u SET password_hash=$3 FROM consumed c WHERE u.id=c.user_id RETURNING u.id) SELECT id FROM changed",[Number(row.id),codeHash,passwordHash,nextHash]);
  if(!rows.length)return invalid;
  return{status:200,data:{ok:true,recoveryCode:nextRecoveryCode}};
 }

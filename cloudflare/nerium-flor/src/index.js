@@ -134,7 +134,7 @@ async function game(request,env){
   if(!u?.id)return json({ok:false,error:"telegram_auth_required"},401);
   const id=Number(u.id);if(!Number.isSafeInteger(id)||(isAccount?id>=0:id<=0))return json({ok:false,error:"telegram_auth_required"},401);
   let account=null;if(isAccount){const rows=await accountRows(env,"flor",id);account=rows[0];if(!account)return json({ok:false,error:"account_not_found"},401);}
-  const params={p_telegram_id:id,p_username:isAccount?"nerium_account_"+String(account.id):(u.username||""),p_first_name:isAccount?account.display_name:(u.first_name||"Usuario"),p_last_name:u.last_name||"",p_photo_url:isAccount?"":(u.photo_url||"")};
+  const params={p_telegram_id:id,p_username:isAccount?null:(u.username||""),p_first_name:isAccount?account.display_name:(u.first_name||"Usuario"),p_last_name:u.last_name||"",p_photo_url:isAccount?"":(u.photo_url||"")};
   if(b.action==="profile"){const registered=await rpc(env,"flor_register_user",params),profile=await rpc(env,"flor_get_user",{p_telegram_id:id});return json({ok:true,registered,user:profile,account:isAccount?publicAccount(account):null});}
   if(b.action==="water"){const profile=await rpc(env,"flor_get_user",{p_telegram_id:id});if(!profile||profile.ok!==true)await rpc(env,"flor_register_user",params);return json(await rpc(env,"flor_regar",{p_telegram_id:id}));}
   return json({ok:false,error:"unknown_action"},400);

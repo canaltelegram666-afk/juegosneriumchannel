@@ -79,7 +79,7 @@ async function accountRegister(env,game,body) {
  const rows=await sql(env).query("INSERT INTO "+accountTable(game)+" (username,display_name,password_hash,avatar_id,avatar_data_url) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (username) DO NOTHING RETURNING id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url",[username,displayName,passwordHash,avatarId,avatarDataUrl]);
  if(!rows.length)return json({ok:false,error:"username_taken"},409);
  const row=rows[0],id=Number(row.game_user_id);
- try{const internalUsername="nerium_account_"+String(row.id);if(game==="flor")await rpc(env,"flor_register_user",{p_telegram_id:id,p_username:internalUsername,p_first_name:displayName,p_last_name:"",p_photo_url:""});else await rpc(env,"register_telegram_user",{p_telegram_id:id,p_username:internalUsername,p_first_name:displayName,p_last_name:"",p_photo_url:""});}
+ try{const internalUsername=null;if(game==="flor")await rpc(env,"flor_register_user",{p_telegram_id:id,p_username:internalUsername,p_first_name:displayName,p_last_name:"",p_photo_url:""});else await rpc(env,"register_telegram_user",{p_telegram_id:id,p_username:internalUsername,p_first_name:displayName,p_last_name:"",p_photo_url:""});}
  catch(error){await sql(env).query("DELETE FROM "+accountTable(game)+" WHERE id=$1",[row.id]);throw error;}
  const session=await signGameAccountSession(row,game,env);
  return json({ok:true,session,user:{id,username,first_name:displayName,last_name:"",photo_url:avatarDataUrl,is_account:true,avatar_id:avatarId,avatar_data_url:avatarDataUrl}},201);

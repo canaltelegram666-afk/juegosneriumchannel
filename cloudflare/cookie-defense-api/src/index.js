@@ -167,8 +167,8 @@ function boardRow(r,uid) {
 }
 function mergeSeed(live,seed){return[...live,...seed].sort((a,b)=>b.score-a.score).slice(0,10);}
 async function getLeaderboards(env,uid) {
- const g=await sql(env,"SELECT id,user_id,player_name,avatar_id,avatar_data_url,badge_title,mode_label,score,wave,created_at FROM public.leaderboard_scores ORDER BY score DESC LIMIT 10");
- const w=await sql(env,"SELECT id,user_id,player_name,avatar_id,avatar_data_url,badge_title,mode_label,score,wave,created_at FROM public.leaderboard_scores WHERE created_at >= $1 ORDER BY score DESC LIMIT 10",[startOfUtcWeek()]);
+ const g=await sql(env,"SELECT s.id,s.user_id,s.player_name,s.avatar_id,u.avatar_data_url,s.badge_title,s.mode_label,s.score,s.wave,s.created_at FROM public.leaderboard_scores s JOIN public.users u ON u.id=s.user_id ORDER BY s.score DESC LIMIT 10");
+ const w=await sql(env,"SELECT s.id,s.user_id,s.player_name,s.avatar_id,u.avatar_data_url,s.badge_title,s.mode_label,s.score,s.wave,s.created_at FROM public.leaderboard_scores s JOIN public.users u ON u.id=s.user_id WHERE s.created_at >= $1 ORDER BY s.score DESC LIMIT 10",[startOfUtcWeek()]);
  return{global:mergeSeed(g.map(r=>boardRow(r,uid)),GLOBAL_SEED),weekly:mergeSeed(w.map(r=>boardRow(r,uid)),WEEKLY_SEED)};
 }
 function validAvatarDataUrl(value) {
@@ -190,7 +190,7 @@ async function updateAccountSettings(env,id,b) {
  }
  await sql(env,"UPDATE public.users SET display_name=$2,avatar_data_url=COALESCE($3,avatar_data_url) WHERE id=$1",[id,displayName,avatarDataUrl]);
  await sql(env,"UPDATE public.game_profiles SET avatar_id=$2,updated_at=NOW() WHERE user_id=$1",[id,avatarId]);
- await sql(env,"UPDATE public.leaderboard_scores SET player_name=$2,avatar_id=$3,avatar_data_url=COALESCE($4,avatar_data_url) WHERE user_id=$1",[id,displayName,avatarId,avatarDataUrl]);
+ await sql(env,"UPDATE public.leaderboard_scores SET player_name=$2,avatar_id=$3 WHERE user_id=$1",[id,displayName,avatarId]);
  return {status:200,data:{ok:true,settings:await getAccountSettings(env,id)}};
 }
 async function changeAccountPassword(env,user,b) {
@@ -245,7 +245,7 @@ async function saveFullProfile(env,id,p) {
  const unlocked=Array.isArray(p.unlockedBadges)?p.unlockedBadges:[],badgeId=typeof p.equippedBadgeId==="string"?p.equippedBadgeId:"";
  const badgeTitle=unlocked.includes(badgeId)?(BADGES[badgeId]||""):"";
  await sql(env,"UPDATE public.users SET display_name=$2,avatar_data_url=COALESCE($3,avatar_data_url) WHERE id=$1",[id,name,typeof p.avatarDataUrl==="string"?p.avatarDataUrl:null]);
- await sql(env,"UPDATE public.leaderboard_scores SET player_name=$2,avatar_id=$3,badge_title=$4,avatar_data_url=COALESCE($5,avatar_data_url) WHERE user_id=$1",[id,name,avatar,badgeTitle,typeof p.avatarDataUrl==="string"?p.avatarDataUrl:null]);
+ await sql(env,"UPDATE public.leaderboard_scores SET player_name=$2,avatar_id=$3,badge_title=$4 WHERE user_id=$1",[id,name,avatar,badgeTitle]);
  const q="UPDATE public.game_profiles SET avatar_id=$2,chocolate_coins=$3,xp=$4,total_points=$5,highest_campaign_level=$6,"+
  "level_stars=$7::jsonb,claimed_world_chests=$8::jsonb,infinite_unlocked=$9,skill_ranks=$10::jsonb,unlocked_cookies=$11::jsonb,"+
  "equipped_legendary_id=$12,unlocked_elf_skins=$13::jsonb,equipped_elf_skin=$14,unlocked_enemy_cosmetics=$15::jsonb,"+
@@ -263,9 +263,9 @@ async function recordScore(env,id,b) {
  const mode=typeof b.modeLabel==="string"?b.modeLabel:"",score=b.score,wave=b.wave;
  if(!mode||typeof score!=="number"||!Number.isFinite(score)||typeof wave!=="number"||!Number.isFinite(wave)||score<0||wave<1)return null;
  if(score>0){
-  const rows=await sql(env,"SELECT u.display_name,u.avatar_data_url,g.avatar_id,g.equipped_badge_id,g.unlocked_badges FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
+  const rows=await sql(env,"SELECT u.display_name,g.avatar_id,g.equipped_badge_id,g.unlocked_badges FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
   if(rows.length){const p=rows[0],unlocked=parseJson(p.unlocked_badges,[]),badge=unlocked.includes(p.equipped_badge_id)?(BADGES[p.equipped_badge_id]||""):"";
-   await sql(env,"INSERT INTO public.leaderboard_scores(user_id,player_name,avatar_id,avatar_data_url,badge_title,mode_label,score,wave) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[id,p.display_name||"Guardián",p.avatar_id||"elf",p.avatar_data_url||"",badge,mode.slice(0,60),Math.floor(score),Math.floor(wave)]);
+   await sql(env,"INSERT INTO public.leaderboard_scores(user_id,player_name,avatar_id,badge_title,mode_label,score,wave) VALUES($1,$2,$3,$4,$5,$6,$7)",[id,p.display_name||"Guardián",p.avatar_id||"elf",badge,mode.slice(0,60),Math.floor(score),Math.floor(wave)]);
   }
  }
  return getLeaderboards(env,id);

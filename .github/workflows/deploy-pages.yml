@@ -52,6 +52,9 @@ jobs:
           test -f _site/flor/index.html
           test -f _site/mascota/index.html
           test -f _site/cookie-defense/index.html
+          echo "---- Dragon account page diagnostics ----"
+          grep -oiE '.{0,40}(email|correo|olvid|password|contraseñ|telegram).{0,80}' _site/mascota/index.html | head -30 || true
+          echo "---- end diagnostics ----"
           for item in \
             "maintenance|En mantenimiento|_site/flor/index.html" \
             "email|Correo electrónico|_site/mascota/index.html" \

@@ -17,6 +17,7 @@ import {
   submitScoreToDb,
   changePasswordApi,
   updateAccountSettingsApi,
+  getAccountSettingsApi,
 } from './utils/apiClient';
 import {
   buyElfSkin,
@@ -69,6 +70,7 @@ const TUTORIAL_STORAGE_KEY = 'guardianes_tutorials_seen_v1';
 export default function App() {
   const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
   const [signedInUser, setSignedInUser] = useState<string | null>(null);
+  const [accountEmail, setAccountEmail] = useState('');
   const [syncError, setSyncError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<HubTab>('campaign');
   const [activeMatch, setActiveMatch] = useState<{ mode: GameMode; levelNumber: number } | null>(null);
@@ -131,6 +133,7 @@ export default function App() {
   const handleAuthenticated = (cloudProfile: PlayerProfile, username: string) => {
     setProfile(cloudProfile);
     setSignedInUser(username);
+    getAccountSettingsApi().then((settings) => setAccountEmail(settings.email || '')).catch(() => setAccountEmail(''));
     setSyncError(null);
     audioEngine.playDing();
   };
@@ -138,6 +141,7 @@ export default function App() {
   const handleSignOut = () => {
     clearMemorySession();
     setSignedInUser(null);
+    setAccountEmail('');
     setSyncError(null);
     setProfile(loadProfile());
   };
@@ -590,6 +594,7 @@ export default function App() {
             <ProfileView
               profile={profile}
               signedInUser={signedInUser}
+              accountEmail={accountEmail}
               onSaveIdentity={handleSaveProfileIdentity}
               onChangePassword={handleChangePassword}
               onEquipBadge={handleEquipBadge}

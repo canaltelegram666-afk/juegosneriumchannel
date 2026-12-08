@@ -1,4 +1,4 @@
-import { desc, eq, gte, or } from 'drizzle-orm';
+import { asc, desc, eq, gte, or, sql } from 'drizzle-orm';
 import crypto from 'node:crypto';
 import { db } from './index.ts';
 import { gameProfiles, leaderboardScores, users } from './schema.ts';
@@ -64,6 +64,8 @@ function defaultProfileFields() {
     streakClaimedToday: false,
     unlockedBadges: [] as string[],
     equippedBadgeId: '',
+    unlockedRankFrames: [] as string[],
+    equippedRankFrame: '',
     dailyGrinchCompletedDate: '',
     counterattackWins: 0,
     totalMatchesPlayed: 0,
@@ -182,6 +184,7 @@ export async function getLeaderboards(currentUserId?: number): Promise<{
         avatarId: leaderboardScores.avatarId,
         avatarDataUrl: users.avatarDataUrl,
         badgeTitle: leaderboardScores.badgeTitle,
+        rankFrame: gameProfiles.equippedRankFrame,
         modeLabel: leaderboardScores.modeLabel,
         score: leaderboardScores.score,
         wave: leaderboardScores.wave,
@@ -189,6 +192,7 @@ export async function getLeaderboards(currentUserId?: number): Promise<{
       })
       .from(leaderboardScores)
       .innerJoin(users, eq(leaderboardScores.userId, users.id))
+      .leftJoin(gameProfiles, eq(leaderboardScores.userId, gameProfiles.userId))
       .orderBy(desc(leaderboardScores.score))
       .limit(10);
 
@@ -218,6 +222,7 @@ export async function getLeaderboards(currentUserId?: number): Promise<{
       avatarId: (r.avatarId as AvatarId) || 'elf',
       avatarDataUrl: r.avatarDataUrl || '',
       badgeTitle: r.badgeTitle || '',
+      rankFrame: r.rankFrame || '',
       modeLabel: r.modeLabel,
       score: r.score,
       wave: r.wave,
@@ -297,6 +302,8 @@ export async function getFullPlayerProfile(userId: number): Promise<PlayerProfil
       streakClaimedToday,
       unlockedBadges: row.unlockedBadges || [],
       equippedBadgeId: row.equippedBadgeId || '',
+      unlockedRankFrames: row.unlockedRankFrames || [],
+      equippedRankFrame: row.equippedRankFrame || '',
       dailyGrinchCompletedDate: row.dailyGrinchCompletedDate || '',
       globalLeaderboard: boards.global,
       weeklyLeaderboard: boards.weekly,
@@ -396,6 +403,29 @@ export async function changeAccountPassword(userId: number,currentPassword: stri
   await db.update(users).set({passwordHash:hashPassword(newPassword)}).where(eq(users.id,userId));
 }
 
+async function awardTopThreeRankFrames(): Promise<void> {
+  const leaders = await db.select({
+    userId: leaderboardScores.userId,
+    bestScore: sql<number>`max(${leaderboardScores.score})`,
+  }).from(leaderboardScores)
+    .groupBy(leaderboardScores.userId)
+    .orderBy(desc(sql`max(${leaderboardScores.score})`), asc(leaderboardScores.userId))
+    .limit(3);
+  const frames = ['gold', 'silver', 'bronze'];
+  for (let index = 0; index < leaders.length; index += 1) {
+    const userId = leaders[index].userId;
+    const frame = frames[index];
+    const [profile] = await db.select({ unlocked: gameProfiles.unlockedRankFrames })
+      .from(gameProfiles).where(eq(gameProfiles.userId, userId)).limit(1);
+    const unlocked = Array.isArray(profile?.unlocked) ? profile.unlocked : [];
+    if (!unlocked.includes(frame)) {
+      await db.update(gameProfiles)
+        .set({ unlockedRankFrames: [...unlocked, frame], updatedAt: new Date() })
+        .where(eq(gameProfiles.userId, userId));
+    }
+  }
+}
+
 export async function recordLeaderboardEntry(
   userId: number,
   modeLabel: string,
@@ -425,6 +455,7 @@ export async function recordLeaderboardEntry(
         score,
         wave,
       });
+      await awardTopThreeRankFrames();
     }
     return await getLeaderboards(userId);
   } catch (error) {

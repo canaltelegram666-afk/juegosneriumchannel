@@ -116,3 +116,15 @@ export async function changePasswordApi(currentPassword: string, newPassword: st
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'No se pudo cambiar la contraseña.');
 }
+
+
+export async function updateAccountSettingsApi(displayName: string, avatarId: string, avatarDataUrl: string): Promise<void> {
+  if (!memoryBearerToken) throw new Error('Debes iniciar sesión para guardar tu perfil.');
+  const res = await fetch('/api/account/settings', {
+    method: 'PUT',
+    headers: await authHeaders(),
+    body: JSON.stringify({ displayName, avatarId, avatarDataUrl }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'No se pudo guardar el perfil.');
+}

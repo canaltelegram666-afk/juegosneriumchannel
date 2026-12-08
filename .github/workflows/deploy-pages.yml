@@ -52,6 +52,20 @@ jobs:
           test -f _site/flor/index.html
           test -f _site/mascota/index.html
           test -f _site/cookie-defense/index.html
+          for item in \
+            "maintenance|En mantenimiento|_site/flor/index.html" \
+            "email|Correo electrónico|_site/mascota/index.html" \
+            "profile|Ajustes de perfil|_site/mascota/index.html" \
+            "forgot|¿Has olvidado tu contraseña?|_site/mascota/index.html" \
+            "telegram|telegram-web-app.js|_site/mascota/index.html" \
+            "cookie-email|Correo electrónico|_site/cookie-defense/assets" \
+            "cookie-forgot|¿Has olvidado tu contraseña?|_site/cookie-defense/assets"; do
+            name="${item%%|*}"
+            rest="${item#*|}"
+            pattern="${rest%%|*}"
+            file="${rest#*|}"
+            if grep -R -F -q "$pattern" "$file"; then echo "CHECK $name: PASS"; else echo "CHECK $name: FAIL"; fi
+          done
           grep -q 'En mantenimiento' _site/flor/index.html
           grep -q 'Correo electrónico' _site/mascota/index.html
           grep -q 'Ajustes de perfil' _site/mascota/index.html

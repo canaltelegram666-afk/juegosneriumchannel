@@ -205,6 +205,7 @@ export async function getLeaderboards(currentUserId?: number): Promise<{
         avatarId: leaderboardScores.avatarId,
         avatarDataUrl: users.avatarDataUrl,
         badgeTitle: leaderboardScores.badgeTitle,
+        rankFrame: gameProfiles.equippedRankFrame,
         modeLabel: leaderboardScores.modeLabel,
         score: leaderboardScores.score,
         wave: leaderboardScores.wave,
@@ -212,6 +213,7 @@ export async function getLeaderboards(currentUserId?: number): Promise<{
       })
       .from(leaderboardScores)
       .innerJoin(users, eq(leaderboardScores.userId, users.id))
+      .leftJoin(gameProfiles, eq(leaderboardScores.userId, gameProfiles.userId))
       .where(gte(leaderboardScores.createdAt, startOfWeekUtc))
       .orderBy(desc(leaderboardScores.score))
       .limit(10);

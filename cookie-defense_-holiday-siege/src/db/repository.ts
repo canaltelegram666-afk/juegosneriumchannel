@@ -1,4 +1,4 @@
-import { asc, desc, eq, gte, or, sql } from 'drizzle-orm';
+import { asc, desc, eq, gte, sql } from 'drizzle-orm';
 import crypto from 'node:crypto';
 import { db } from './index.ts';
 import { gameProfiles, leaderboardScores, users } from './schema.ts';
@@ -100,19 +100,18 @@ async function ensureProfileRow(userId: number) {
   return fallback[0];
 }
 
-export async function registerUserWithPassword(usernameInput: string, emailInput: string, password: string) {
+export async function registerUserWithPassword(usernameInput: string, password: string) {
   try {
     const cleanDisplay = usernameInput.trim();
     const normalized = cleanDisplay.toLowerCase();
-    const email = emailInput.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return { conflict: true as const };
+    if (!/^[a-zA-Z0-9_-]{3,24}$/.test(normalized) || password.length < 8 || password.length > 128) return { conflict: true as const };
     const uid = `local:${normalized}`;
     const pwHash = hashPassword(password);
 
     const existing = await db
       .select({ id: users.id })
       .from(users)
-      .where(or(eq(users.username, normalized), eq(users.email, email)))
+      .where(eq(users.username, normalized))
       .limit(1);
 
     if (existing.length > 0) {
@@ -125,7 +124,6 @@ export async function registerUserWithPassword(usernameInput: string, emailInput
         uid,
         username: normalized,
         displayName: cleanDisplay,
-        email,
         passwordHash: pwHash,
       })
       .returning();
@@ -144,7 +142,7 @@ export async function authenticateWithPassword(identifierInput: string, password
     const rows = await db
       .select()
       .from(users)
-      .where(or(eq(users.username, normalized), eq(users.email, normalized)))
+      .where(eq(users.username, normalized))
       .limit(1);
 
     if (rows.length === 0 || !rows[0].passwordHash) {
@@ -384,7 +382,7 @@ export async function getAccountSettings(userId: number) {
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   const [profile] = await db.select().from(gameProfiles).where(eq(gameProfiles.userId, userId)).limit(1);
   if (!user || !profile) throw new Error('Usuario no encontrado.');
-  return { username:user.username, email:user.email||'', displayName:user.displayName, avatarId:(profile.avatarId as AvatarId)||'elf', avatarDataUrl:user.avatarDataUrl||'', hasPassword:Boolean(user.passwordHash) };
+  return { username:user.username, displayName:user.displayName, avatarId:(profile.avatarId as AvatarId)||'elf', avatarDataUrl:user.avatarDataUrl||'', hasPassword:Boolean(user.passwordHash) };
 }
 
 export async function updateAccountSettings(userId: number, input: { displayName: string; avatarId: AvatarId; avatarDataUrl: string }) {

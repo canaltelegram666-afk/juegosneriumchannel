@@ -22,9 +22,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
       - name: Check Cloudflare Worker syntax
         run: node --check cloudflare/cookie-defense-api/src/index.js
 

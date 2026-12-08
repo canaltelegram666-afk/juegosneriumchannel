@@ -1108,7 +1108,11 @@ export const RankingView: React.FC<{
                     </td>
                     <td className="py-3 pr-4">
                       <div className="flex items-center gap-2.5">
-                        <ChristmasAvatarSvg avatarId={r.avatarId || 'elf'} size={32} />
+                        {r.avatarDataUrl ? (
+                          <img src={r.avatarDataUrl} alt="Avatar" className="h-8 w-8 rounded-full object-cover" />
+                        ) : (
+                          <ChristmasAvatarSvg avatarId={r.avatarId || 'elf'} size={32} />
+                        )}
                         <div>
                           <div className="font-semibold text-white">
                             {r.playerName}{' '}
@@ -1143,18 +1147,26 @@ export const RankingView: React.FC<{
 export const ProfileView: React.FC<{
   profile: PlayerProfile;
   signedInUser: string | null;
-  onSaveIdentity: (name: string, avatarId: AvatarId) => Promise<void> | void;
+  onSaveIdentity: (name: string, avatarId: AvatarId, avatarDataUrl: string) => Promise<void> | void;
+  onChangePassword: (currentPassword: string, newPassword: string) => Promise<void> | void;
   onEquipBadge: (badgeId: string) => void;
-}> = ({ profile, signedInUser, onSaveIdentity, onEquipBadge }) => {
+}> = ({ profile, signedInUser, onSaveIdentity, onChangePassword, onEquipBadge }) => {
   const [nameInput, setNameInput] = useState(profile.playerName);
   const [selectedAvatar, setSelectedAvatar] = useState<AvatarId>(profile.avatarId || 'elf');
+  const [avatarDataUrl, setAvatarDataUrl] = useState(profile.avatarDataUrl || '');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
     setNameInput(profile.playerName);
     setSelectedAvatar(profile.avatarId || 'elf');
-  }, [profile.playerName, profile.avatarId]);
+    setAvatarDataUrl(profile.avatarDataUrl || '');
+  }, [profile.playerName, profile.avatarId, profile.avatarDataUrl]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1166,7 +1178,7 @@ export const ProfileView: React.FC<{
     setSaving(true);
     setFeedback(null);
     try {
-      await onSaveIdentity(cleaned, selectedAvatar);
+      await onSaveIdentity(cleaned, selectedAvatar, avatarDataUrl);
       setFeedback({
         type: 'ok',
         text: 'Perfil actualizado: tu nombre e icono ya aparecen en los rankings.',
@@ -1176,6 +1188,55 @@ export const ProfileView: React.FC<{
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleAvatarUpload = async (file?: File) => {
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setFeedback({ type: 'err', text: 'Sube una imagen PNG, JPG o WebP.' });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setFeedback({ type: 'err', text: 'La imagen original no puede superar 5 MB.' });
+      return;
+    }
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 256 / Math.max(image.width, image.height));
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        if (!context) { URL.revokeObjectURL(objectUrl); setFeedback({ type: 'err', text: 'No se pudo procesar la imagen.' }); return; }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL('image/webp', 0.78);
+        URL.revokeObjectURL(objectUrl);
+        if (data.length > 200000) { setFeedback({ type: 'err', text: 'La imagen sigue siendo demasiado grande. Prueba otra más sencilla.' }); return; }
+        setAvatarDataUrl(data);
+        setFeedback({ type: 'ok', text: 'Imagen preparada. Pulsa Guardar Nombre e Icono para aplicarla.' });
+      };
+      image.onerror = () => { URL.revokeObjectURL(objectUrl); setFeedback({ type: 'err', text: 'No se pudo leer la imagen.' }); };
+      image.src = objectUrl;
+    } catch {
+      setFeedback({ type: 'err', text: 'No se pudo procesar la imagen.' });
+    }
+  };
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordFeedback(null);
+    if (newPassword.length < 6 || newPassword.length > 128) { setPasswordFeedback({ type: 'err', text: 'La nueva contraseña debe tener entre 6 y 128 caracteres.' }); return; }
+    if (newPassword !== confirmPassword) { setPasswordFeedback({ type: 'err', text: 'Las contraseñas nuevas no coinciden.' }); return; }
+    setPasswordSaving(true);
+    try {
+      await onChangePassword(currentPassword, newPassword);
+      setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
+      setPasswordFeedback({ type: 'ok', text: 'Contraseña actualizada correctamente.' });
+    } catch (error) {
+      setPasswordFeedback({ type: 'err', text: error instanceof Error ? error.message : 'No se pudo cambiar la contraseña.' });
+    } finally { setPasswordSaving(false); }
   };
 
   return (
@@ -1188,7 +1249,11 @@ export const ProfileView: React.FC<{
         >
           <div>
             <div className="flex items-center gap-4 border-b border-white/10 pb-5">
-              <ChristmasAvatarSvg avatarId={selectedAvatar} size={68} />
+              {avatarDataUrl ? (
+                <img src={avatarDataUrl} alt="Avatar personalizado" className="h-[68px] w-[68px] rounded-full border border-amber-400/40 object-cover" />
+              ) : (
+                <ChristmasAvatarSvg avatarId={selectedAvatar} size={68} />
+              )}
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300">
                   <User className="h-3.5 w-3.5" />
@@ -1204,7 +1269,7 @@ export const ProfileView: React.FC<{
                 )}
                 <p className="text-xs text-slate-400">
                   {signedInUser
-                    ? `Cuenta sincronizada: @${signedInUser}`
+                    ? `Nombre de usuario fijo: @${signedInUser}`
                     : 'Modo invitado local (inicia sesión arriba para guardar en la nube)'}
                 </p>
               </div>
@@ -1284,8 +1349,27 @@ export const ProfileView: React.FC<{
               );
             })}
           </div>
+          <div className="mt-5 rounded-xl border border-dashed border-white/20 bg-slate-900/60 p-4">
+            <label htmlFor="guardian-avatar-upload" className="block text-xs font-semibold text-slate-200">O sube una imagen desde tu dispositivo</label>
+            <input id="guardian-avatar-upload" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => handleAvatarUpload(e.target.files?.[0])} className="mt-2 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-amber-500 file:px-3 file:py-2 file:text-xs file:font-bold file:text-slate-950" />
+            <p className="mt-1 text-[11px] text-slate-400">Se ajustará automáticamente a 256 × 256 y se guardará en tu cuenta. Máximo 5 MB antes de comprimir.</p>
+            {avatarDataUrl && <button type="button" onClick={() => setAvatarDataUrl('')} className="mt-2 text-xs font-semibold text-rose-300 hover:text-rose-200">Quitar imagen personalizada y usar el icono elegido</button>}
+          </div>
         </div>
       </section>
+
+      {signedInUser && (
+        <section className="rounded-2xl border border-white/10 bg-[#10202d] p-6">
+          <div className="font-display text-xl font-bold text-white">Seguridad de la cuenta</div>
+          <p className="mt-1 text-xs text-slate-400">Tu nombre de usuario no se puede modificar. Puedes cambiar la contraseña cuando quieras.</p>
+          <form onSubmit={handlePasswordSubmit} className="mt-4 grid gap-3 md:grid-cols-3">
+            <div><label htmlFor="current-account-password" className="block text-xs font-semibold text-slate-200">Contraseña actual</label><input id="current-account-password" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white" placeholder="Actual" /></div>
+            <div><label htmlFor="new-account-password" className="block text-xs font-semibold text-slate-200">Nueva contraseña</label><input id="new-account-password" type="password" minLength={6} maxLength={128} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white" placeholder="Mínimo 6 caracteres" required /></div>
+            <div><label htmlFor="confirm-account-password" className="block text-xs font-semibold text-slate-200">Repetir nueva contraseña</label><input id="confirm-account-password" type="password" minLength={6} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white" placeholder="Repite la contraseña" required /></div>
+            <div className="md:col-span-3 flex flex-wrap items-center gap-3"><button type="submit" disabled={passwordSaving} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50">{passwordSaving ? 'Actualizando…' : 'Cambiar contraseña'}</button>{passwordFeedback && <span className={passwordFeedback.type === 'ok' ? 'text-xs text-emerald-300' : 'text-xs text-rose-300'}>{passwordFeedback.text}</span>}</div>
+          </form>
+        </section>
+      )}
 
       {/* Unlockable Badges & Titles */}
       <section className="rounded-2xl border border-white/10 bg-[#10202d] p-6">

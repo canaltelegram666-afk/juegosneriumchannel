@@ -103,7 +103,7 @@ export async function registerUserWithPassword(usernameInput: string, emailInput
     const cleanDisplay = usernameInput.trim();
     const normalized = cleanDisplay.toLowerCase();
     const email = emailInput.trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email) || email.length > 254) return { conflict: true as const };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return { conflict: true as const };
     const uid = `local:${normalized}`;
     const pwHash = hashPassword(password);
 

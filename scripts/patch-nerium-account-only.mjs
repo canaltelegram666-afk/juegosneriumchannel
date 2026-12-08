@@ -64,10 +64,12 @@ put('flor/index.html',`<!doctype html>
   const root=$('florAvatarOptions');root.innerHTML='';
   avatars.forEach(([id,icon])=>{const b=document.createElement('button');b.type='button';b.className='avatarChoice'+(avatarId===id&&!avatarDataUrl?' selected':'');b.textContent=icon;b.addEventListener('click',()=>{avatarId=id;avatarDataUrl='';renderAvatars();$('florAvatarPreview').textContent=icon;});root.append(b)});
  }
+ function renderFramePreview(){const el=$('florAvatarPreview'),colors={gold:'#f5c542',silver:'#cbd5e1',bronze:'#c47a45'};const color=colors[equippedRankFrame]||'#d36b92';el.style.borderColor=color;el.style.boxShadow=equippedRankFrame?'0 0 14px '+color+'88':'none'}
  function renderFrames(){
   const root=$('florFrameOptions');root.innerHTML='';
   const none=document.createElement('button');none.type='button';none.textContent='Sin marco';none.className='frameChoice';none.addEventListener('click',()=>{equippedRankFrame='';renderFrames();});root.append(none);
   frames.forEach(([id,label])=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.className='frameChoice '+id;b.disabled=!unlockedRankFrames.includes(id);if(equippedRankFrame===id)b.classList.add('selected');b.addEventListener('click',()=>{equippedRankFrame=id;renderFrames();});root.append(b)});
+  renderFramePreview();
  }
  async function loadProfile(){
   const d=await NERIUM_API.accountProfile('flor');
@@ -75,7 +77,7 @@ put('flor/index.html',`<!doctype html>
   const u=d.user;avatarId=u.avatarId||'elf';avatarDataUrl=u.avatarDataUrl||'';equippedRankFrame=u.equippedRankFrame||'';unlockedRankFrames=u.unlockedRankFrames||[];
   $('florDisplayName').value=u.displayName||'';$('florFixedUsername').value='@'+(u.username||'');$('florFixedEmail').value=u.email||'';
   $('florUserPreview').textContent='@'+(u.username||'');$('florDisplayPreview').textContent=u.displayName||u.username||'';
-  $('florAvatarPreview').textContent=avatars.find(x=>x[0]===avatarId)?.[1]||'🌺';
+  $('florAvatarPreview').textContent=avatars.find(x=>x[0]===avatarId)?.[1]||'🌺';renderFramePreview();
   if(avatarDataUrl){$('florAvatarPreview').innerHTML='';const img=document.createElement('img');img.src=avatarDataUrl;img.alt='Avatar';$('florAvatarPreview').append(img)}
   renderAvatars();renderFrames();$('florAuth').hidden=true;$('florProfile').hidden=false;say('Perfil cargado.');
  }

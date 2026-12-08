@@ -174,10 +174,10 @@ export default function App() {
       avatarId,
       avatarDataUrl,
       globalLeaderboard: profile.globalLeaderboard.map((row) =>
-        row.isPlayer ? { ...row, playerName: name, avatarId } : row
+        row.isPlayer ? { ...row, playerName: name, avatarId, avatarDataUrl } : row
       ),
       weeklyLeaderboard: profile.weeklyLeaderboard.map((row) =>
-        row.isPlayer ? { ...row, playerName: name, avatarId } : row
+        row.isPlayer ? { ...row, playerName: name, avatarId, avatarDataUrl } : row
       ),
     };
     setProfile(next);

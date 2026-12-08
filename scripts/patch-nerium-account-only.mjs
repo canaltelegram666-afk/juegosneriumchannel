@@ -30,16 +30,23 @@ put('flor/index.html',`<!doctype html>
 <body><main><div class="flower" aria-hidden="true">🌺</div><div class="eyebrow">NERIUM GAMES</div><h1>Flor de la Muerte</h1><p>Estamos realizando tareas de mantenimiento y preparando un reinicio del juego y de su sistema de cuentas.</p><p>La Flor volverá a estar disponible cuando terminemos. No necesitas hacer nada mientras tanto.</p><div class="status">🛠️ Juego temporalmente fuera de servicio</div><footer>Gracias por tu paciencia · <a href="../">Volver a NERIUM Games</a></footer></main></body></html>
 `);
 const file=path.join(root,'mascota/index.html');let s=readFileSync(file,'utf8');
-s=s.replace(/<script[^>]*telegram-web-app\.js[^>]*>/gi,'').replaceAll('telegram-web-app.js','');
+s=s.replace(/<script[^>]*telegram-web-app\.js[^>]*>/gi,'').replace(/telegram-web-app\.js/gi,'');
+s=s.replace(/\(function\s*\(\)\s*\{\s*var tg = window\.Telegram && window\.Telegram\.WebApp;[\s\S]*?\}\)\(\);/i,'');
+s=s.replace(/const tg = \(_a = window\.Telegram\) === null \|\| _a === void 0 \? void 0 : _a\.WebApp;/,'const tg = null;');
 s=s.replace(/<script\b[^>]*src=["'][^"']*nerium-external-browser-gate\.js[^"']*["'][^>]*>\s*<\/script>/gi,'');
-s=s.replace('</head>','<style>#guestBtn,#telegramBtn,#cancelLogin{display:none!important}</style></head>');
-s=s.replace(/    const tg = null;\n    if \(tg\) \{\n        try \{\n            tg\.ready\(\);\n            tg\.expand\(\);\n        \}\n        catch \(e\) \{ \}\n    \}\n/,'');
+s=s.replace('</head>','<style>#guestBtn,#telegramBtn,#cancelLogin,#telegramOpen{display:none!important}</style></head>');
+
 s=s.replace("        if(dragonAccountMode==='login'){\n          // Login includes the password; keep it out of the identifier-only payload.\n        }\n",'');
 s=s.replace("showAuth('La sesión ha caducado. Vuelve a identificarte.');","showAuth('La sesión ha caducado. Vuelve a iniciar sesión.');");
-for(const line of ["    $('guestBtn').onclick = loginGuest;\n","    $('telegramBtn').onclick = loginTelegram;\n","    $('accountBtn').onclick = () => $('dragonAccountPanel').classList.toggle('hidden');\n","    $('cancelLogin').onclick = cancelTelegramLogin;\n"])s=s.replace(line,'');
+for(const line of ["    $('guestBtn').onclick = loginGuest;\n","    $('telegramBtn').onclick = loginTelegram;\n","    $('cancelLogin').onclick = cancelTelegramLogin;\n"])s=s.replace(line,'');
+s=s.replace("    $('accountBtn').onclick = () => $('dragonAccountPanel').classList.toggle('hidden');\n","    $('accountBtn').onclick = () => $('dragonAccountPanel').classList.toggle('hidden');\n    $('dragonForgotPassword').onclick = async () => { const email=$('dragonAccountEmail').value.trim().toLowerCase(); if(!email){$('dragonAccountMessage').textContent='Introduce el correo electrónico de tu cuenta.';return;} try { const result=await NERIUM_API.forgotPassword('dragon',email); $('dragonAccountMessage').textContent=result?.ok?'Si existe una cuenta con ese correo, recibirás un enlace para restablecer la contraseña.':(result?.error==='email_service_not_configured'?'La recuperación por correo todavía no está configurada.':'No se pudo enviar el correo. Inténtalo más tarde.'); } catch(e) { $('dragonAccountMessage').textContent='No se pudo enviar el correo. Inténtalo más tarde.'; } };\n");
 s=s.replace('<button class="shareDragon" id="shareDragon" type="button" disabled>📣 Compartir mis logros</button>','<button class="shareDragon" id="shareDragon" type="button" disabled style="display:none">📣 Compartir mis logros</button>');
 s=s.replace('updateTelegramName','updateAccountName').replace('__neriumTelegramNameWrapped','__neriumAccountNameWrapped').replace('ACCESO TELEGRAM','ACCESO CUENTA').replaceAll('belongsToTelegramAccess','belongsToAccountAccess').replace('telegramUser','currentUser');
 s=s.replace(/    function updateAccountName\(user\) \{\n        if \(user\) \{.*?\n        \}\n        const displayName = getDisplayName\(currentUser\);/s,"    function updateAccountName(user) {\n        if (user) currentUser = Object.assign({}, currentUser || {}, user);\n        const displayName = getDisplayName(currentUser);");
 s=s.replace('function removeGuestAccess() {\n        // Guest play is intentionally available on desktop and mobile.\n    }','function removeGuestAccess() {\n        // Independent accounts are required; guest access is disabled.\n    }');
+s=s.replace(/(<input\b[^>]*id=["']dragonAccountUsername["'][^>]*>)/i,'$1<label for="dragonAccountEmail">Correo electrónico</label><input id="dragonAccountEmail" type="email" autocomplete="email" placeholder="tu@correo.com" required>');
+s=s.replace(/(<input\b[^>]*id=["']dragonAccountPassword["'][^>]*>)/i,'$1<button type="button" class="authOpen" id="dragonForgotPassword">¿Has olvidado tu contraseña?</button>');
 s=s.replaceAll('minlength="6"','minlength="8"').replace('newPassword.length<6','newPassword.length<8').replace('La nueva contraseña debe tener al menos 6 caracteres.','La nueva contraseña debe tener al menos 8 caracteres.');
+s=s.replace("accountRegister('dragon',{username,password,displayName","accountRegister('dragon',{username,email,password,displayName");
+s=s.replace('Telegram e invitado siguen disponibles.','Acceso exclusivo mediante cuenta propia.');
 writeFileSync(file,s);

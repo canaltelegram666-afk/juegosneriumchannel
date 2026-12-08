@@ -1,78 +1,21 @@
-/* NERIUM shared browser API — separate Flor and Dragon accounts. */
+/* NERIUM shared browser API — independent email/password accounts per game. */
 (() => {
   "use strict";
-  const COMMUNITY_API = "https://nerium-community.canaltelegram666.workers.dev";
-  const GAME_APIS = {
-    flor: "https://nerium-flor.canaltelegram666.workers.dev",
-    dragon: "https://nerium-dragon.canaltelegram666.workers.dev"
-  };
-  const SESSION_KEYS = { flor:"nerium.flor.webSession.v1", dragon:"nerium.dragon.webSession.v1" };
-  const sessionKey = game => SESSION_KEYS[game] || SESSION_KEYS.flor;
-  function readSession(game) {
-    try { const key=sessionKey(game); return {token:localStorage.getItem(key)||"",user:JSON.parse(localStorage.getItem(key+".user")||"null")}; }
-    catch (_) { return {token:"",user:null}; }
-  }
-  function storeSession(game,data) {
-    if(!data?.session)return;
-    try{const key=sessionKey(game);localStorage.setItem(key,data.session);localStorage.setItem(key+".user",JSON.stringify(data.user||null));}catch(_){}
-  }
-  function clearSession(gameOrUserId,maybeUserId) {
-    let game="flor",userId=maybeUserId;
-    if(typeof gameOrUserId==="string"&&GAME_APIS[gameOrUserId])game=gameOrUserId;else userId=gameOrUserId;
-    try{const key=sessionKey(game),current=readSession(game);if(userId&&current.user?.id&&Number(current.user.id)!==Number(userId))return;localStorage.removeItem(key);localStorage.removeItem(key+".user");}catch(_){}
-  }
-  function identity(game,payload={}) {
-    const body={...payload};if(body.initData||body.webSession)return body;
-    const session=readSession(game);
-    if(session.token&&session.user?.is_account){body.webSession=session.token;return body;}
-    const initData=window.Telegram?.WebApp?.initData||"";
-    if(initData)body.initData=initData;else if(session.token)body.webSession=session.token;
-    return body;
-  }
-  async function postJson(base,path,body) {
-    const controller=typeof AbortController!=="undefined"?new AbortController():null;
-    const timeout=controller?setTimeout(()=>controller.abort(),15000):null;
-    try{
-      const response=await fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",...(controller?{signal:controller.signal}:{}),body:JSON.stringify(body)});
-      const data=await response.json().catch(()=>({ok:false,error:"invalid_server_response"}));
-      if(!response.ok&&!data.error&&!data.reason)data.error="http_"+response.status;
-      return data;
-    }finally{if(timeout)clearTimeout(timeout);}
-  }
-  async function game(gameName,action,extra={}) {
-    const base=GAME_APIS[gameName];if(!base)return {ok:false,error:"game_not_supported"};
-    return postJson(base,"/api/game",identity(gameName,{game:gameName,action,...extra}));
-  }
-  async function notify(gameName,payload={}) {
-    const base=GAME_APIS[gameName];if(!base)return {ok:false,error:"game_not_supported"};
-    const body=identity(gameName,payload);if(!body.initData&&!body.webSession)return {ok:false,error:"telegram_auth_required"};
-    return postJson(base,gameName==="flor"?"/api/flor":"/api/dragon",body);
-  }
-  async function accountRegister(game,payload) {
-    const base=GAME_APIS[game];if(!base)return {ok:false,error:"game_not_supported"};
-    const result=await postJson(base,"/api/account",{game,action:"register",...payload});if(result?.ok&&result.session)storeSession(game,result);return result;
-  }
-  async function accountLogin(game,payload) {
-    const base=GAME_APIS[game];if(!base)return {ok:false,error:"game_not_supported"};
-    const result=await postJson(base,"/api/account",{game,action:"login",...payload});if(result?.ok&&result.session)storeSession(game,result);return result;
-  }
-  async function accountProfile(game) {
-    const base=GAME_APIS[game];if(!base)return {ok:false,error:"game_not_supported"};
-    return postJson(base,"/api/account",identity(game,{game,action:"profile"}));
-  }
-  async function updateAccountProfile(game,profile) {
-    const base=GAME_APIS[game];if(!base)return {ok:false,error:"game_not_supported"};
-    return postJson(base,"/api/account",identity(game,{game,action:"update",...profile}));
-  }
-  async function changePassword(game,currentPassword,newPassword) {
-    const base=GAME_APIS[game];if(!base)return {ok:false,error:"game_not_supported"};
-    return postJson(base,"/api/account",identity(game,{game,action:"password",currentPassword,newPassword}));
-  }
-  async function webLogin(code) {
-    const result=await postJson(COMMUNITY_API,"/api/web-login",{code});if(result?.ok&&result.session&&result.user)storeSession("flor",result);return result;
-  }
-  async function guest(telegramId,name) {
-    const result=await postJson(COMMUNITY_API,"/api/guest",{telegram_id:Number(telegramId),name:String(name||"Invitado").slice(0,80)});if(result?.ok&&result.session&&result.user)storeSession("flor",result);return result;
-  }
-  window.NERIUM_API=Object.freeze({game,notify,webLogin,guest,clearSession,accountRegister,accountLogin,accountProfile,updateAccountProfile,changePassword,getSessionUser:game=>readSession(game).user,logout:game=>clearSession(game)});
+  const GAME_APIS={flor:"https://nerium-flor.canaltelegram666.workers.dev",dragon:"https://nerium-dragon.canaltelegram666.workers.dev"};
+  const SESSION_KEYS={flor:"nerium.flor.webSession.v1",dragon:"nerium.dragon.webSession.v1"};
+  const key=g=>SESSION_KEYS[g]||SESSION_KEYS.flor;
+  function read(g){try{return{token:localStorage.getItem(key(g))||"",user:JSON.parse(localStorage.getItem(key(g)+".user")||"null")}}catch(_){return{token:"",user:null}}}
+  function store(g,d){if(!d?.session)return;try{localStorage.setItem(key(g),d.session);localStorage.setItem(key(g)+".user",JSON.stringify(d.user||null))}catch(_){}}
+  function clear(g){try{localStorage.removeItem(key(g));localStorage.removeItem(key(g)+".user")}catch(_){}}
+  function identity(g,p={}){const b={...p};if(!b.webSession){const s=read(g);if(s.token)b.webSession=s.token}return b}
+  async function post(base,path,body){const c=typeof AbortController!=="undefined"?new AbortController():null,t=c?setTimeout(()=>c.abort(),15000):null;try{const r=await fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",...(c?{signal:c.signal}:{}),body:JSON.stringify(body)});const d=await r.json().catch(()=>({ok:false,error:"invalid_server_response"}));if(!r.ok&&!d.error)d.error="http_"+r.status;return d}finally{if(t)clearTimeout(t)}}
+  async function game(g,a,x={}){const b=GAME_APIS[g];return b?post(b,"/api/game",identity(g,{game:g,action:a,...x})):{ok:false,error:"game_not_supported"}}
+  async function accountRegister(g,p){const b=GAME_APIS[g];if(!b)return{ok:false,error:"game_not_supported"};const d=await post(b,"/api/account",{game:g,action:"register",...p});if(d?.ok&&d.session)store(g,d);return d}
+  async function accountLogin(g,p){const b=GAME_APIS[g];if(!b)return{ok:false,error:"game_not_supported"};const d=await post(b,"/api/account",{game:g,action:"login",...p});if(d?.ok&&d.session)store(g,d);return d}
+  async function accountProfile(g){const b=GAME_APIS[g];return b?post(b,"/api/account",identity(g,{game:g,action:"profile"})):{ok:false,error:"game_not_supported"}}
+  async function updateAccountProfile(g,p){const b=GAME_APIS[g];return b?post(b,"/api/account",identity(g,{game:g,action:"update",...p})):{ok:false,error:"game_not_supported"}}
+  async function changePassword(g,currentPassword,newPassword){const b=GAME_APIS[g];return b?post(b,"/api/account",identity(g,{game:g,action:"password",currentPassword,newPassword})):{ok:false,error:"game_not_supported"}}
+  async function forgotPassword(g,email){const b=GAME_APIS[g];return b?post(b,"/api/account",{game:g,action:"forgotPassword",email}):{ok:false,error:"game_not_supported"}}
+  async function resetPassword(g,token,newPassword){const b=GAME_APIS[g];return b?post(b,"/api/account",{game:g,action:"resetPassword",token,newPassword}):{ok:false,error:"game_not_supported"}}
+  window.NERIUM_API=Object.freeze({game,accountRegister,accountLogin,accountProfile,updateAccountProfile,changePassword,forgotPassword,resetPassword,clearSession:clear,logout:clear,getSessionUser:g=>read(g).user});
 })();

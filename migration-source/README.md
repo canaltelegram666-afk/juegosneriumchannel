@@ -1,9 +1,11 @@
-# Fuente maestra de NERIUM
+# Fuente maestra de NERIUM V6
 
-Sube aquí el ZIP V6 original con este nombre exacto:
+El ZIP original `NERIUM-GAMES-FLOR-LOGIN-TAB-FIX-V6.zip` se incorporó a este repositorio desde los archivos fuente del proyecto.
 
-`NERIUM-GAMES-FLOR-LOGIN-TAB-FIX-V6.zip`
+Para conservar la fuente original sin exponerla como contenido público del sitio, el archivo comprimido se guarda en diez fragmentos Base64:
 
-La ruta completa debe ser `migration-source/NERIUM-GAMES-FLOR-LOGIN-TAB-FIX-V6.zip`.
+- `nerium-v6-01.b64` a `nerium-v6-10.b64`
 
-El workflow de GitHub Actions lo extrae durante la compilación. No edites las copias HTML generadas: el ZIP V6 sigue siendo la fuente de verdad.
+El script `scripts/build-pages.mjs` los une, reconstruye el archivo TAR.XZ y extrae la carpeta original `firebase-site`. No se reconstruyen ni sustituyen los juegos. Solo se adaptan los enlaces de regreso al menú para el subdirectorio de GitHub Pages.
+
+No edites los fragmentos ni las copias HTML generadas. Para futuras actualizaciones, sustituye la fuente maestra completa y regenera los fragmentos.

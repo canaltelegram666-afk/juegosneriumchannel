@@ -150,7 +150,7 @@ async function resetPasswordUser(env,b){
 }
 
 function boardRow(r,uid) {
- return{id:"db_"+r.id,playerName:r.player_name,avatarId:r.avatar_id||"elf",avatarDataUrl:r.avatar_data_url||"",badgeTitle:r.badge_title||"",modeLabel:r.mode_label,score:Number(r.score),wave:Number(r.wave),isPlayer:uid!==undefined&&Number(r.user_id)===Number(uid),dateLabel:new Date(r.created_at).toLocaleDateString("es-ES",{month:"short",day:"numeric"})};
+ return{id:"db_"+r.id,playerName:r.player_name,avatarId:r.avatar_id||"elf",avatarDataUrl:r.avatar_data_url||"",badgeTitle:r.badge_title||"",modeLabel:r.mode_label,score:Number(r.score),wave:Number(r.wave),isPlayer:uid!==undefined&&Number(r.user_id)===Number(uid),rankFrame:r.equipped_rank_frame||"",dateLabel:new Date(r.created_at).toLocaleDateString("es-ES",{month:"short",day:"numeric"})};
 }
 function mergeSeed(live,seed){return[...live,...seed].sort((a,b)=>b.score-a.score).slice(0,10);}
 async function getLeaderboards(env,uid) {
@@ -163,10 +163,10 @@ function validAvatarDataUrl(value) {
   (typeof value === "string" && value.length <= 200000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value));
 }
 async function getAccountSettings(env,id) {
- const rows=await sql(env,"SELECT u.username,u.email,u.display_name,u.avatar_data_url,u.password_hash,g.avatar_id FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
+ const rows=await sql(env,"SELECT u.username,u.email,u.display_name,u.avatar_data_url,u.password_hash,g.avatar_id,g.unlocked_rank_frames,g.equipped_rank_frame FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
  if(!rows.length)throw new Error("Usuario no encontrado");
  const r=rows[0];
- return {username:r.username,email:r.email||'',displayName:r.display_name,avatarId:r.avatar_id||"elf",avatarDataUrl:r.avatar_data_url||"",hasPassword:!!r.password_hash};
+ return {username:r.username,email:r.email||'',displayName:r.display_name,avatarId:r.avatar_id||"elf",avatarDataUrl:r.avatar_data_url||"",unlockedRankFrames:parseJson(r.unlocked_rank_frames,[]),equippedRankFrame:r.equipped_rank_frame||"",hasPassword:!!r.password_hash};
 }
 async function updateAccountSettings(env,id,b) {
  const displayName=String(b.displayName||"").trim().slice(0,24);
@@ -175,8 +175,12 @@ async function updateAccountSettings(env,id,b) {
  if(displayName.length<2||displayName.length>24||!AVATARS.includes(avatarId)||!validAvatarDataUrl(avatarDataUrl)) {
   return {status:400,data:{error:"Datos de perfil no válidos."}};
  }
+ const current=await sql(env,"SELECT unlocked_rank_frames,equipped_rank_frame FROM public.game_profiles WHERE user_id=$1 LIMIT 1",[id]);
+ const unlocked=parseJson(current[0]?.unlocked_rank_frames,[]);
+ const equipped=b.equippedRankFrame===undefined?(current[0]?.equipped_rank_frame||""):String(b.equippedRankFrame);
+ if(!["","gold","silver","bronze"].includes(equipped)||(equipped&&!unlocked.includes(equipped)))return {status:403,data:{error:"Ese marco todavía está bloqueado."}};
  await sql(env,"UPDATE public.users SET display_name=$2,avatar_data_url=COALESCE($3,avatar_data_url) WHERE id=$1",[id,displayName,avatarDataUrl]);
- await sql(env,"UPDATE public.game_profiles SET avatar_id=$2,updated_at=NOW() WHERE user_id=$1",[id,avatarId]);
+ await sql(env,"UPDATE public.game_profiles SET avatar_id=$2,equipped_rank_frame=$3,updated_at=NOW() WHERE user_id=$1",[id,avatarId,equipped]);
  await sql(env,"UPDATE public.leaderboard_scores SET player_name=$2,avatar_id=$3 WHERE user_id=$1",[id,displayName,avatarId]);
  return {status:200,data:{ok:true,settings:await getAccountSettings(env,id)}};
 }
@@ -213,7 +217,7 @@ async function getFullProfile(env,id) {
   unopenedGifts:Number(r.unopened_gifts),nextGiftThreshold:Number(r.next_gift_threshold),doubleDamageCharges:Number(r.double_damage_charges),
   adventClaimedDays:parseJson(r.advent_claimed_days,[]),dailyChallenges:newDay?DAILY:parseJson(r.daily_challenges,DAILY),
   dailyMysteryClaimed:newDay?false:!!r.daily_mystery_claimed,lastDailyReset:today,dailyStreak,lastStreakDate,streakClaimedToday,
-  unlockedBadges:parseJson(r.unlocked_badges,[]),equippedBadgeId:r.equipped_badge_id||"",dailyGrinchCompletedDate:r.daily_grinch_completed_date||"",
+  unlockedBadges:parseJson(r.unlocked_badges,[]),equippedBadgeId:r.equipped_badge_id||"",unlockedRankFrames:parseJson(r.unlocked_rank_frames,[]),equippedRankFrame:r.equipped_rank_frame||"",dailyGrinchCompletedDate:r.daily_grinch_completed_date||"",
   globalLeaderboard:boards.global,weeklyLeaderboard:boards.weekly,counterattackWins:Number(r.counterattack_wins),totalMatchesPlayed:Number(r.total_matches_played)
  };
 }
@@ -225,6 +229,8 @@ function validProfile(p) {
  (p.levelStars===undefined||(typeof p.levelStars==="object"&&p.levelStars!==null))&&
  (p.claimedWorldChests===undefined||Array.isArray(p.claimedWorldChests))&&
  (p.unlockedBadges===undefined||Array.isArray(p.unlockedBadges))&&
+ (p.unlockedRankFrames===undefined||Array.isArray(p.unlockedRankFrames))&&
+ (p.equippedRankFrame===undefined||["","gold","silver","bronze"].includes(p.equippedRankFrame))&&
  (p.dailyStreak===undefined||(Number.isFinite(p.dailyStreak)&&p.dailyStreak>=1));
 }
 async function saveFullProfile(env,id,p) {
@@ -238,13 +244,21 @@ async function saveFullProfile(env,id,p) {
  "equipped_legendary_id=$12,unlocked_elf_skins=$13::jsonb,equipped_elf_skin=$14,unlocked_enemy_cosmetics=$15::jsonb,"+
  "enabled_enemy_cosmetics=$16::jsonb,unopened_gifts=$17,next_gift_threshold=$18,double_damage_charges=$19,advent_claimed_days=$20::jsonb,"+
  "daily_challenges=$21::jsonb,daily_mystery_claimed=$22,last_daily_reset=$23,daily_streak=$24,last_streak_date=$25,streak_claimed_today=$26,"+
- "unlocked_badges=$27::jsonb,equipped_badge_id=$28,daily_grinch_completed_date=$29,counterattack_wins=$30,total_matches_played=$31,updated_at=NOW() WHERE user_id=$1";
+ "unlocked_badges=$27::jsonb,equipped_badge_id=$28,daily_grinch_completed_date=$29,counterattack_wins=$30,total_matches_played=$31,unlocked_rank_frames=$32::jsonb,equipped_rank_frame=$33,updated_at=NOW() WHERE user_id=$1";
  await sql(env,q,[id,avatar,p.chocolateCoins,p.xp,p.totalPoints,p.highestCampaignLevel,JSON.stringify(p.levelStars||{}),JSON.stringify(p.claimedWorldChests||[]),
  !!p.infiniteUnlocked,JSON.stringify(p.skillRanks),JSON.stringify(p.unlockedCookies),p.equippedLegendaryId,JSON.stringify(p.unlockedElfSkins),
  p.equippedElfSkin,JSON.stringify(p.unlockedEnemyCosmetics||[]),JSON.stringify(p.enabledEnemyCosmetics||[]),p.unopenedGifts,p.nextGiftThreshold,
  p.doubleDamageCharges,JSON.stringify(p.adventClaimedDays),JSON.stringify(p.dailyChallenges),!!p.dailyMysteryClaimed,p.lastDailyReset,
  Math.max(1,Math.floor(p.dailyStreak||1)),p.lastStreakDate||todayKey(),!!p.streakClaimedToday,JSON.stringify(unlocked),
- unlocked.includes(badgeId)?badgeId:"",p.dailyGrinchCompletedDate||"",p.counterattackWins||0,p.totalMatchesPlayed||0]);
+ unlocked.includes(badgeId)?badgeId:"",p.dailyGrinchCompletedDate||"",p.counterattackWins||0,p.totalMatchesPlayed||0,JSON.stringify(Array.isArray(p.unlockedRankFrames)?p.unlockedRankFrames:[]),Array.isArray(p.unlockedRankFrames)&&p.unlockedRankFrames.includes(p.equippedRankFrame)?p.equippedRankFrame:""]);
+}
+async function awardTopThreeRankFrames(env) {
+ const top=await sql(env,"WITH best AS (SELECT user_id,MAX(score) AS best_score FROM public.leaderboard_scores GROUP BY user_id), ranked AS (SELECT user_id,row_number() OVER (ORDER BY best_score DESC,user_id ASC) AS place FROM best) SELECT user_id,place FROM ranked WHERE place<=3 ORDER BY place");
+ const frames=["gold","silver","bronze"];
+ for(const row of top){
+  const frame=frames[Number(row.place)-1];
+  await sql(env,"UPDATE public.game_profiles SET unlocked_rank_frames=CASE WHEN unlocked_rank_frames ? $2 THEN unlocked_rank_frames ELSE unlocked_rank_frames || to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=NOW() WHERE user_id=$1",[Number(row.user_id),frame]);
+ }
 }
 async function recordScore(env,id,b) {
  const mode=typeof b.modeLabel==="string"?b.modeLabel:"",score=b.score,wave=b.wave;
@@ -253,6 +267,7 @@ async function recordScore(env,id,b) {
   const rows=await sql(env,"SELECT u.display_name,g.avatar_id,g.equipped_badge_id,g.unlocked_badges FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
   if(rows.length){const p=rows[0],unlocked=parseJson(p.unlocked_badges,[]),badge=unlocked.includes(p.equipped_badge_id)?(BADGES[p.equipped_badge_id]||""):"";
    await sql(env,"INSERT INTO public.leaderboard_scores(user_id,player_name,avatar_id,badge_title,mode_label,score,wave) VALUES($1,$2,$3,$4,$5,$6,$7)",[id,p.display_name||"Guardián",p.avatar_id||"elf",badge,mode.slice(0,60),Math.floor(score),Math.floor(wave)]);
+   await awardTopThreeRankFrames(env);
   }
  }
  return getLeaderboards(env,id);

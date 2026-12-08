@@ -93,7 +93,7 @@ function resetTable(game) {
  if(game==="dragon")return "community.dragon_password_resets";
  throw new Error("game_not_supported");
 }
-function accountEmailValid(value){return typeof value==="string"&&value.length<=254&&/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(value);}
+function accountEmailValid(value){return typeof value==="string"&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);}
 function accountEmailConfigured(env){return Boolean(env.RESEND_API_KEY&&env.EMAIL_FROM);}
 async function accountTokenHash(token){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))));}
 async function sendAccountResetEmail(env,game,email,token){

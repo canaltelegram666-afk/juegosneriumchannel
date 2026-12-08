@@ -11,23 +11,26 @@ Rutas:
 - `/mascota/` — Dragón del Grupo
 - `/cookie-defense/` — Cookie Defense
 
-## Activación inicial
+## Fuente de NERIUM
 
-1. Fusiona la rama de migración en `main`.
-2. En el repositorio de GitHub, abre **Settings → Pages**.
-3. En **Build and deployment**, selecciona **GitHub Actions** como fuente.
-4. El workflow `.github/workflows/deploy-pages.yml` publicará el sitio en cada push a `main`.
+La versión maestra es el contenido de `firebase-site` del ZIP V6 original. Para no reconstruir ni sustituir sus funciones, el workflow lo extrae desde:
 
-## API de Cookie Defense
+`migration-source/nerium-v6.tar.xz`
 
-La web estática se comunica con el Worker:
+El script `scripts/build-pages.mjs` conserva los HTML y el helper compartido del ZIP y solo cambia los enlaces de regreso al menú para que funcionen bajo el subdirectorio de GitHub Pages.
 
-`https://cookie-defense-api.canaltelegram666.workers.dev`
+## Activación
 
-Antes de probar el registro o el inicio de sesión, añade en Cloudflare los secretos `DATABASE_URL` y `SESSION_SECRET`, siguiendo `cloudflare/cookie-defense-api/README.md`.
+1. Fusiona la rama de migración en `main` después de que pasen las comprobaciones.
+2. En **Settings → Pages**, selecciona **GitHub Actions** como fuente.
+3. El workflow publicará el sitio en cada push a `main`.
 
-Las credenciales de Neon no se incluyen en el código ni en GitHub.
+## Datos y autenticación
 
-## Nota sobre el alojamiento
+- GitHub Pages solo sirve archivos estáticos.
+- Flor y Dragón siguen llamando a sus Workers originales de Cloudflare. No se cambian sus endpoints, secretos ni bases de datos.
+- Cookie Defense se sirve desde `/cookie-defense/` y llama a `cookie-defense-api.canaltelegram666.workers.dev`.
+- El progreso y las cuentas de Cookie Defense se guardan en Neon mediante ese Worker. Google/Firebase se conserva únicamente como proveedor de inicio de sesión si el jugador elige Google; no se usa Firebase Hosting.
+- Las credenciales privadas no se incluyen en el repositorio.
 
-GitHub Pages sirve los archivos estáticos. No ejecuta `server.ts`, funciones de Netlify ni código de servidor. El registro, las sesiones, los perfiles y las clasificaciones se procesan en Cloudflare Worker; los datos se guardan en Neon.
+Antes de probar el registro de Cookie Defense, configura en Cloudflare los secretos `DATABASE_URL` y `SESSION_SECRET` para el Worker.

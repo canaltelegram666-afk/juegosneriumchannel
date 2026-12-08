@@ -77,6 +77,12 @@ jobs:
           grep -q 'En mantenimiento' _site/flor/index.html
           grep -q 'Código personal de recuperación' _site/mascota/index.html
           grep -q 'Código personal de recuperación' _site/flor/index.html
+          grep -q 'id="dragonRecoveryPanel"' _site/mascota/index.html
+          grep -q 'id="dragonRecoverPassword"' _site/mascota/index.html
+          grep -q 'id="florRecoveryPanel"' _site/flor/index.html
+          grep -q 'id="florRecover"' _site/flor/index.html
+          grep -q 'recoverPassword' _site/shared/nerium-api.js
+          ! grep -qi 'correo electrónico' _site/shared/nerium-api.js
           ! grep -qi 'correo electrónico' _site/mascota/index.html
           ! grep -qi 'correo electrónico' _site/flor/index.html
           grep -q 'Ajustes de perfil' _site/mascota/index.html

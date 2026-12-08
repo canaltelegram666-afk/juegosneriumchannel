@@ -14,7 +14,7 @@ La aplicación React/Vite se compila durante GitHub Actions. El navegador no rec
 - **Cloudflare Worker (`cookie-defense-api`):** API de registro, inicio de sesión, perfiles y clasificaciones.
 - **Neon PostgreSQL:** almacena cuentas, hashes de contraseñas, progreso y puntuaciones.
 - **Sesión de usuario/contraseña:** el token de la API se mantiene en memoria JavaScript y no se guarda en `localStorage` ni `sessionStorage`. Al recargar la página, el jugador debe iniciar sesión de nuevo. La sesión de Google puede restaurarse mediante Firebase Authentication.
-- **Contraseñas:** PBKDF2-SHA-256 con salt aleatorio. Nunca se guardan en texto legible.
+- **Contraseñas:** scrypt (Node.js crypto) con salt aleatorio. Nunca se guardan en texto legible.
 
 ## Endpoints
 

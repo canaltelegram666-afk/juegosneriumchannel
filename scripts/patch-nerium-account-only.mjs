@@ -31,7 +31,7 @@ put('flor/index.html',`<!doctype html>
 <h2>👤 Mi cuenta</h2>
 <p class="accountNote">El juego sigue en mantenimiento. Mientras tanto puedes entrar y administrar tu perfil.</p>
 <div id="florAuth">
-<label for="florUser">Nombre de usuario</label><input id="florUser" maxlength="24" autocomplete="username" placeholder="Tu usuario">
+<label for="florUser">Usuario o correo electrónico</label><input id="florUser" maxlength="254" autocomplete="username" placeholder="Tu usuario o correo">
 <label for="florEmail">Correo electrónico (para registro y recuperación)</label><input id="florEmail" type="email" autocomplete="email" placeholder="tu@correo.com">
 <label for="florPassword">Contraseña</label><input id="florPassword" type="password" autocomplete="current-password" placeholder="Mínimo 8 caracteres">
 <div class="accountActions"><button id="florLogin" type="button">Iniciar sesión</button><button id="florRegister" type="button">Crear cuenta</button></div>

@@ -152,7 +152,7 @@ async function registerUser(env,b) {
  const rows=await sql(env,q,["local:"+normalized,normalized,username,hashPassword(password)]);
  if(!rows.length)return{status:409,data:{error:"Ese nombre de usuario ya está registrado."}};
  await ensureProfileRow(env,Number(rows[0].id));
- return{status:201,data:{token:await createLocalToken(rows[0],env),profile:await getFullProfile(env,Number(rows[0].id)),username:rows[0].display_name}};
+ return{status:201,data:{token:await createLocalToken(rows[0],env),profile:await getFullProfile(env,Number(rows[0].id)),username:rows[0].username}};
 }
 async function loginUser(env,b) {
  const username=typeof b.username==="string"?b.username.trim().toLowerCase():"",password=typeof b.password==="string"?b.password:"";
@@ -160,27 +160,64 @@ async function loginUser(env,b) {
  const rows=await sql(env,"SELECT id,uid,username,display_name,password_hash FROM public.users WHERE username=$1 LIMIT 1",[username]),user=rows[0];
  if(!user||!user.password_hash||!verifyPassword(password,user.password_hash))return{status:401,data:{error:"Usuario o contraseña incorrectos."}};
  await ensureProfileRow(env,Number(user.id));
- return{status:200,data:{token:await createLocalToken(user,env),profile:await getFullProfile(env,Number(user.id)),username:user.display_name}};
+ return{status:200,data:{token:await createLocalToken(user,env),profile:await getFullProfile(env,Number(user.id)),username:user.username}};
 }
 function boardRow(r,uid) {
- return{id:"db_"+r.id,playerName:r.player_name,avatarId:r.avatar_id||"elf",badgeTitle:r.badge_title||"",modeLabel:r.mode_label,score:Number(r.score),wave:Number(r.wave),isPlayer:uid!==undefined&&Number(r.user_id)===Number(uid),dateLabel:new Date(r.created_at).toLocaleDateString("es-ES",{month:"short",day:"numeric"})};
+ return{id:"db_"+r.id,playerName:r.player_name,avatarId:r.avatar_id||"elf",avatarDataUrl:r.avatar_data_url||"",badgeTitle:r.badge_title||"",modeLabel:r.mode_label,score:Number(r.score),wave:Number(r.wave),isPlayer:uid!==undefined&&Number(r.user_id)===Number(uid),dateLabel:new Date(r.created_at).toLocaleDateString("es-ES",{month:"short",day:"numeric"})};
 }
 function mergeSeed(live,seed){return[...live,...seed].sort((a,b)=>b.score-a.score).slice(0,10);}
 async function getLeaderboards(env,uid) {
- const g=await sql(env,"SELECT id,user_id,player_name,avatar_id,badge_title,mode_label,score,wave,created_at FROM public.leaderboard_scores ORDER BY score DESC LIMIT 10");
- const w=await sql(env,"SELECT id,user_id,player_name,avatar_id,badge_title,mode_label,score,wave,created_at FROM public.leaderboard_scores WHERE created_at >= $1 ORDER BY score DESC LIMIT 10",[startOfUtcWeek()]);
+ const g=await sql(env,"SELECT id,user_id,player_name,avatar_id,avatar_data_url,badge_title,mode_label,score,wave,created_at FROM public.leaderboard_scores ORDER BY score DESC LIMIT 10");
+ const w=await sql(env,"SELECT id,user_id,player_name,avatar_id,avatar_data_url,badge_title,mode_label,score,wave,created_at FROM public.leaderboard_scores WHERE created_at >= $1 ORDER BY score DESC LIMIT 10",[startOfUtcWeek()]);
  return{global:mergeSeed(g.map(r=>boardRow(r,uid)),GLOBAL_SEED),weekly:mergeSeed(w.map(r=>boardRow(r,uid)),WEEKLY_SEED)};
+}
+function validAvatarDataUrl(value) {
+ return value === undefined || value === null || value === "" ||
+  (typeof value === "string" && value.length <= 200000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value));
+}
+async function getAccountSettings(env,id) {
+ const rows=await sql(env,"SELECT u.username,u.display_name,u.avatar_data_url,u.password_hash,g.avatar_id FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
+ if(!rows.length)throw new Error("Usuario no encontrado");
+ const r=rows[0];
+ return {username:r.username,displayName:r.display_name,avatarId:r.avatar_id||"elf",avatarDataUrl:r.avatar_data_url||"",hasPassword:!!r.password_hash};
+}
+async function updateAccountSettings(env,id,b) {
+ const displayName=String(b.displayName||"").trim().slice(0,24);
+ const avatarId=String(b.avatarId||"elf");
+ const avatarDataUrl=b.avatarDataUrl===undefined?null:b.avatarDataUrl;
+ if(displayName.length<2||displayName.length>24||!AVATARS.includes(avatarId)||!validAvatarDataUrl(avatarDataUrl)) {
+  return {status:400,data:{error:"Datos de perfil no válidos."}};
+ }
+ await sql(env,"UPDATE public.users SET display_name=$2,avatar_data_url=COALESCE($3,avatar_data_url) WHERE id=$1",[id,displayName,avatarDataUrl]);
+ await sql(env,"UPDATE public.game_profiles SET avatar_id=$2,updated_at=NOW() WHERE user_id=$1",[id,avatarId]);
+ await sql(env,"UPDATE public.leaderboard_scores SET player_name=$2,avatar_id=$3,avatar_data_url=COALESCE($4,avatar_data_url) WHERE user_id=$1",[id,displayName,avatarId,avatarDataUrl]);
+ return {status:200,data:{ok:true,settings:await getAccountSettings(env,id)}};
+}
+async function changeAccountPassword(env,user,b) {
+ const newPassword=typeof b.newPassword==="string"?b.newPassword:"";
+ const currentPassword=typeof b.currentPassword==="string"?b.currentPassword:"";
+ if(newPassword.length<6||newPassword.length>128)return {status:400,data:{error:"La nueva contraseña debe tener entre 6 y 128 caracteres."}};
+ const rows=await sql(env,"SELECT password_hash FROM public.users WHERE id=$1 LIMIT 1",[user.userId]);
+ if(!rows.length)return {status:404,data:{error:"Usuario no encontrado."}};
+ const stored=rows[0].password_hash;
+ if(stored) {
+  if(!currentPassword||!verifyPassword(currentPassword,stored))return {status:401,data:{error:"La contraseña actual no es correcta."}};
+ } else if(user.kind!=="firebase") {
+  return {status:401,data:{error:"No se pudo verificar la cuenta."}};
+ }
+ await sql(env,"UPDATE public.users SET password_hash=$2 WHERE id=$1",[user.userId,hashPassword(newPassword)]);
+ return {status:200,data:{ok:true}};
 }
 async function getFullProfile(env,id) {
  await ensureProfileRow(env,id);
- const rows=await sql(env,"SELECT u.display_name,gp.* FROM public.users u JOIN public.game_profiles gp ON gp.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
+ const rows=await sql(env,"SELECT u.display_name,u.avatar_data_url,gp.* FROM public.users u JOIN public.game_profiles gp ON gp.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
  if(!rows.length)throw new Error("Usuario no encontrado");
  const r=rows[0],today=todayKey(),newDay=r.last_daily_reset!==today;
  let dailyStreak=Number(r.daily_streak||1),lastStreakDate=r.last_streak_date||today,streakClaimedToday=!!r.streak_claimed_today;
  if(r.last_streak_date&&r.last_streak_date!==today){dailyStreak=r.last_streak_date===yesterdayKey()?Math.max(1,dailyStreak+1):1;lastStreakDate=today;streakClaimedToday=false;}
  const boards=await getLeaderboards(env,id);
  return{
-  playerName:r.display_name,avatarId:r.avatar_id||"elf",chocolateCoins:Number(r.chocolate_coins),xp:Number(r.xp),totalPoints:Number(r.total_points),
+  playerName:r.display_name,avatarId:r.avatar_id||"elf",avatarDataUrl:r.avatar_data_url||"",chocolateCoins:Number(r.chocolate_coins),xp:Number(r.xp),totalPoints:Number(r.total_points),
   highestCampaignLevel:Number(r.highest_campaign_level),levelStars:parseJson(r.level_stars,{}),claimedWorldChests:parseJson(r.claimed_world_chests,[]),
   infiniteUnlocked:!!r.infinite_unlocked,skillRanks:parseJson(r.skill_ranks,{speed:0,damage:0,economy:0,magic:0}),
   unlockedCookies:parseJson(r.unlocked_cookies,["cookie_rainbow","cookie_giant"]),equippedLegendaryId:r.equipped_legendary_id||"cookie_rainbow",
@@ -194,7 +231,7 @@ async function getFullProfile(env,id) {
  };
 }
 function validProfile(p) {
- return!!p&&typeof p.playerName==="string"&&p.playerName.trim().length>=2&&p.playerName.trim().length<=24&&AVATARS.includes(p.avatarId)&&
+ return!!p&&typeof p.playerName==="string"&&p.playerName.trim().length>=2&&p.playerName.trim().length<=24&&AVATARS.includes(p.avatarId)&&validAvatarDataUrl(p.avatarDataUrl)&&
  Number.isFinite(p.chocolateCoins)&&p.chocolateCoins>=0&&Number.isFinite(p.xp)&&p.xp>=0&&Number.isFinite(p.totalPoints)&&p.totalPoints>=0&&
  Number.isFinite(p.highestCampaignLevel)&&p.highestCampaignLevel>=1&&p.highestCampaignLevel<=50&&Array.isArray(p.unlockedCookies)&&
  Array.isArray(p.unlockedElfSkins)&&Array.isArray(p.adventClaimedDays)&&Array.isArray(p.dailyChallenges)&&typeof p.skillRanks==="object"&&p.skillRanks!==null&&
@@ -207,8 +244,8 @@ async function saveFullProfile(env,id,p) {
  const name=(p.playerName||"Guardián").trim().slice(0,24)||"Guardián",avatar=p.avatarId||"elf";
  const unlocked=Array.isArray(p.unlockedBadges)?p.unlockedBadges:[],badgeId=typeof p.equippedBadgeId==="string"?p.equippedBadgeId:"";
  const badgeTitle=unlocked.includes(badgeId)?(BADGES[badgeId]||""):"";
- await sql(env,"UPDATE public.users SET display_name=$2 WHERE id=$1",[id,name]);
- await sql(env,"UPDATE public.leaderboard_scores SET player_name=$2,avatar_id=$3,badge_title=$4 WHERE user_id=$1",[id,name,avatar,badgeTitle]);
+ await sql(env,"UPDATE public.users SET display_name=$2,avatar_data_url=COALESCE($3,avatar_data_url) WHERE id=$1",[id,name,typeof p.avatarDataUrl==="string"?p.avatarDataUrl:null]);
+ await sql(env,"UPDATE public.leaderboard_scores SET player_name=$2,avatar_id=$3,badge_title=$4,avatar_data_url=COALESCE($5,avatar_data_url) WHERE user_id=$1",[id,name,avatar,badgeTitle,typeof p.avatarDataUrl==="string"?p.avatarDataUrl:null]);
  const q="UPDATE public.game_profiles SET avatar_id=$2,chocolate_coins=$3,xp=$4,total_points=$5,highest_campaign_level=$6,"+
  "level_stars=$7::jsonb,claimed_world_chests=$8::jsonb,infinite_unlocked=$9,skill_ranks=$10::jsonb,unlocked_cookies=$11::jsonb,"+
  "equipped_legendary_id=$12,unlocked_elf_skins=$13::jsonb,equipped_elf_skin=$14,unlocked_enemy_cosmetics=$15::jsonb,"+
@@ -226,9 +263,9 @@ async function recordScore(env,id,b) {
  const mode=typeof b.modeLabel==="string"?b.modeLabel:"",score=b.score,wave=b.wave;
  if(!mode||typeof score!=="number"||!Number.isFinite(score)||typeof wave!=="number"||!Number.isFinite(wave)||score<0||wave<1)return null;
  if(score>0){
-  const rows=await sql(env,"SELECT u.display_name,g.avatar_id,g.equipped_badge_id,g.unlocked_badges FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
+  const rows=await sql(env,"SELECT u.display_name,u.avatar_data_url,g.avatar_id,g.equipped_badge_id,g.unlocked_badges FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
   if(rows.length){const p=rows[0],unlocked=parseJson(p.unlocked_badges,[]),badge=unlocked.includes(p.equipped_badge_id)?(BADGES[p.equipped_badge_id]||""):"";
-   await sql(env,"INSERT INTO public.leaderboard_scores(user_id,player_name,avatar_id,badge_title,mode_label,score,wave) VALUES($1,$2,$3,$4,$5,$6,$7)",[id,p.display_name||"Guardián",p.avatar_id||"elf",badge,mode.slice(0,60),Math.floor(score),Math.floor(wave)]);
+   await sql(env,"INSERT INTO public.leaderboard_scores(user_id,player_name,avatar_id,avatar_data_url,badge_title,mode_label,score,wave) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[id,p.display_name||"Guardián",p.avatar_id||"elf",p.avatar_data_url||"",badge,mode.slice(0,60),Math.floor(score),Math.floor(wave)]);
   }
  }
  return getLeaderboards(env,id);
@@ -251,6 +288,9 @@ async function handle(req,env) {
    return response({profile:await getFullProfile(env,user.userId),username:user.displayName},200,origin);
   }
   if(req.method==="POST"&&url.pathname==="/api/auth/logout")return response({ok:true},200,origin);
+  if(req.method==="GET"&&url.pathname==="/api/account/settings"){const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);return response({settings:await getAccountSettings(env,user.userId)},200,origin);}
+  if(req.method==="PUT"&&url.pathname==="/api/account/settings"){const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);const result=await updateAccountSettings(env,user.userId,await readBody(req));return response(result.data,result.status,origin);}
+  if(req.method==="POST"&&url.pathname==="/api/auth/password"){const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);const result=await changeAccountPassword(env,user,await readBody(req));return response(result.data,result.status,origin);}
   if(req.method==="GET"&&url.pathname==="/api/profile"){
    const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);
    return response({profile:await getFullProfile(env,user.userId)},200,origin);

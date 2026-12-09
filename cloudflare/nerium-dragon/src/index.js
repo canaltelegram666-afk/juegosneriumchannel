@@ -87,7 +87,7 @@ async function accountRegister(env,game,body) {
  const rows=await sql(env).query("WITH created AS (INSERT INTO "+accountTable(game)+" (username,display_name,password_hash,avatar_id,avatar_data_url) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url), recovery AS (INSERT INTO "+recoveryTable(game)+" (account_id,code_hash) SELECT id,$6 FROM created RETURNING account_id) SELECT c.* FROM created c JOIN recovery r ON r.account_id=c.id",[username,displayName,passwordHash,avatarId,avatarDataUrl,recoveryHash]);
  if(!rows.length)return json({ok:false,error:"username_taken"},409);
  const row=rows[0],id=Number(row.game_user_id);
- try{if(game==="flor")await rpc(env,"flor_register_user",{p_telegram_id:id,p_username:null,p_first_name:displayName,p_last_name:"",p_photo_url:""});else await rpc(env,"register_telegram_user",{p_telegram_id:id,p_username:null,p_first_name:displayName,p_last_name:"",p_photo_url:""});}
+ try{if(game==="flor")await rpc(env,"flor_register_user",{p_telegram_id:id,p_username:null,p_first_name:displayName,p_last_name:"",p_photo_url:""});}
  catch(error){await sql(env).query("DELETE FROM "+accountTable(game)+" WHERE id=$1",[row.id]);throw error;}
  const session=await signGameAccountSession(row,game,env);
  return json({ok:true,session,recoveryCode,user:{id,username,first_name:displayName,last_name:"",photo_url:avatarDataUrl,is_account:true,avatar_id:avatarId,avatar_data_url:avatarDataUrl}},201);

@@ -253,6 +253,277 @@ writeFileSync(arenaFile, arenaSource);
 console.log('[NERIUM] Crystal memory challenge eased: shorter sequences, fewer colors and slower flashes.');
 console.log('[NERIUM] Rune hunt now keeps all target runes in one static panel and marks each found position.');
 
+const gameDataFile = path.join(app, 'src/data/gameData.ts');
+let gameDataSource = readFileSync(gameDataFile, 'utf8');
+gameDataSource = replaceExact(
+  gameDataSource,
+  "export function utcDateKey(date = new Date()): string {\n  return date.toISOString().slice(0, 10);\n}\n",
+  "export function utcDateKey(date = new Date()): string {\n  return date.toISOString().slice(0, 10);\n}\n\nexport function utcWeekStartKey(date = new Date()): string {\n  const daysSinceMonday = (date.getUTCDay() + 6) % 7;\n  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - daysSinceMonday)).toISOString().slice(0, 10);\n}\n",
+  1,
+  'UTC weekly window helper'
+);
+writeFileSync(gameDataFile, gameDataSource);
+
+const typesFile = path.join(app, 'src/types/game.ts');
+let typesSource = readFileSync(typesFile, 'utf8');
+typesSource = replaceExact(
+  typesSource,
+  '  weeklyPoints: number;\n  groupBonusTotal: number;',
+  '  weeklyPoints: number;\n  weeklyWindowUtcStart: string;\n  groupBonusTotal: number;',
+  1,
+  'weekly window GameState field'
+);
+writeFileSync(typesFile, typesSource);
+
+const syncFile = path.join(app, 'src/utils/neriumSync.ts');
+let syncSource = readFileSync(syncFile, 'utf8');
+const groupTotalFunction = [
+  'export async function fetchNeriumGroupTotal(): Promise<number | null> {',
+  '  try {',
+  "    const data = await post('/api/game', { game: 'dragon', action: 'leaderboard', offset: 0 });",
+  '    if (!data?.ok) return null;',
+  '    const total = Number(data.total_points);',
+  '    return Number.isFinite(total) && total >= 0 ? total : null;',
+  '  } catch {',
+  '    return null;',
+  '  }',
+  '}',
+  '',
+].join(String.fromCharCode(10));
+syncSource = replaceExact(
+  syncSource,
+  'export async function fetchNeriumLeaderboard()',
+  groupTotalFunction + 'export async function fetchNeriumLeaderboard()',
+  1,
+  'group total API helper insertion'
+);
+writeFileSync(syncFile, syncSource);
+
+const appFile = path.join(app, 'src/App.tsx');
+let appSource = readFileSync(appFile, 'utf8');
+appSource = replaceExact(
+  appSource,
+  "import { clearDragonSession, fetchNeriumLeaderboard, getDragonSession, saveNeriumGameState, syncNeriumProfile } from './utils/neriumSync';",
+  "import { clearDragonSession, fetchNeriumGroupTotal, fetchNeriumLeaderboard, getDragonSession, saveNeriumGameState, syncNeriumProfile } from './utils/neriumSync';",
+  1,
+  'group total import'
+);
+appSource = replaceExact(
+  appSource,
+  '  utcDateKey,\n',
+  '  utcDateKey,\n  utcWeekStartKey,\n',
+  1,
+  'weekly UTC helper import'
+);
+appSource = replaceExact(
+  appSource,
+  '  const today = utcDateKey();',
+  '  const today = utcDateKey();\n  const weekStart = utcWeekStartKey();',
+  1,
+  'initial state UTC week'
+);
+appSource = replaceExact(
+  appSource,
+  '    const today = utcDateKey();',
+  '    const today = utcDateKey();\n    const weekStart = utcWeekStartKey();',
+  1,
+  'local load UTC week'
+);
+appSource = replaceExact(
+  appSource,
+  '    weeklyPoints: 120,\n    groupBonusTotal: 1850,',
+  '    weeklyPoints: 120,\n    weeklyWindowUtcStart: weekStart,\n    groupBonusTotal: 0,',
+  1,
+  'initial weekly score and remove fixed group bonus'
+);
+appSource = replaceExact(
+  appSource,
+  '      ...parsed,\n      accountCreated: hasSession,',
+  "      ...parsed,\n      weeklyPoints: parsed.weeklyWindowUtcStart && parsed.weeklyWindowUtcStart !== weekStart ? 0 : Number(parsed.weeklyPoints ?? base.weeklyPoints),\n      weeklyWindowUtcStart: weekStart,\n      groupBonusTotal: 0,\n      accountCreated: hasSession,",
+  1,
+  'preserve current week and normalize old saved state'
+);
+appSource = replaceExact(
+  appSource,
+  '  const [state, setState] = useState<GameState>(() => loadState());\n  const [activeGame, setActiveGame] = useState<MinigameId | null>(\'quiz\');',
+  "  const [state, setState] = useState<GameState>(() => loadState());\n  const [activeGame, setActiveGame] = useState<MinigameId | null>('quiz');\n  const [groupTotalPoints, setGroupTotalPoints] = useState<number | null>(null);\n\n  useEffect(() => {\n    const refreshUtcWindows = () => {\n      const today = utcDateKey();\n      const weekStart = utcWeekStartKey();\n      setState((prev) => {\n        const minigames = { ...prev.minigames };\n        let minigamesChanged = false;\n        (Object.keys(minigames) as MinigameId[]).forEach((key) => {\n          const progress = minigames[key];\n          if (progress.dailyWindowUtcDay !== today) {\n            minigames[key] = { ...progress, dailyLevel: 1, dailyWindowUtcDay: today };\n            minigamesChanged = true;\n          }\n        });\n        const dailyMissions = prev.dailyMissions.date === today\n          ? prev.dailyMissions\n          : { date: today, minigamesWonToday: 0, duelsWonToday: 0, actionsDoneToday: 0, maxComboToday: 0, claimedIds: [] };\n        const weeklyChanged = prev.weeklyWindowUtcStart !== weekStart;\n        if (!minigamesChanged && dailyMissions === prev.dailyMissions && !weeklyChanged) return prev;\n        return {\n          ...prev,\n          minigames,\n          dailyMissions,\n          weeklyPoints: weeklyChanged ? 0 : prev.weeklyPoints,\n          weeklyWindowUtcStart: weekStart,\n        };\n      });\n    };\n    refreshUtcWindows();\n    const interval = window.setInterval(refreshUtcWindows, 15000);\n    return () => window.clearInterval(interval);\n  }, []);",
+  1,
+  'live daily and weekly UTC reset'
+);
+appSource = replaceExact(
+  appSource,
+  '  const todayEvent = useMemo(() => getTodayEvent(), []);',
+  "  const todayEvent = useMemo(() => getTodayEvent(), []);\n\n  useEffect(() => {\n    if (gameMode === 'daily' && activeGame && state.minigames[activeGame].dailyLevel > 7) {\n      setActiveGame(null);\n    }\n  }, [gameMode, activeGame, state.minigames]);",
+  1,
+  'close completed daily minigame'
+);
+appSource = replaceExact(
+  appSource,
+  "      const remoteBoard = await fetchNeriumLeaderboard();\n      const remoteProfile = await syncNeriumProfile();",
+  "      const remoteBoard = await fetchNeriumLeaderboard();\n      const groupTotal = await fetchNeriumGroupTotal();\n      const remoteProfile = await syncNeriumProfile();",
+  1,
+  'fetch live group total'
+);
+appSource = replaceExact(
+  appSource,
+  '      setState((prev) => ({ ...prev, accountCreated: false, neriumConnected: false, rivals: [] }));\n      return () => { active = false; };',
+  '      setGroupTotalPoints(null);\n      setState((prev) => ({ ...prev, accountCreated: false, neriumConnected: false, rivals: [] }));\n      return () => { active = false; };',
+  1,
+  'clear group total without session'
+);
+appSource = replaceExact(
+  appSource,
+  '      if (!active) return;\n\n      if (!remoteProfile.ok || !remoteProfile.account) {',
+  '      if (!active) return;\n      setGroupTotalPoints(groupTotal);\n\n      if (!remoteProfile.ok || !remoteProfile.account) {',
+  1,
+  'apply group total after remote load'
+);
+appSource = replaceExact(
+  appSource,
+  '        clearDragonSession();\n        setAccountSessionReady(false);',
+  '        clearDragonSession();\n        setGroupTotalPoints(null);\n        setAccountSessionReady(false);',
+  1,
+  'clear group total on invalid session'
+);
+appSource = replaceExact(
+  appSource,
+  '      const account = remoteProfile.account;\n      const mergedState: GameState = {',
+  "      const account = remoteProfile.account;\n      const today = utcDateKey();\n      const weekStart = utcWeekStartKey();\n      const mergedMinigames = { ...state.minigames, ...(remoteProfile.state?.minigames || {}) };\n      (Object.keys(mergedMinigames) as MinigameId[]).forEach((key) => {\n        const progress = mergedMinigames[key];\n        if (progress.dailyWindowUtcDay !== today) {\n          mergedMinigames[key] = { ...progress, dailyLevel: 1, dailyWindowUtcDay: today };\n        }\n      });\n      const mergedState: GameState = {",
+  1,
+  'normalize remote daily minigame progress'
+);
+appSource = replaceExact(
+  appSource,
+  '        ...(remoteProfile.state || {}),\n        accountCreated: true,',
+  "        ...(remoteProfile.state || {}),\n        weeklyPoints: remoteProfile.state?.weeklyWindowUtcStart && remoteProfile.state.weeklyWindowUtcStart !== weekStart ? 0 : Number(remoteProfile.state?.weeklyPoints ?? state.weeklyPoints),\n        weeklyWindowUtcStart: weekStart,\n        groupBonusTotal: 0,\n        minigames: mergedMinigames,\n        dailyMissions: remoteProfile.state?.dailyMissions?.date === today ? remoteProfile.state.dailyMissions : state.dailyMissions,\n        accountCreated: true,",
+  1,
+  'normalize remote weekly state and group total'
+);
+appSource = replaceExact(
+  appSource,
+  '    fetchNeriumLeaderboard().then((board) => {\n      if (!active || !board) return;\n      setState((prev) => {\n        if (JSON.stringify(prev.rivals) === JSON.stringify(board)) return prev;\n        return { ...prev, rivals: board };\n      });\n    });',
+  "    Promise.all([fetchNeriumLeaderboard(), fetchNeriumGroupTotal()]).then(([board, groupTotal]) => {\n      if (!active) return;\n      if (groupTotal !== null) setGroupTotalPoints(groupTotal);\n      if (!board) return;\n      setState((prev) => {\n        if (JSON.stringify(prev.rivals) === JSON.stringify(board)) return prev;\n        return { ...prev, rivals: board };\n      });\n    });",
+  1,
+  'refresh leaderboard and aggregate total'
+);
+appSource = replaceExact(
+  appSource,
+  '  const totalGroupXp = state.groupBonusTotal + state.points;\n  const league = useMemo(() => getLeagueForXp(state.points), [state.points]);',
+  '  const totalGroupXp = groupTotalPoints ?? state.points;\n  const league = useMemo(() => getLeagueForXp(state.weeklyPoints), [state.weeklyPoints]);',
+  1,
+  'weekly league and live group XP total'
+);
+appSource = replaceExact(
+  appSource,
+  '                const dailyDone = prog.dailyLevel > 7;\n                const isSelected = activeGame === gameId;',
+  '                const dailyDone = prog.dailyLevel > 7;\n                const isLocked = gameMode === \\'daily\\' && dailyDone;\n                const isSelected = activeGame === gameId && !isLocked;',
+  1,
+  'daily minigame locked state'
+);
+appSource = replaceExact(
+  appSource,
+  "                    className={\`flex flex-col justify-between rounded-xl border p-4 transition-colors \${\n                      isSelected\n                        ? 'border-[#E62E3D] bg-[#211015]'\n                        : 'border-[#341A20] bg-[#160E11]'\n                    }\`}",
+  "                    className={isLocked ? 'flex flex-col justify-between rounded-xl border border-[#241418] bg-[#0F0A0C] p-4 opacity-60' : isSelected ? 'flex flex-col justify-between rounded-xl border border-[#E62E3D] bg-[#211015] p-4 transition-colors' : 'flex flex-col justify-between rounded-xl border border-[#341A20] bg-[#160E11] p-4 transition-colors'}",
+  1,
+  'locked daily minigame card style'
+);
+appSource = replaceExact(
+  appSource,
+  '                      <button\n                        type="button"\n                        onClick={() => setActiveGame(gameId)}\n                        className="rounded-lg bg-[#E62E3D] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#F43F5E]"\n                      >\n                        {isSelected ? \\'En juego\\' : \\'Jugar\\'}',
+  "                      <button\n                        type=\"button\"\n                        disabled={isLocked}\n                        onClick={() => setActiveGame(gameId)}\n                        className={isLocked ? 'rounded-lg bg-[#2D2225] px-3.5 py-1.5 text-xs font-bold text-[#9A8C90] cursor-not-allowed' : 'rounded-lg bg-[#E62E3D] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#F43F5E]'}\n                      >\n                        {isLocked ? '🔒 Completado' : isSelected ? 'En juego' : 'Jugar'}",
+  1,
+  'disable completed daily minigame button'
+);
+appSource = replaceExact(
+  appSource,
+  '              playerXp={state.points}\n              combo={state.combo}',
+  '              playerXp={state.weeklyPoints}\n              auraUnlockXp={state.points}\n              combo={state.combo}',
+  1,
+  'weekly league and permanent aura unlock progress'
+);
+appSource = replaceExact(
+  appSource,
+  '              {totalGroupXp} XP',
+  "              {groupTotalPoints === null ? '—' : groupTotalPoints.toLocaleString('es-ES') + ' XP'}",
+  1,
+  'accurate live group total display'
+);
+appSource = replaceExact(
+  appSource,
+  '              Cada liga multiplica tus ganancias de XP y desbloquea nuevas auras y marcos.',
+  '              La liga competitiva se reinicia cada lunes a las 00:00 UTC. Los puntos históricos y las auras ya desbloqueadas se conservan.',
+  1,
+  'weekly league explanation'
+);
+appSource = replaceExact(
+  appSource,
+  '                const reached = state.points >= item.minXp;',
+  '                const reached = state.weeklyPoints >= item.minXp;',
+  1,
+  'weekly league progress rows'
+);
+writeFileSync(appFile, appSource);
+
+const leaderboardFile = path.join(app, 'src/components/LeaderboardPanel.tsx');
+let leaderboardSource = readFileSync(leaderboardFile, 'utf8');
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '  const currentLeague = getLeagueForXp(playerPoints);\n  const nextLeague = getNextLeague(playerPoints);',
+  '  const currentLeague = getLeagueForXp(playerWeekly);\n  const nextLeague = getNextLeague(playerWeekly);',
+  1,
+  'weekly league header'
+);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '             const league = getLeagueForXp(entry.points);',
+  '             const league = getLeagueForXp(entry.weeklyPoints);',
+  1,
+  'weekly league labels in ranking'
+);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '{nextLeague.minXp - playerPoints} XP',
+  '{nextLeague.minXp - playerWeekly} XP',
+  1,
+  'weekly progress to next league'
+);
+writeFileSync(leaderboardFile, leaderboardSource);
+
+const dragonStageFile = path.join(app, 'src/components/DragonStage.tsx');
+let dragonStageSource = readFileSync(dragonStageFile, 'utf8');
+dragonStageSource = replaceExact(
+  dragonStageSource,
+  '  playerXp: number;',
+  '  playerXp: number;\n  auraUnlockXp: number;',
+  1,
+  'lifetime aura unlock prop'
+);
+dragonStageSource = replaceExact(
+  dragonStageSource,
+  '  playerXp,\n  combo,',
+  '  playerXp,\n  auraUnlockXp,\n  combo,',
+  1,
+  'aura unlock prop destructuring'
+);
+dragonStageSource = replaceExact(
+  dragonStageSource,
+  '  const league = getLeagueForXp(playerXp);\n  const currentAura = DRAGON_AURAS.find((a) => a.id === selectedAura) || DRAGON_AURAS[0];\n  const leagueRankIndex = LEAGUES.findIndex((l) => l.id === league.id);',
+  '  const league = getLeagueForXp(playerXp);\n  const auraUnlockLeague = getLeagueForXp(auraUnlockXp);\n  const currentAura = DRAGON_AURAS.find((a) => a.id === selectedAura) || DRAGON_AURAS[0];\n  const leagueRankIndex = LEAGUES.findIndex((l) => l.id === auraUnlockLeague.id);',
+  1,
+  'keep previously unlocked auras after weekly reset'
+);
+dragonStageSource = replaceExact(
+  dragonStageSource,
+  '           <span className="text-xs text-[#9C8489]">Desbloqueables por liga</span>',
+  '           <span className="text-xs text-[#9C8489]">Desbloqueos permanentes por progreso total</span>',
+  1,
+  'permanent aura unlock label'
+);
+writeFileSync(dragonStageFile, dragonStageSource);
+
+console.log('[NERIUM] Weekly league, group totals and locked daily minigames applied.');
+
+
 
 try {
   const src = path.join(app, 'src');

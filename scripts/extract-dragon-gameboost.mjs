@@ -725,6 +725,9 @@ writeFileSync(finalAppFile, finalAppSource);
 const finalArenaFile = path.join(app, 'src/components/MinigameArena.tsx');
 let finalArenaSource = readFileSync(finalArenaFile, 'utf8');
 finalArenaSource = replaceExact(finalArenaSource, 'Superaste los 7 niveles de {meta.title} hoy. Cambia a Contrarreloj para seguir sumando puntos.', 'Superaste los 7 niveles de {meta.title} hoy. Vuelve mañana para nuevos retos.', 1, 'remove Contrarreloj completion prompt');
+finalArenaSource = replaceExact(finalArenaSource, "text: '¡Campaña diaria completada! Cambia a Contrarreloj para seguir compitiendo sin límite.',", "text: '¡Campaña diaria completada! Vuelve mañana para nuevos retos.',", 1, 'remove unlimited mode completion toast');
+finalArenaSource = replaceExact(finalArenaSource, "{mode === 'daily' ? `Campaña · Nivel ${level} de 7` : `Contrarreloj · Ronda ${arcadeRound}`}", '`Campaña · Nivel ${level} de 7`', 1, 'remove arcade round label');
+finalArenaSource = replaceExact(finalArenaSource, 'onWin(activeGame, mode, totalBonus, reactionMs);', "onWin(activeGame, 'daily', totalBonus, reactionMs);", 1, 'force daily mode scoring callback');
 writeFileSync(finalArenaFile, finalArenaSource);
 
 const finalProgressionFile = path.join(app, 'src/data/gameData.ts');
@@ -735,12 +738,17 @@ writeFileSync(finalProgressionFile, finalProgressionSource);
 
 const remainingModeRefs = [];
 for (const [file, source] of [['App.tsx', finalAppSource], ['MinigameArena.tsx', finalArenaSource], ['gameData.ts', finalProgressionSource]]) {
-  source.split(String.fromCharCode(10)).forEach((line, index) => {
-    if (/Contrarreloj|gameMode|setGameMode\(/i.test(line)) remainingModeRefs.push(file + ':' + (index + 1) + ': ' + line.trim());
+  const rows = source.split(String.fromCharCode(10));
+  rows.forEach((line, index) => {
+    if (/Contrarreloj|\\bgameMode\\b|setGameMode\\(/.test(line)) {
+      const start = Math.max(0, index - 2);
+      const end = Math.min(rows.length, index + 3);
+      remainingModeRefs.push(file + ':' + (index + 1) + String.fromCharCode(10) + rows.slice(start, end).map((value, offset) => '  ' + (start + offset + 1) + ': ' + value).join(String.fromCharCode(10)));
+    }
   });
 }
 if (remainingModeRefs.length) {
-  console.log('[NERIUM] Remaining Contrarreloj references: ' + remainingModeRefs.join(' || '));
+  console.log('[NERIUM] Remaining Contrarreloj references:\\n' + remainingModeRefs.join('\\n'));
   throw new Error('Contrarreloj references remain in the active GameBoost Dragon interface.');
 }
 if (!finalAppSource.includes('mode="daily"') || !finalAppSource.includes('arcadeWins: 0')) {

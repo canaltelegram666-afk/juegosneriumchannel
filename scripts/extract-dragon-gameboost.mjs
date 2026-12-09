@@ -733,7 +733,14 @@ finalProgressionSource = replaceExact(finalProgressionSource, "subtitle: 'Deduce
 finalProgressionSource = replaceExact(finalProgressionSource, "'En Contrarreloj tendrás un límite de tiempo para alimentar al dragón sin fallar.',", "'Elige la respuesta correcta para completar el reto y ganar XP.',", 1, 'remove Contrarreloj rules');
 writeFileSync(finalProgressionFile, finalProgressionSource);
 
-if (finalAppSource.includes('gameMode') || finalAppSource.includes('Contrarreloj') || finalArenaSource.includes('Contrarreloj') || finalProgressionSource.includes('Contrarreloj')) {
+const remainingModeRefs = [];
+for (const [file, source] of [['App.tsx', finalAppSource], ['MinigameArena.tsx', finalArenaSource], ['gameData.ts', finalProgressionSource]]) {
+  source.split(String.fromCharCode(10)).forEach((line, index) => {
+    if (/Contrarreloj|gameMode|setGameMode\(/i.test(line)) remainingModeRefs.push(file + ':' + (index + 1) + ': ' + line.trim());
+  });
+}
+if (remainingModeRefs.length) {
+  console.log('[NERIUM] Remaining Contrarreloj references: ' + remainingModeRefs.join(' || '));
   throw new Error('Contrarreloj references remain in the active GameBoost Dragon interface.');
 }
 if (!finalAppSource.includes('mode="daily"') || !finalAppSource.includes('arcadeWins: 0')) {

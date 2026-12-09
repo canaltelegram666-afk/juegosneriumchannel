@@ -740,7 +740,7 @@ const remainingModeRefs = [];
 for (const [file, source] of [['App.tsx', finalAppSource], ['MinigameArena.tsx', finalArenaSource], ['gameData.ts', finalProgressionSource]]) {
   const rows = source.split(String.fromCharCode(10));
   rows.forEach((line, index) => {
-    if (/Contrarreloj|\\bgameMode\\b|setGameMode\\(/.test(line)) {
+    if (/Contrarreloj|\bgameMode\b|setGameMode\(/.test(line)) {
       const start = Math.max(0, index - 2);
       const end = Math.min(rows.length, index + 3);
       remainingModeRefs.push(file + ':' + (index + 1) + String.fromCharCode(10) + rows.slice(start, end).map((value, offset) => '  ' + (start + offset + 1) + ': ' + value).join(String.fromCharCode(10)));

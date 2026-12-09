@@ -24,3 +24,6 @@ CREATE TABLE IF NOT EXISTS community.dragon_game_states (
 
 CREATE INDEX IF NOT EXISTS dragon_game_states_updated_at_idx
   ON community.dragon_game_states(updated_at DESC);
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+  ON community.dragon_game_states TO community_app;

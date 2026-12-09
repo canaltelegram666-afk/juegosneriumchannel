@@ -5,7 +5,9 @@
   "compatibility_date": "2026-11-26",
   "keep_vars": true,
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,  "vars": { "TG_GROUP": "-1003939759339" },
+  "workers_dev": true,
+  "triggers": { "crons": ["0 0 * * 1"] },
+  "vars": { "TG_GROUP": "-1003939759339" },
   "observability": { "enabled": true },
   "previews": { "vars": { "APP_ENV": "preview", "TG_GROUP": "-1003939759339" } }
 }

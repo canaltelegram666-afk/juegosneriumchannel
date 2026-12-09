@@ -464,30 +464,30 @@ appSource = replaceExact(
 );
 writeFileSync(appFile, appSource);
 
-const weeklyLeaderboardFile = path.join(app, 'src/components/LeaderboardPanel.tsx');
-let leaderboardSource = readFileSync(weeklyLeaderboardFile, 'utf8');
-leaderboardSource = replaceExact(
-  leaderboardSource,
+const weeklyLeaguePanelFile = path.join(app, 'src/components/LeaderboardPanel.tsx');
+let weeklyLeaguePanelSource = readFileSync(weeklyLeaguePanelFile, 'utf8');
+weeklyLeaguePanelSource = replaceExact(
+  weeklyLeaguePanelSource,
   '  const currentLeague = getLeagueForXp(playerPoints);\n  const nextLeague = getNextLeague(playerPoints);',
   '  const currentLeague = getLeagueForXp(playerWeekly);\n  const nextLeague = getNextLeague(playerWeekly);',
   1,
   'weekly league header'
 );
-leaderboardSource = replaceExact(
-  leaderboardSource,
+weeklyLeaguePanelSource = replaceExact(
+  weeklyLeaguePanelSource,
   '             const league = getLeagueForXp(entry.points);',
   '             const league = getLeagueForXp(entry.weeklyPoints);',
   1,
   'weekly league labels in ranking'
 );
-leaderboardSource = replaceExact(
-  leaderboardSource,
+weeklyLeaguePanelSource = replaceExact(
+  weeklyLeaguePanelSource,
   '{nextLeague.minXp - playerPoints} XP',
   '{nextLeague.minXp - playerWeekly} XP',
   1,
   'weekly progress to next league'
 );
-writeFileSync(weeklyLeaderboardFile, leaderboardSource);
+writeFileSync(weeklyLeaguePanelFile, weeklyLeaguePanelSource);
 
 const dragonStageFile = path.join(app, 'src/components/DragonStage.tsx');
 let dragonStageSource = readFileSync(dragonStageFile, 'utf8');

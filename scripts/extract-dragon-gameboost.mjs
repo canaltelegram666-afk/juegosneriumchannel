@@ -768,6 +768,9 @@ writeFileSync(finalAppFile, finalAppSource);
 
 const finalSyncFile = path.join(app, 'src/utils/neriumSync.ts');
 let finalSyncSource = readFileSync(finalSyncFile, 'utf8');
+const syncDebugLines = finalSyncSource.split(String.fromCharCode(10));
+console.log('[NERIUM DEBUG] neriumSync first 90 lines:\\n' + syncDebugLines.slice(0, 90).map((line, i) => (i + 1) + ': ' + line).join(String.fromCharCode(10)));
+console.log('[NERIUM DEBUG] neriumSync API/session references:\\n' + syncDebugLines.map((line, i) => ({ line, n: i + 1 })).filter(x => /function post|const post|async function post|API_BASE|API_URL|fetch\(|getDragonSession|saveNeriumGameState/.test(x.line)).map(x => x.n + ': ' + x.line).join(String.fromCharCode(10)));
 if (!finalSyncSource.includes('export async function shareNeriumAchievements')) {
   finalSyncSource += [
     '',

@@ -207,6 +207,31 @@ async function game(request,env){
   const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,"dragon"),u=auth?.user,isAccount=auth?.account===true;
   if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
+  if(b.action==="shareAchievements"){
+   if(!env.DRAGON_ACHIEVEMENT_SECRET)return json({ok:false,error:"share_service_not_configured"},503);
+   const rows=await sql(env).query("SELECT a.display_name,s.state FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE a.game_user_id=$1 LIMIT 1",[id]);
+   const saved=rows[0];if(!saved)return json({ok:false,error:"account_state_not_found"},404);
+   const state=saved.state||{},points=Math.max(0,Math.floor(Number(state.points)||0));
+   const title=String(state.selectedTitle||"Sin título").trim().slice(0,60)||"Sin título";
+   const leagueRows=[
+    {minXp:0,name:"Bronce Ígneo"},
+    {minXp:5000,name:"Plata Templada"},
+    {minXp:13000,name:"Oro Solar"},
+    {minXp:26000,name:"Rubí Carmesí"},
+    {minXp:46000,name:"Obsidiana Abisal"},
+    {minXp:76000,name:"Leyenda NERIUM"}
+   ];
+   let league=leagueRows[0].name;
+   for(const entry of leagueRows){if(points>=entry.minXp)league=entry.name;}
+   const response=await fetch("https://nerium-community.canaltelegram666.workers.dev/api/internal/dragon-achievement",{
+    method:"POST",
+    headers:{"content-type":"application/json","authorization":"Bearer "+env.DRAGON_ACHIEVEMENT_SECRET},
+    body:JSON.stringify({playerName:saved.display_name||u.first_name||u.username||"Jugador",xpEarned:points,title,league})
+   });
+   const result=await response.json().catch(()=>({ok:false}));
+   if(!response.ok||!result.ok)return json({ok:false,error:"community_share_failed"},502);
+   return json({ok:true,messageId:result.message_id||null});
+  }
   if(b.action==="profile"||b.action==="load_state"){
    const accountRowsResult=await accountRows(env,"dragon",id),account=accountRowsResult[0];
    if(!account)return json({ok:false,error:"account_not_found"},401);

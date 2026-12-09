@@ -184,10 +184,13 @@ function utcWeekStartKey(date=new Date()) {
 async function resetDragonWeeklyPoints(env,weekStartUtc) {
  await sql(env).query("UPDATE community.dragon_game_states SET state=jsonb_set(jsonb_set(state,'{weeklyPoints}','0'::jsonb,true),'{weeklyWindowUtcStart}',to_jsonb($1::text),true),updated_at=now() WHERE COALESCE(state->>'weeklyWindowUtcStart','') <> $1",[weekStartUtc]);
 }
+function dragonRankedCte(weekStartUtc) {
+ return "WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,CASE WHEN COALESCE(NULLIF(s.state->>'weeklyWindowUtcStart',''),'"+weekStartUtc+"')='"+weekStartUtc+"' THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
+}
 async function dragonLeaderboard(env,offset) {
  await awardDragonRankFrames(env);
  const weekStartUtc=utcWeekStartKey();
- const rankedCte="WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,CASE WHEN COALESCE(NULLIF(s.state->>'weeklyWindowUtcStart',''),'"+weekStartUtc+"')='"+weekStartUtc+"' THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
+ const rankedCte=dragonRankedCte(weekStartUtc);
  const [leaderboard,totalRows,aggregateRows]=await Promise.all([
   sql(env).query(rankedCte+"SELECT username,display_name,points,weekly_points,streak,duels_won,best_combo,aura,avatar_id,avatar_frame,avatar_data_url,rank_frame FROM unique_accounts ORDER BY points DESC,created_at ASC,id ASC LIMIT 100 OFFSET $1",[offset]),
   sql(env).query(rankedCte+"SELECT count(*)::int AS total FROM unique_accounts"),
@@ -209,7 +212,7 @@ async function game(request,env){
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
   if(b.action==="shareAchievements"){
    if(!env.DRAGON_ACHIEVEMENT_SECRET)return json({ok:false,error:"share_service_not_configured"},503);
-   const rows=await sql(env).query("SELECT a.display_name,s.state FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE a.game_user_id=$1 LIMIT 1",[id]);
+   const rows=await sql(env).query("SELECT a.display_name,a.username,s.state FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE a.game_user_id=$1 LIMIT 1",[id]);
    const saved=rows[0];if(!saved)return json({ok:false,error:"account_state_not_found"},404);
    const state=saved.state||{},points=Math.max(0,Math.floor(Number(state.points)||0));
    const title=String(state.selectedTitle||"Sin título").trim().slice(0,60)||"Sin título";
@@ -223,11 +226,18 @@ async function game(request,env){
    ];
    let league=leagueRows[0].name;
    for(const entry of leagueRows){if(points>=entry.minXp)league=entry.name;}
+   const weekStartUtc=utcWeekStartKey();
+   const weeklyRankRows=await sql(env).query(
+    dragonRankedCte(weekStartUtc)+
+    "SELECT weekly_position FROM (SELECT username,game_user_id,weekly_points,points,created_at,id,ROW_NUMBER() OVER (ORDER BY weekly_points DESC,points DESC,created_at ASC,id ASC) AS weekly_position FROM unique_accounts WHERE weekly_points>0) weekly_ranks WHERE (NULLIF(trim($2),'') IS NOT NULL AND lower(regexp_replace(trim(username),'^@',''))=lower(regexp_replace(trim($2),'^@',''))) OR (NULLIF(trim($2),'') IS NULL AND game_user_id=$1) LIMIT 1",
+    [id,saved.username||""]
+   );
+   const weeklyPosition=weeklyRankRows[0]?Number(weeklyRankRows[0].weekly_position):null;
    const communityUrl="https://nerium-community/api/internal/dragon-achievement";
    const communityInit={
     method:"POST",
     headers:{"content-type":"application/json","authorization":"Bearer "+env.DRAGON_ACHIEVEMENT_SECRET},
-    body:JSON.stringify({playerName:saved.display_name||u.first_name||u.username||"Jugador",xpEarned:points,title,league})
+    body:JSON.stringify({playerName:saved.display_name||u.first_name||u.username||"Jugador",xpEarned:points,title,league,weeklyPosition})
    };
    let response;
    try {

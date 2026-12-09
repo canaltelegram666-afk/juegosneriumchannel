@@ -177,15 +177,26 @@ async function awardDragonRankFrames(env) {
   await sql(env).query("UPDATE community.dragon_accounts SET unlocked_rank_frames=CASE WHEN unlocked_rank_frames ? $2 THEN unlocked_rank_frames ELSE unlocked_rank_frames || to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=now() WHERE game_user_id=$1",[Number(row.game_user_id),frame]);
  }
 }
+function utcWeekStartKey(date=new Date()) {
+ const daysSinceMonday=(date.getUTCDay()+6)%7;
+ return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()-daysSinceMonday)).toISOString().slice(0,10);
+}
+async function resetDragonWeeklyPoints(env,weekStartUtc) {
+ await sql(env).query("UPDATE community.dragon_game_states SET state=jsonb_set(jsonb_set(state,'{weeklyPoints}','0'::jsonb,true),'{weeklyWindowUtcStart}',to_jsonb($1::text),true),updated_at=now() WHERE COALESCE(state->>'weeklyWindowUtcStart','') <> $1",[weekStartUtc]);
+}
 async function dragonLeaderboard(env,offset) {
  await awardDragonRankFrames(env);
- const rankedCte="WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,COALESCE((s.state->>'weeklyPoints')::bigint,0) AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
- const [leaderboard,totalRows]=await Promise.all([
+ const weekStartUtc=utcWeekStartKey();
+ const rankedCte="WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,CASE WHEN COALESCE(NULLIF(s.state->>'weeklyWindowUtcStart',''),'"+weekStartUtc+"')='"+weekStartUtc+"' THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
+ const [leaderboard,totalRows,aggregateRows]=await Promise.all([
   sql(env).query(rankedCte+"SELECT username,display_name,points,weekly_points,streak,duels_won,best_combo,aura,avatar_id,avatar_frame,avatar_data_url,rank_frame FROM unique_accounts ORDER BY points DESC,created_at ASC,id ASC LIMIT 100 OFFSET $1",[offset]),
-  sql(env).query(rankedCte+"SELECT count(*)::int AS total FROM unique_accounts")
+  sql(env).query(rankedCte+"SELECT count(*)::int AS total FROM unique_accounts"),
+  sql(env).query(rankedCte+"SELECT COALESCE(SUM(points),0)::bigint AS total_points,COALESCE(SUM(weekly_points),0)::bigint AS total_weekly_points FROM unique_accounts")
  ]);
  const total=Number(totalRows[0]?.total||0);
- return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});
+ const totalPoints=Number(aggregateRows[0]?.total_points||0);
+ const totalWeeklyPoints=Number(aggregateRows[0]?.total_weekly_points||0);
+ return json({ok:true,leaderboard,offset,total,total_points:totalPoints,total_weekly_points:totalWeeklyPoints,week_start_utc:weekStartUtc,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});
 }
 async function game(request,env){
  if(request.method==="OPTIONS")return options();
@@ -200,7 +211,15 @@ async function game(request,env){
    const accountRowsResult=await accountRows(env,"dragon",id),account=accountRowsResult[0];
    if(!account)return json({ok:false,error:"account_not_found"},401);
    const saved=await sql(env).query("SELECT state,updated_at FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
-   const state=saved[0]?.state||null;
+   let state=saved[0]?.state||null;
+   if(state){
+    const weekStartUtc=utcWeekStartKey();
+    const storedWeek=String(state.weeklyWindowUtcStart||"");
+    if(storedWeek!==weekStartUtc){
+     state={...state,weeklyPoints:storedWeek?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
+     await sql(env).query("UPDATE community.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1",[id,JSON.stringify(state)]);
+    }
+   }
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
    return json({ok:true,user,account:publicAccount(account),state,updatedAt:saved[0]?.updated_at||null});
   }
@@ -208,6 +227,10 @@ async function game(request,env){
    const input=b.state;
    if(!input||typeof input!=="object"||Array.isArray(input))return json({ok:false,error:"invalid_state"},400);
    const clean={...input};
+   const weekStartUtc=utcWeekStartKey();
+   const storedWeek=String(clean.weeklyWindowUtcStart||"");
+   if(storedWeek&&storedWeek!==weekStartUtc)clean.weeklyPoints=0;
+   clean.weeklyWindowUtcStart=weekStartUtc;
    for(const key of ["passwordHash","rivals","playerName","username","avatarIcon","avatarPhotoDataUrl","avatarPhotoSizeKb","neriumUsername","neriumConnected","accountCreated"])delete clean[key];
    const points=Number(clean.points),weekly=Number(clean.weeklyPoints);
    if(!Number.isFinite(points)||points<0||points>1000000000||!Number.isFinite(weekly)||weekly<0||weekly>1000000000)return json({ok:false,error:"invalid_score"},400);
@@ -244,4 +267,7 @@ export default {async fetch(request,env){
  if(p==="/api/account")return accountApi(request,env,"dragon");
  if(p==="/api/game")return game(request,env);
  return Response.redirect("https://canaltelegram666-afk.github.io/nerium-games-public/mascota/",302);
+}, async scheduled(controller,env,ctx){
+ const weekStartUtc=utcWeekStartKey(new Date(controller.scheduledTime));
+ ctx.waitUntil(resetDragonWeeklyPoints(env,weekStartUtc));
 }};

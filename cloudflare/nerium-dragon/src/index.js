@@ -227,7 +227,19 @@ async function game(request,env){
 }
 export default {async fetch(request,env){
  const p=new URL(request.url).pathname;
- if(p==="/health")return json({ok:true,service:"NERIUM DRAGON",configured:Boolean(env.DATABASE_URL),ready:Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET)});
+ if(p==="/health"){
+  const configured=Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET);
+  if(!configured)return json({ok:false,service:"NERIUM DRAGON",configured:false,ready:false,database:false,accountSchema:false},503);
+  try{
+   await sql(env).query("SELECT 1 FROM community.dragon_accounts LIMIT 0");
+   await sql(env).query("SELECT 1 FROM community.dragon_recovery_codes LIMIT 0");
+   await sql(env).query("SELECT 1 FROM community.dragon_game_states LIMIT 0");
+   return json({ok:true,service:"NERIUM DRAGON",configured:true,ready:true,database:true,accountSchema:true});
+  }catch(error){
+   console.error("[NERIUM HEALTH] database schema check failed",error?.message||"service error");
+   return json({ok:false,service:"NERIUM DRAGON",configured:true,ready:false,database:false,accountSchema:false},503);
+  }
+ }
  if(p==="/api/account")return accountApi(request,env,"dragon");
  if(p==="/api/game")return game(request,env);
  return Response.redirect("https://canaltelegram666-afk.github.io/nerium-games-public/mascota/",302);

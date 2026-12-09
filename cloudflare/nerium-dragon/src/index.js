@@ -223,13 +223,24 @@ async function game(request,env){
    ];
    let league=leagueRows[0].name;
    for(const entry of leagueRows){if(points>=entry.minXp)league=entry.name;}
-   const response=await fetch("https://nerium-community.canaltelegram666.workers.dev/api/internal/dragon-achievement",{
-    method:"POST",
-    headers:{"content-type":"application/json","authorization":"Bearer "+env.DRAGON_ACHIEVEMENT_SECRET},
-    body:JSON.stringify({playerName:saved.display_name||u.first_name||u.username||"Jugador",xpEarned:points,title,league})
-   });
-   const result=await response.json().catch(()=>({ok:false}));
-   if(!response.ok||!result.ok)return json({ok:false,error:"community_share_failed"},502);
+   let response;
+   try {
+    response=await fetch("https://nerium-community.canaltelegram666.workers.dev/api/internal/dragon-achievement",{
+     method:"POST",
+     headers:{"content-type":"application/json","authorization":"Bearer "+env.DRAGON_ACHIEVEMENT_SECRET},
+     body:JSON.stringify({playerName:saved.display_name||u.first_name||u.username||"Jugador",xpEarned:points,title,league})
+    });
+   } catch(error) {
+    console.error("[DRAGON ACHIEVEMENT SHARE] Community connection failed",error?.message||"network error");
+    return json({ok:false,error:"community_connection_failed"},502);
+   }
+   const result=await response.json().catch(()=>({ok:false,error:"invalid_community_response"}));
+   if(!response.ok||!result.ok){
+    const upstreamError=String(result.error||"community_share_failed");
+    const safeError=upstreamError==="unauthorized"?"community_auth_failed":upstreamError;
+    console.error("[DRAGON ACHIEVEMENT SHARE] Community rejected share",response.status,safeError);
+    return json({ok:false,error:safeError},502);
+   }
    return json({ok:true,messageId:result.message_id||null});
   }
   if(b.action==="profile"||b.action==="load_state"){

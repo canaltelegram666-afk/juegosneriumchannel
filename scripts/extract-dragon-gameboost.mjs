@@ -764,6 +764,7 @@ const newShareHandler = [
   '        share_service_not_configured: "El servicio de compartir no está configurado.",',
   '        account_state_not_found: "No se encontró tu progreso guardado.",',
   '        community_connection_failed: "No se pudo conectar con COMUNITY.",',
+  '        invalid_community_response: "COMUNITY devolvió una respuesta inesperada. El servidor ha registrado el diagnóstico.",',
   '        community_auth_failed: "COMUNITY rechazó la autorización del envío.",',
   '        unauthorized: "La autorización de COMUNITY no es válida.",',
   '        telegram_not_configured: "Falta configurar el envío de Telegram.",',

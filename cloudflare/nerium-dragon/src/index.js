@@ -59,16 +59,17 @@ function accountAvatarValid(value) {
 }
 function accountAvatarIdValid(value) { return ["dragon","phoenix","knight","mage","wolf","crown","blade","shield"].includes(value); }
 function accountBase64Url(bytes) { let binary=""; for(const byte of bytes)binary+=String.fromCharCode(byte); return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,""); }
-async function accountPasswordDigest(password,salt,iterations=210000) {
+async function accountPasswordDigest(password,salt,iterations=100000) {
+ if(!Number.isInteger(iterations)||iterations<10000||iterations>100000)throw new Error("Unsupported password hash iteration count");
  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:base64UrlToBytes(salt),iterations,hash:"SHA-256"},key,256);
  return hex(new Uint8Array(bits));
 }
-async function accountMakePasswordHash(password) { const salt=accountBase64Url(crypto.getRandomValues(new Uint8Array(16))); return "pbkdf2$210000$"+salt+"$"+await accountPasswordDigest(password,salt,210000); }
+async function accountMakePasswordHash(password) { const salt=accountBase64Url(crypto.getRandomValues(new Uint8Array(16))); return "pbkdf2$100000$"+salt+"$"+await accountPasswordDigest(password,salt,100000); }
 async function accountVerifyPassword(password,stored) {
  const parts=String(stored||"").split("$");
- if(parts.length!==4||parts[0]!=="pbkdf2"||!["100000","210000"].includes(parts[1])||!/^[A-Za-z0-9_-]{20,30}$/.test(parts[2])||!/^[a-f0-9]{64}$/i.test(parts[3]))return false;
- return equal(await accountPasswordDigest(password,parts[2],Number(parts[1])),parts[3]);
+ if(parts.length!==4||parts[0]!=="pbkdf2"||parts[1]!=="100000"||!/^[A-Za-z0-9_-]{20,30}$/.test(parts[2])||!/^[a-f0-9]{64}$/i.test(parts[3]))return false;
+ try{return equal(await accountPasswordDigest(password,parts[2],100000),parts[3]);}catch{return false;}
 }
 async function signGameAccountSession(row,game,env) {
  const payload={iss:"nerium-account",exp:Math.floor(Date.now()/1000)+7*24*60*60,account:true,game,user:{id:Number(row.game_user_id),username:row.username,first_name:row.display_name,last_name:"",photo_url:"",avatar_id:row.avatar_id}};
@@ -84,9 +85,13 @@ async function accountRegister(env,game,body) {
  if(displayName.length<2||displayName.length>24)return json({ok:false,error:"invalid_display_name"},400);
  if(!accountAvatarValid(avatarDataUrl))return json({ok:false,error:"invalid_avatar"},400);
  const recoveryCode=accountNewRecoveryCode(),recoveryHash=await accountTokenHash(recoveryCode.toLowerCase()),passwordHash=await accountMakePasswordHash(password);
- const rows=await sql(env).query("WITH created AS (INSERT INTO "+accountTable(game)+" (username,display_name,password_hash,avatar_id,avatar_data_url) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url), recovery AS (INSERT INTO "+recoveryTable(game)+" (account_id,code_hash) SELECT id,$6 FROM created RETURNING account_id) SELECT c.* FROM created c JOIN recovery r ON r.account_id=c.id",[username,displayName,passwordHash,avatarId,avatarDataUrl,recoveryHash]);
+ const rows=await sql(env).query("WITH created AS (INSERT INTO "+accountTable(game)+" (username,display_name,password_hash,avatar_id,avatar_data_url) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (username) DO NOTHING RETURNING id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url), recovery AS (INSERT INTO "+recoveryTable(game)+" (account_id,code_hash) SELECT id,$6 FROM created RETURNING account_id) SELECT c.* FROM created c JOIN recovery r ON r.account_id=c.id",[username,displayName,passwordHash,avatarId,avatarDataUrl,recoveryHash]);
  if(!rows.length)return json({ok:false,error:"username_taken"},409);
  const row=rows[0],id=Number(row.game_user_id);
+ if(!Number.isSafeInteger(id)||id>=0){
+  await sql(env).query("DELETE FROM "+accountTable(game)+" WHERE id=$1",[row.id]);
+  throw new Error("Invalid game_user_id generated for account");
+ }
  try{if(game==="flor")await rpc(env,"flor_register_user",{p_telegram_id:id,p_username:null,p_first_name:displayName,p_last_name:"",p_photo_url:""});}
  catch(error){await sql(env).query("DELETE FROM "+accountTable(game)+" WHERE id=$1",[row.id]);throw error;}
  const session=await signGameAccountSession(row,game,env);

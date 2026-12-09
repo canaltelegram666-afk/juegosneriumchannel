@@ -273,6 +273,13 @@ typesSource = replaceExact(
   1,
   'weekly window GameState field'
 );
+typesSource = replaceExact(
+  typesSource,
+  '  duelsWonToday: number;\n  actionsDoneToday: number;',
+  '  duelsWonToday: number;\n  duelsPlayedToday: number;\n  actionsDoneToday: number;',
+  1,
+  'daily duel counter type'
+);
 writeFileSync(typesFile, typesSource);
 
 const syncFile = path.join(app, 'src/utils/neriumSync.ts');
@@ -649,6 +656,12 @@ writeFileSync(weeklyLeaderboardFile, leaderboard);
 
 const finalAppFile = path.join(app, 'src/App.tsx');
 let finalAppSource = readFileSync(finalAppFile, 'utf8');
+finalAppSource = replaceExact(finalAppSource, '      duelsWonToday: 0,\n      actionsDoneToday: 0,', '      duelsWonToday: 0,\n      duelsPlayedToday: 0,\n      actionsDoneToday: 0,', 1, 'initialize daily duel counter');
+finalAppSource = replaceExact(finalAppSource, 'date: today, minigamesWonToday: 0, duelsWonToday: 0, actionsDoneToday: 0, maxComboToday: 0, claimedIds: []', 'date: today, minigamesWonToday: 0, duelsWonToday: 0, duelsPlayedToday: 0, actionsDoneToday: 0, maxComboToday: 0, claimedIds: []', 1, 'reset daily duel counter at UTC day boundary');
+finalAppSource = replaceExact(finalAppSource, "  const handleDuelFinished = (rival: RivalPlayer, won: boolean, xpEarned: number) => {\n    spawnPopup", "  const handleDuelFinished = (rival: RivalPlayer, won: boolean, xpEarned: number) => {\n    if ((state.dailyMissions.duelsPlayedToday ?? 0) >= 5) {\n      setDuelRival(null);\n      showToast('Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.');\n      return;\n    }\n    spawnPopup", 1, 'enforce daily duel limit when a duel finishes');
+finalAppSource = replaceExact(finalAppSource, '          ...prev.dailyMissions,\n          duelsWonToday:', '          ...prev.dailyMissions,\n          duelsPlayedToday: (prev.dailyMissions.duelsPlayedToday ?? 0) + 1,\n          duelsWonToday:', 1, 'count every completed duel toward daily limit');
+finalAppSource = replaceExact(finalAppSource, '              onChallengeRival={(rival) => setDuelRival(rival)}\n            />', '              onChallengeRival={(rival) => {\n                if ((state.dailyMissions.duelsPlayedToday ?? 0) >= 5) {\n                  showToast("Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.");\n                  return;\n                }\n                setDuelRival(rival);\n              }}\n            />\n            <p className="mt-2 text-center text-xs text-[#B89FA4]">Duelos de hoy: {Math.min(5, state.dailyMissions.duelsPlayedToday ?? 0)}/5 · {(state.dailyMissions.duelsPlayedToday ?? 0) >= 5 ? "Límite diario alcanzado" : `${5 - (state.dailyMissions.duelsPlayedToday ?? 0)} disponibles`}</p>', 1, 'block sixth duel and show daily allowance');
+let finalAppSource = readFileSync(finalAppFile, 'utf8');
 finalAppSource = replaceExact(finalAppSource, "  const [gameMode, setGameMode] = useState<MinigameMode>('daily');", '', 1, 'remove Contrarreloj state');
 const dailyModeEffect = [
   "    if (gameMode === 'daily' && activeGame && state.minigames[activeGame].dailyLevel > 7) {",
@@ -735,6 +748,9 @@ const finalProgressionFile = path.join(app, 'src/data/gameData.ts');
 let finalProgressionSource = readFileSync(finalProgressionFile, 'utf8');
 finalProgressionSource = replaceExact(finalProgressionSource, "subtitle: 'Deduce el ingrediente secreto por pistas o supera el festín rápido.',", "subtitle: 'Deduce el ingrediente secreto usando las pistas disponibles.',", 1, 'remove unlimited food mode description');
 finalProgressionSource = replaceExact(finalProgressionSource, "'En Contrarreloj tendrás un límite de tiempo para alimentar al dragón sin fallar.',", "'Elige la respuesta correcta para completar el reto y ganar XP.',", 1, 'remove Contrarreloj rules');
+finalProgressionSource = replaceExact(finalProgressionSource, "  { id: 'first_spark', title: 'Primera Chispa', description: 'Suma tus primeros 150 XP cuidando al dragón.', rewardXp: 40, check: (s) => s.points >= 150 },", "  { id: 'first_spark', title: 'Primera Chispa', description: 'Suma tus primeros 600 XP cuidando al dragón.', rewardXp: 40, check: (s) => s.points >= 600 },", 1, 'adjust first XP achievement to the new ×4 scale');
+finalProgressionSource = replaceExact(finalProgressionSource, "  { id: 'silver_ascension', title: 'Ascenso a Plata', description: 'Llega a 250 XP y entra en Liga Plata Templada.', rewardXp: 80, check: (s) => s.points >= 250 },", "  { id: 'silver_ascension', title: 'Ascenso a Plata', description: 'Llega a 5.000 XP y entra en Liga Plata Templada.', rewardXp: 80, check: (s) => s.points >= 5000 },", 1, 'align Silver achievement with the updated league threshold');
+finalProgressionSource = replaceExact(finalProgressionSource, "  { id: 'gold_ascension', title: 'Corona Solar', description: 'Alcanza 650 XP y desbloquea el aura Oro Solar.', rewardXp: 130, check: (s) => s.points >= 650 },", "  { id: 'gold_ascension', title: 'Corona Solar', description: 'Alcanza 13.000 XP y desbloquea el aura Oro Solar.', rewardXp: 130, check: (s) => s.points >= 13000 },", 1, 'align Gold achievement with the updated league threshold');
 writeFileSync(finalProgressionFile, finalProgressionSource);
 
 const remainingModeRefs = [];

@@ -282,6 +282,30 @@ try {
 } catch (error) {
   console.log('[NERIUM] App source contexts unavailable: ' + (error?.message || error));
 }
+
+try {
+  const ranges = {
+    'src/App.tsx': [[45,115],[195,255],[285,345],[550,585],[600,685]],
+    'src/components/LeaderboardPanel.tsx': [[35,105],[130,180],[220,250]],
+    'src/components/DragonStage.tsx': [[20,38]],
+    'src/utils/neriumSync.ts': [[150,225]],
+    'src/data/gameData.ts': [[100,145],[375,445],[455,490]],
+    'src/types/game.ts': [[65,165]],
+  };
+  console.log('[NERIUM] Score accounting source contexts:');
+  for (const [file, blocks] of Object.entries(ranges)) {
+    const source=readFileSync(path.join(app,file),'utf8').split(String.fromCharCode(10));
+    for (const [first,last] of blocks) {
+      console.log('[NERIUM] '+file+' lines '+first+'-'+last);
+      for(let line=first-1;line<Math.min(last,source.length);line++) console.log(file+':'+(line+1)+': '+source[line]);
+    }
+  }
+  const matches=execFileSync('grep',['-RniE','--include=*.ts','--include=*.tsx','groupBonusTotal|totalGroupXp|weeklyPoints|points[[:space:]]*=',path.join(app,'src')],{encoding:'utf8',maxBuffer:4*1024*1024});
+  console.log('[NERIUM] Score total references:');
+  for(const line of matches.split(String.fromCharCode(10)).filter(Boolean).slice(0,160)) console.log(line);
+} catch(error) {
+  console.log('[NERIUM] Score accounting source contexts unavailable: '+(error?.message||error));
+}
 const packageFile = path.join(app, 'package.json');
 const packageJson = JSON.parse(readFileSync(packageFile, 'utf8'));
 // Vite 8.4 requires esbuild 0.27/0.28; the supplied starter zip pinned 0.25.

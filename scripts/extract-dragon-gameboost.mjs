@@ -29,23 +29,26 @@ execFileSync('tar', ['-xf', archive, '-C', root], { stdio: 'inherit' });
 rmSync(archive, { force: true });
 
 const app = path.join(root, 'dragon-gameboost');
-try {
-  const matches = execFileSync('grep', ['-RniE', '--include=*.ts', '--include=*.tsx', '--include=*.js', '--exclude-dir=node_modules', 'level|xp|experience|evolution|evolve|threshold|nextLevel|levelUp', app], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
-  const lines = matches.split(String.fromCharCode(10)).filter(Boolean);
-  console.log('[NERIUM] Progression source scan (' + lines.length + ' matches):');
-  const progressionFile = path.join(app, 'src/data/gameData.ts');
-  const progressionSource = readFileSync(progressionFile, 'utf8');
-  const stageStart = progressionSource.indexOf('export function getDragonStage(');
-  console.log('[NERIUM] getDragonStage implementation:');
-  console.log(progressionSource.slice(stageStart, stageStart + 2400));
-  const stageCalls = execFileSync('grep', ['-Rni', '--include=*.ts', '--include=*.tsx', 'getDragonStage(', app], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
-  console.log('[NERIUM] getDragonStage call sites:');
-  for (const line of stageCalls.split(String.fromCharCode(10)).filter(Boolean)) console.log(line.slice(0, 1000));
-
-  for (const line of lines.slice(0, 100)) console.log(line.slice(0, 700));
-} catch (error) {
-  console.log('[NERIUM] Progression source scan unavailable: ' + (error?.message || error));
+const progressionFile = path.join(app, 'src/data/gameData.ts');
+let progressionSource = readFileSync(progressionFile, 'utf8');
+const stageStart = progressionSource.indexOf('export function getDragonStage(totalGroupXp: number) {');
+const stageEnd = progressionSource.indexOf('\n}', stageStart);
+if (stageStart < 0 || stageEnd < 0) {
+  throw new Error('Could not safely locate the Dragon group progression formula.');
 }
+let stageBlock = progressionSource.slice(stageStart, stageEnd + 2);
+const oldScaleCount = (stageBlock.match(/\\b100\\b/g) || []).length;
+if (oldScaleCount !== 5 || stageBlock.includes('DRAGON_LEVEL_XP_SCALE')) {
+  throw new Error('Dragon progression formula changed unexpectedly; refusing to apply an unsafe balance patch.');
+}
+stageBlock = stageBlock.replace(/\\b100\\b/g, 'DRAGON_LEVEL_XP_SCALE');
+progressionSource =
+  progressionSource.slice(0, stageStart) +
+  'const DRAGON_LEVEL_XP_SCALE = 500; // Five times the original group XP requirement\\n' +
+  stageBlock +
+  progressionSource.slice(stageEnd + 2);
+writeFileSync(progressionFile, progressionSource);
+console.log('[NERIUM] Dragon group progression scale set to 500 XP × level².');
 
 const packageFile = path.join(app, 'package.json');
 const packageJson = JSON.parse(readFileSync(packageFile, 'utf8'));

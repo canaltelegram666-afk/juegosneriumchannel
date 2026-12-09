@@ -253,6 +253,16 @@ writeFileSync(arenaFile, arenaSource);
 console.log('[NERIUM] Crystal memory challenge eased: shorter sequences, fewer colors and slower flashes.');
 console.log('[NERIUM] Rune hunt now keeps all target runes in one static panel and marks each found position.');
 
+
+try {
+  const src = path.join(app, 'src');
+  const matches = execFileSync('grep', ['-RniE', '--include=*.ts', '--include=*.tsx', 'weeklyPoints|dailyLevel|dailyDone|MINIGAME_META|activeGame|setPoints|setState|points[[:space:]]*\+|completed|Completado|locked|disabled|leaderboard|LEAGUES|weekly', src], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+  const lines = matches.split(String.fromCharCode(10)).filter(Boolean);
+  console.log('[NERIUM] Weekly score and minigame UI audit (' + lines.length + ' matches):');
+  for (const line of lines.slice(0, 260)) console.log(line.slice(0, 1200));
+} catch (error) {
+  console.log('[NERIUM] Weekly score and minigame UI audit unavailable: ' + (error?.message || error));
+}
 const packageFile = path.join(app, 'package.json');
 const packageJson = JSON.parse(readFileSync(packageFile, 'utf8'));
 // Vite 8.4 requires esbuild 0.27/0.28; the supplied starter zip pinned 0.25.

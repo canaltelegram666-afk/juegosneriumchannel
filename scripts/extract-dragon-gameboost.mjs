@@ -30,10 +30,15 @@ rmSync(archive, { force: true });
 
 const app = path.join(root, 'dragon-gameboost');
 try {
-  const sourceMatches = execFileSync('grep', ['-RniE', 'share|logro|achievement|navigator\\.share', path.join(app, 'src')], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
-  console.log('[NERIUM] Dragon share source scan:\\n' + sourceMatches.split(String.fromCharCode(10)).slice(0, 120).join(String.fromCharCode(10)));
+  const appFile = path.join(app, 'src/App.tsx');
+  const dataFile = path.join(app, 'src/data/gameData.ts');
+  const appLines = readFileSync(appFile, 'utf8').split(String.fromCharCode(10));
+  const dataLines = readFileSync(dataFile, 'utf8').split(String.fromCharCode(10));
+  console.log('[NERIUM] Dragon share handler:\\n' + appLines.slice(545, 575).map((line, i) => (546 + i) + ': ' + line).join(String.fromCharCode(10)));
+  console.log('[NERIUM] Dragon share button:\\n' + appLines.slice(748, 770).map((line, i) => (749 + i) + ': ' + line).join(String.fromCharCode(10)));
+  console.log('[NERIUM] Dragon achievements and leagues:\\n' + dataLines.slice(275, 300).map((line, i) => (276 + i) + ': ' + line).join(String.fromCharCode(10)) + String.fromCharCode(10) + dataLines.slice(105, 140).map((line, i) => (106 + i) + ': ' + line).join(String.fromCharCode(10)));
 } catch (error) {
-  console.log('[NERIUM] Dragon share source scan empty or unavailable.');
+  console.log('[NERIUM] Dragon share source inspection failed: ' + error.message);
 }
 const progressionFile = path.join(app, 'src/data/gameData.ts');
 let progressionSource = readFileSync(progressionFile, 'utf8');

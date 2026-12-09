@@ -33,6 +33,15 @@ try {
   const matches = execFileSync('grep', ['-RniE', '--include=*.ts', '--include=*.tsx', '--include=*.js', '--exclude-dir=node_modules', 'level|xp|experience|evolution|evolve|threshold|nextLevel|levelUp', app], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
   const lines = matches.split(String.fromCharCode(10)).filter(Boolean);
   console.log('[NERIUM] Progression source scan (' + lines.length + ' matches):');
+  const progressionFile = path.join(app, 'src/data/gameData.ts');
+  const progressionSource = readFileSync(progressionFile, 'utf8');
+  const stageStart = progressionSource.indexOf('export function getDragonStage(');
+  console.log('[NERIUM] getDragonStage implementation:');
+  console.log(progressionSource.slice(stageStart, stageStart + 2400));
+  const stageCalls = execFileSync('grep', ['-Rni', '--include=*.ts', '--include=*.tsx', 'getDragonStage(', app], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
+  console.log('[NERIUM] getDragonStage call sites:');
+  for (const line of stageCalls.split(String.fromCharCode(10)).filter(Boolean)) console.log(line.slice(0, 1000));
+
   for (const line of lines.slice(0, 100)) console.log(line.slice(0, 700));
 } catch (error) {
   console.log('[NERIUM] Progression source scan unavailable: ' + (error?.message || error));

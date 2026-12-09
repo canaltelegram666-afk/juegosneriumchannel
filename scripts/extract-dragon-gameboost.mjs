@@ -90,49 +90,7 @@ if (leaderboard.split(duplicatePlayerRows).length - 1 !== 1) {
 leaderboard = leaderboard.replace(duplicatePlayerRows, uniquePlayerRows);
 writeFileSync(leaderboardFile, leaderboard);
 
-const appSourceFile = path.join(app, 'src/App.tsx');
-let appSource = readFileSync(appSourceFile, 'utf8');
-const oldRemoteMerge = [
-  "        if (remoteBoard && remoteBoard.length > 0) {",
-  "          const existingIds = new Set(remoteBoard.map((r) => r.username));",
-  "          const fallbackRivals = INITIAL_RIVALS.filter((r) => !existingIds.has(r.username));",
-  "          updated = { ...updated, rivals: [...remoteBoard, ...fallbackRivals.slice(0, 3)] };",
-  "        }",
-].join(String.fromCharCode(10));
-const newRemoteMerge = [
-  "        if (remoteBoard && remoteBoard.length > 0) {",
-  "          const normalizeUsername = (value: string) => value.trim().replace(/^@/, '').toLowerCase();",
-  "          const dedupeRivals = (entries: RivalPlayer[]) => {",
-  "            const byUsername = new Map<string, RivalPlayer>();",
-  "            const withoutUsername: RivalPlayer[] = [];",
-  "            entries.forEach((rival) => {",
-  "              const key = normalizeUsername(rival.username || '');",
-  "              if (!key) { withoutUsername.push(rival); return; }",
-  "              const existing = byUsername.get(key);",
-  "              if (!existing) { byUsername.set(key, rival); return; }",
-  "              const preferred = rival.points > existing.points ? rival : existing;",
-  "              byUsername.set(key, {",
-  "                ...preferred,",
-  "                points: Math.max(existing.points, rival.points),",
-  "                weeklyPoints: Math.max(existing.weeklyPoints, rival.weeklyPoints),",
-  "                streak: Math.max(existing.streak, rival.streak),",
-  "                duelsWon: Math.max(existing.duelsWon, rival.duelsWon),",
-  "                bestCombo: Math.max(existing.bestCombo, rival.bestCombo),",
-  "              });",
-  "            });",
-  "            return [...byUsername.values(), ...withoutUsername];",
-  "          };",
-  "          const remoteUnique = dedupeRivals(remoteBoard);",
-  "          const existingIds = new Set(remoteUnique.map((r) => normalizeUsername(r.username || '')));",
-  "          const fallbackRivals = INITIAL_RIVALS.filter((r) => !existingIds.has(normalizeUsername(r.username || '')));",
-  "          updated = { ...updated, rivals: dedupeRivals([...remoteUnique, ...fallbackRivals.slice(0, 3)]) };",
-  "        }",
-].join(String.fromCharCode(10));
-if (appSource.split(oldRemoteMerge).length - 1 !== 1) {
-  throw new Error('Could not safely apply duplicate removal to the GameBoost Dragon account leaderboard merge.');
-}
-appSource = appSource.replace(oldRemoteMerge, newRemoteMerge);
-writeFileSync(appSourceFile, appSource);
+
 for (const required of ['package.json', 'index.html', 'vite.config.ts', 'src/App.tsx', 'src/utils/neriumSync.ts']) {
   if (!existsSync(path.join(app, required))) throw new Error(`Extracted GameBoost Dragon source is missing ${required}`);
 }

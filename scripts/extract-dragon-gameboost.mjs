@@ -317,15 +317,15 @@ appSource = replaceExact(
 );
 appSource = replaceExact(
   appSource,
-  '  const today = utcDateKey();',
-  '  const today = utcDateKey();\n  const weekStart = utcWeekStartKey();',
+  'function createInitialState(): GameState {\n  const today = utcDateKey();',
+  'function createInitialState(): GameState {\n  const today = utcDateKey();\n  const weekStart = utcWeekStartKey();',
   1,
   'initial state UTC week'
 );
 appSource = replaceExact(
   appSource,
-  '    const today = utcDateKey();',
-  '    const today = utcDateKey();\n    const weekStart = utcWeekStartKey();',
+  '     const parsed = JSON.parse(raw) as Partial<GameState>;\n     const today = utcDateKey();',
+  '     const parsed = JSON.parse(raw) as Partial<GameState>;\n     const today = utcDateKey();\n     const weekStart = utcWeekStartKey();',
   1,
   'local load UTC week'
 );

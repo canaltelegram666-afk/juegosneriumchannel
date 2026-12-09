@@ -727,7 +727,7 @@ const finalArenaFile = path.join(app, 'src/components/MinigameArena.tsx');
 let finalArenaSource = readFileSync(finalArenaFile, 'utf8');
 finalArenaSource = replaceExact(finalArenaSource, 'Superaste los 7 niveles de {meta.title} hoy. Cambia a Contrarreloj para seguir sumando puntos.', 'Superaste los 7 niveles de {meta.title} hoy. Vuelve mañana para nuevos retos.', 1, 'remove Contrarreloj completion prompt');
 finalArenaSource = replaceExact(finalArenaSource, "text: '¡Campaña diaria completada! Cambia a Contrarreloj para seguir compitiendo sin límite.',", "text: '¡Campaña diaria completada! Vuelve mañana para nuevos retos.',", 1, 'remove unlimited mode completion toast');
-finalArenaSource = replaceExact(finalArenaSource, "{mode === 'daily' ? `Campaña · Nivel ${level} de 7` : `Contrarreloj · Ronda ${arcadeRound}`}", '`Campaña · Nivel ${level} de 7`', 1, 'remove arcade round label');
+finalArenaSource = replaceExact(finalArenaSource, "{mode === 'daily' ? `Campaña · Nivel ${level} de 7` : `Contrarreloj · Ronda ${arcadeRound}`}", '{`Campaña · Nivel ${level} de 7`}', 1, 'remove arcade round label');
 finalArenaSource = replaceExact(finalArenaSource, 'onWin(activeGame, mode, totalBonus, reactionMs);', "onWin(activeGame, 'daily', totalBonus, reactionMs);", 1, 'force daily mode scoring callback');
 writeFileSync(finalArenaFile, finalArenaSource);
 

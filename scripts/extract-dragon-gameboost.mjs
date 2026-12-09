@@ -322,13 +322,20 @@ appSource = replaceExact(
   1,
   'initial state UTC week'
 );
-appSource = replaceExact(
-  appSource,
-  '     const parsed = JSON.parse(raw) as Partial<GameState>;\n     const today = utcDateKey();',
-  '     const parsed = JSON.parse(raw) as Partial<GameState>;\n     const today = utcDateKey();\n     const weekStart = utcWeekStartKey();',
-  1,
-  'local load UTC week'
-);
+const loadStateStart = appSource.indexOf('function loadState(): GameState {');
+const loadDateIndex = appSource.indexOf('const today = utcDateKey();', loadStateStart);
+if (loadStateStart < 0 || loadDateIndex < 0) {
+  throw new Error('Could not locate local load UTC date.');
+}
+const loadDateLineStart = appSource.lastIndexOf(String.fromCharCode(10), loadDateIndex) + 1;
+const loadDateIndent = appSource.slice(loadDateLineStart, loadDateIndex);
+const loadDateText = 'const today = utcDateKey();';
+appSource =
+  appSource.slice(0, loadDateIndex) +
+  appSource.slice(loadDateIndex).replace(
+    loadDateText,
+    loadDateText + String.fromCharCode(10) + loadDateIndent + 'const weekStart = utcWeekStartKey();'
+  );
 appSource = replaceExact(
   appSource,
   '    weeklyPoints: 120,\n    groupBonusTotal: 1850,',

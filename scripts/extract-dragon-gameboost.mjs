@@ -49,7 +49,7 @@ if (hasOldScale) {
     progressionSource.slice(stageEnd + 2);
   progressionSource = progressionSource.replace(
     'export function getDragonStage(totalGroupXp: number) {',
-    scale2000 + ' // Four times the previous 500 XP scale\\nexport function getDragonStage(totalGroupXp: number) {'
+    scale2000 + ' // Four times the previous 500 XP scale\nexport function getDragonStage(totalGroupXp: number) {'
   );
   writeFileSync(progressionFile, progressionSource);
 } else if (hasSymbolicScale && progressionSource.includes(scale500)) {

@@ -89,47 +89,169 @@ progressionSource =
 writeFileSync(progressionFile, progressionSource);
 console.log('[NERIUM] Competitive league thresholds updated: 0 / 5000 / 13000 / 26000 / 46000 / 76000 XP.');
 
-try {
-  const arenaFile = path.join(app, 'src/components/MinigameArena.tsx');
-  const arenaLines = readFileSync(arenaFile, 'utf8').split(String.fromCharCode(10));
-  const selected = new Set();
-  for (let index = 0; index < arenaLines.length; index++) {
-    if (/color|rune|runas|reflex|target|round|panel|sequence/i.test(arenaLines[index])) {
-      for (let line = Math.max(0, index - 3); line <= Math.min(arenaLines.length - 1, index + 4); line++) selected.add(line);
-    }
-  }
-  console.log('[NERIUM] Minigame source context (' + selected.size + ' lines):');
-  for (const line of [...selected].sort((a, b) => a - b).slice(0, 220)) {
-    console.log('MinigameArena.tsx:' + (line + 1) + ': ' + arenaLines[line]);
-  }
-  const meta = readFileSync(progressionFile, 'utf8').split(String.fromCharCode(10));
-  console.log('[NERIUM] Minigame metadata source context:');
-  console.log('[NERIUM] Minigame rendering source slice (lines 450-660):');
-  const arenaFileSource = readFileSync(arenaFile, 'utf8').split(String.fromCharCode(10));
-  for (let line = 449; line < Math.min(arenaFileSource.length, 660); line++) {
-    console.log('MinigameArena.tsx:' + (line + 1) + ': ' + arenaFileSource[line]);
-  }
 
-  for (let line = 378; line < Math.min(meta.length, 435); line++) {
-    console.log('gameData.ts:' + (line + 1) + ': ' + meta[line]);
+const replaceExact = (source, oldValue, newValue, expectedCount = 1, label = oldValue) => {
+  const count = source.split(oldValue).length - 1;
+  if (count !== expectedCount) {
+    throw new Error('Expected ' + expectedCount + ' occurrence(s) of ' + label + ', found ' + count + '.');
   }
-} catch (error) {
-  console.log('[NERIUM] Minigame source context unavailable: ' + (error?.message || error));
-}
+  return source.split(oldValue).join(newValue);
+};
 
+progressionSource = replaceExact(
+  progressionSource,
+  "Cada nivel añade un cristal más y aumenta la recompensa.",
+  "Empiezas con secuencias cortas; la dificultad aumenta poco a poco hasta un máximo de 5 pasos.",
+  1,
+  'memory challenge rules'
+);
+progressionSource = replaceExact(
+  progressionSource,
+  "subtitle: 'Localiza múltiples runas objetivo en vivo y bate tu récord en ms.',",
+  "subtitle: 'Encuentra todas las runas objetivo dentro del mismo panel.',",
+  1,
+  'rune hunt subtitle'
+);
+progressionSource = replaceExact(
+  progressionSource,
+  "'Debes encontrar 2 o 3 runas exactas en cada ronda mientras cambian de posición.',",
+  "'Encuentra 2 o 3 runas iguales en un único panel; el tablero no cambia entre aciertos.',",
+  1,
+  'rune hunt rules'
+);
+writeFileSync(progressionFile, progressionSource);
 
-try {
-  const src = path.join(app, 'src');
-  const files = execFileSync('find', [src, '-maxdepth', '4', '-type', 'f'], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
-  console.log('[NERIUM] Source file inventory:');
-  for (const line of files.split(String.fromCharCode(10)).filter(Boolean)) console.log(line.replace(app + '/', ''));
-  const matches = execFileSync('grep', ['-RniE', '--include=*.ts', '--include=*.tsx', '--include=*.js', 'color|colour|colores|runas|rune|league|minXp|xpBase|Caza', src], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
-  const lines = matches.split(String.fromCharCode(10)).filter(Boolean);
-  console.log('[NERIUM] Color, rune and league source matches (' + lines.length + '):');
-  for (const line of lines.slice(0, 180)) console.log(line.slice(0, 1000));
-} catch (error) {
-  console.log('[NERIUM] Source inventory scan unavailable: ' + (error?.message || error));
-}
+const arenaFile = path.join(app, 'src/components/MinigameArena.tsx');
+let arenaSource = readFileSync(arenaFile, 'utf8');
+arenaSource = replaceExact(
+  arenaSource,
+  'const seqLen = Math.min(8, 2 + level);',
+  'const seqLen = Math.min(5, 2 + Math.floor((level - 1) / 2));',
+  1,
+  'memory sequence length'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  'const crystalPoolCount = Math.min(6, 4 + Math.floor((level - 1) / 2));',
+  'const crystalPoolCount = Math.min(4, 3 + Math.floor((level - 1) / 4));',
+  1,
+  'memory crystal pool'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  'MEMORY_CRYSTALS.slice(0, Math.min(6, 4 + Math.floor((level - 1) / 2)))',
+  'MEMORY_CRYSTALS.slice(0, Math.min(4, 3 + Math.floor((level - 1) / 4)))',
+  1,
+  'memory crystal display pool'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  'const stepGapMs = 640;',
+  'const stepGapMs = 900;',
+  1,
+  'memory display interval'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  'const litDurationMs = 420;',
+  'const litDurationMs = 650;',
+  1,
+  'memory crystal display duration'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  '  const [reflexBoardSeed, setReflexBoardSeed] = useState(0);',
+  '  const [reflexFoundPositions, setReflexFoundPositions] = useState<number[]>([]);',
+  1,
+  'rune board state'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  'const count = Math.min(20, 12 + Math.floor((level - 1) / 2) * 4);',
+  'const count = Math.min(16, 12 + Math.floor((level - 1) / 3) * 2);',
+  1,
+  'rune panel size'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  'const list: string[] = [reflexTarget];',
+  'const list: string[] = Array.from({ length: reflexRequiredHits }, () => reflexTarget);',
+  1,
+  'rune targets in one panel'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  '  }, [reflexTarget, level, reflexBoardSeed, roundNonce]);',
+  '  }, [reflexTarget, level, reflexRequiredHits, roundNonce]);',
+  1,
+  'rune panel dependencies'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  '    setReflexHits(0);',
+  '    setReflexHits(0);\n    setReflexFoundPositions([]);',
+  1,
+  'rune round reset'
+);
+const oldReflexHandler = [
+  '  const handleReflexTap = (symbol: string) => {',
+  '    if (feedback) return;',
+  '    if (symbol !== reflexTarget) {',
+  '      triggerFailure(`Tocaste ${symbol} en lugar de ${reflexTarget}.`);',
+  '      return;',
+  '    }',
+  '    const nextHits = reflexHits + 1;',
+  "    soundEngine.playTone(680 + nextHits * 110, 0.1, 'triangle', 0.06);",
+  '    if (nextHits >= reflexRequiredHits) {',
+  '      handleSuccess(reflexRequiredHits * 3);',
+  '    } else {',
+  '      setReflexHits(nextHits);',
+  '      setReflexBoardSeed((s) => s + 1);',
+  '    }',
+  '  };',
+].join(String.fromCharCode(10));
+const newReflexHandler = [
+  '  const handleReflexTap = (symbol: string, index: number) => {',
+  '    if (feedback || reflexFoundPositions.includes(index)) return;',
+  '    if (symbol !== reflexTarget) {',
+  '      triggerFailure(`Tocaste ${symbol} en lugar de ${reflexTarget}.`);',
+  '      return;',
+  '    }',
+  '    const nextFoundPositions = [...reflexFoundPositions, index];',
+  '    const nextHits = nextFoundPositions.length;',
+  '    setReflexFoundPositions(nextFoundPositions);',
+  '    setReflexHits(nextHits);',
+  "    soundEngine.playTone(680 + nextHits * 110, 0.1, 'triangle', 0.06);",
+  '    if (nextHits >= reflexRequiredHits) {',
+  '      handleSuccess(reflexRequiredHits * 3);',
+  '    }',
+  '  };',
+].join(String.fromCharCode(10));
+arenaSource = replaceExact(arenaSource, oldReflexHandler, newReflexHandler, 1, 'rune tap handler');
+arenaSource = replaceExact(
+  arenaSource,
+  'key={`${symbol}-${idx}-${reflexBoardSeed}`}',
+  'key={`${symbol}-${idx}`}',
+  1,
+  'rune panel button key'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  '                     onClick={() => handleReflexTap(symbol)}',
+  '                     disabled={reflexFoundPositions.includes(idx)}\n                     onClick={() => handleReflexTap(symbol, idx)}',
+  1,
+  'rune panel click handler'
+);
+arenaSource = replaceExact(
+  arenaSource,
+  '                     className="flex min-h-[54px] items-center justify-center rounded-xl border border-[#472028] bg-[#211116] text-2xl font-bold text-white transition-transform hover:border-[#E62E3D] hover:bg-[#32151D] active:scale-95"',
+  "                     className={`flex min-h-[54px] items-center justify-center rounded-xl border text-2xl font-bold transition-transform ${reflexFoundPositions.includes(idx) ? 'border-[#34D399] bg-[#064E3B] text-[#D1FAE5] cursor-default' : 'border-[#472028] bg-[#211116] text-white hover:border-[#E62E3D] hover:bg-[#32151D] active:scale-95'}`}",
+  1,
+  'rune found button style'
+);
+writeFileSync(arenaFile, arenaSource);
+console.log('[NERIUM] Crystal memory challenge eased: shorter sequences, fewer colors and slower flashes.');
+console.log('[NERIUM] Rune hunt now keeps all target runes in one static panel and marks each found position.');
 
 const packageFile = path.join(app, 'package.json');
 const packageJson = JSON.parse(readFileSync(packageFile, 'utf8'));

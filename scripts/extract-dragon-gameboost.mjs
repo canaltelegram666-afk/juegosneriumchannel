@@ -49,22 +49,90 @@ writeFileSync(accountModalFile, accountModal);
 const leaderboardFile = path.join(app, 'src/components/LeaderboardPanel.tsx');
 let leaderboard = readFileSync(leaderboardFile, 'utf8');
 const duplicatePlayerRows = '    const all = [...rivals, playerEntry];';
-const uniquePlayerRows = `    const normalizeUsername = (value: string) => value.trim().replace(/^@/, '').toLowerCase();
-    const playerKey = normalizeUsername(playerUsername);
-    const seenUsernames = new Set<string>();
-    const uniqueRivals = rivals.filter((rival) => {
-      const key = normalizeUsername(rival.username);
-      if (key && key === playerKey) return false;
-      if (key && seenUsernames.has(key)) return false;
-      if (key) seenUsernames.add(key);
-      return true;
-    });
-    const all = [...uniqueRivals, playerEntry];`;
+const uniquePlayerRows = [
+  "    const normalizeUsername = (value: string) => value.trim().replace(/^@/, '').toLowerCase();",
+  "    const playerKey = normalizeUsername(playerUsername || '');",
+  "    const rivalsByUsername = new Map<string, RivalPlayer>();",
+  "    const rivalsWithoutUsername: RivalPlayer[] = [];",
+  "    rivals.forEach((rival) => {",
+  "      const key = normalizeUsername(rival.username || '');",
+  "      if (!key) { rivalsWithoutUsername.push(rival); return; }",
+  "      const existing = rivalsByUsername.get(key);",
+  "      if (!existing) { rivalsByUsername.set(key, rival); return; }",
+  "      const preferred = rival.points > existing.points ? rival : existing;",
+  "      rivalsByUsername.set(key, {",
+  "        ...preferred,",
+  "        points: Math.max(existing.points, rival.points),",
+  "        weeklyPoints: Math.max(existing.weeklyPoints, rival.weeklyPoints),",
+  "        streak: Math.max(existing.streak, rival.streak),",
+  "        duelsWon: Math.max(existing.duelsWon, rival.duelsWon),",
+  "        bestCombo: Math.max(existing.bestCombo, rival.bestCombo),",
+  "      });",
+  "    });",
+  "    const uniqueRivals = [...rivalsByUsername.values(), ...rivalsWithoutUsername];",
+  "    const existingPlayer = playerKey ? uniqueRivals.find((rival) => normalizeUsername(rival.username || '') === playerKey) : undefined;",
+  "    const all = [",
+  "      ...uniqueRivals.filter((rival) => !playerKey || normalizeUsername(rival.username || '') !== playerKey),",
+  "      {",
+  "        ...(existingPlayer || {}),",
+  "        ...playerEntry,",
+  "        points: Math.max(existingPlayer?.points || 0, playerEntry.points),",
+  "        weeklyPoints: Math.max(existingPlayer?.weeklyPoints || 0, playerEntry.weeklyPoints),",
+  "        streak: Math.max(existingPlayer?.streak || 0, playerEntry.streak),",
+  "        duelsWon: Math.max(existingPlayer?.duelsWon || 0, playerEntry.duelsWon),",
+  "        bestCombo: Math.max(existingPlayer?.bestCombo || 0, playerEntry.bestCombo),",
+  "      },",
+  "    ];",
+].join(String.fromCharCode(10));
 if (leaderboard.split(duplicatePlayerRows).length - 1 !== 1) {
-  throw new Error('Could not safely remove the duplicate GameBoost Dragon player from the leaderboard.');
+  throw new Error('Could not safely apply global GameBoost Dragon leaderboard deduplication.');
 }
 leaderboard = leaderboard.replace(duplicatePlayerRows, uniquePlayerRows);
 writeFileSync(leaderboardFile, leaderboard);
+
+const appSourceFile = path.join(app, 'src/App.tsx');
+let appSource = readFileSync(appSourceFile, 'utf8');
+const oldRemoteMerge = [
+  "        if (remoteBoard && remoteBoard.length > 0) {",
+  "          const existingIds = new Set(remoteBoard.map((r) => r.username));",
+  "          const fallbackRivals = INITIAL_RIVALS.filter((r) => !existingIds.has(r.username));",
+  "          updated = { ...updated, rivals: [...remoteBoard, ...fallbackRivals.slice(0, 3)] };",
+  "        }",
+].join(String.fromCharCode(10));
+const newRemoteMerge = [
+  "        if (remoteBoard && remoteBoard.length > 0) {",
+  "          const normalizeUsername = (value: string) => value.trim().replace(/^@/, '').toLowerCase();",
+  "          const dedupeRivals = (entries: RivalPlayer[]) => {",
+  "            const byUsername = new Map<string, RivalPlayer>();",
+  "            const withoutUsername: RivalPlayer[] = [];",
+  "            entries.forEach((rival) => {",
+  "              const key = normalizeUsername(rival.username || '');",
+  "              if (!key) { withoutUsername.push(rival); return; }",
+  "              const existing = byUsername.get(key);",
+  "              if (!existing) { byUsername.set(key, rival); return; }",
+  "              const preferred = rival.points > existing.points ? rival : existing;",
+  "              byUsername.set(key, {",
+  "                ...preferred,",
+  "                points: Math.max(existing.points, rival.points),",
+  "                weeklyPoints: Math.max(existing.weeklyPoints, rival.weeklyPoints),",
+  "                streak: Math.max(existing.streak, rival.streak),",
+  "                duelsWon: Math.max(existing.duelsWon, rival.duelsWon),",
+  "                bestCombo: Math.max(existing.bestCombo, rival.bestCombo),",
+  "              });",
+  "            });",
+  "            return [...byUsername.values(), ...withoutUsername];",
+  "          };",
+  "          const remoteUnique = dedupeRivals(remoteBoard);",
+  "          const existingIds = new Set(remoteUnique.map((r) => normalizeUsername(r.username || '')));",
+  "          const fallbackRivals = INITIAL_RIVALS.filter((r) => !existingIds.has(normalizeUsername(r.username || '')));",
+  "          updated = { ...updated, rivals: dedupeRivals([...remoteUnique, ...fallbackRivals.slice(0, 3)]) };",
+  "        }",
+].join(String.fromCharCode(10));
+if (appSource.split(oldRemoteMerge).length - 1 !== 1) {
+  throw new Error('Could not safely apply duplicate removal to the GameBoost Dragon account leaderboard merge.');
+}
+appSource = appSource.replace(oldRemoteMerge, newRemoteMerge);
+writeFileSync(appSourceFile, appSource);
 for (const required of ['package.json', 'index.html', 'vite.config.ts', 'src/App.tsx', 'src/utils/neriumSync.ts']) {
   if (!existsSync(path.join(app, required))) throw new Error(`Extracted GameBoost Dragon source is missing ${required}`);
 }

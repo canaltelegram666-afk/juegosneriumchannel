@@ -692,6 +692,7 @@ const arcadeToggleBlock = [
 finalAppSource = replaceExact(finalAppSource, arcadeToggleBlock, '', 1, 'remove Contrarreloj selector');
 finalAppSource = replaceExact(finalAppSource, 'Cuatro retos · Modo Diario y Contrarreloj', 'Cuatro retos · Campaña diaria', 1, 'daily-only minigame heading');
 finalAppSource = replaceExact(finalAppSource, "const isLocked = gameMode === 'daily' && dailyDone;", 'const isLocked = dailyDone;', 1, 'always enforce daily minigame limit');
+finalAppSource = replaceExact(finalAppSource, "{gameMode === 'daily'", '{true', 1, 'force daily-only progress label');
 finalAppSource = replaceExact(finalAppSource, 'mode={gameMode}', 'mode="daily"', 1, 'force daily-only minigame mode');
 const arcadeProgressUpdate = [
   "              arcadeWins: mode === 'arcade' ? prevProg.arcadeWins + 1 : prevProg.arcadeWins,",

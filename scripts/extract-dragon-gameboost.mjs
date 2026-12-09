@@ -521,8 +521,8 @@ dragonStageSource = replaceExact(
 );
 dragonStageSource = replaceExact(
   dragonStageSource,
-  '           <span className="text-xs text-[#9C8489]">Desbloqueables por liga</span>',
-  '           <span className="text-xs text-[#9C8489]">Desbloqueos permanentes por progreso total</span>',
+  'Desbloqueables por liga',
+  'Desbloqueos permanentes por progreso total',
   1,
   'permanent aura unlock label'
 );

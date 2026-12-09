@@ -237,14 +237,14 @@ arenaSource = replaceExact(
 );
 arenaSource = replaceExact(
   arenaSource,
-  '                     onClick={() => handleReflexTap(symbol)}',
+  'onClick={() => handleReflexTap(symbol)}',
   '                     disabled={reflexFoundPositions.includes(idx)}\n                     onClick={() => handleReflexTap(symbol, idx)}',
   1,
   'rune panel click handler'
 );
 arenaSource = replaceExact(
   arenaSource,
-  '                     className="flex min-h-[54px] items-center justify-center rounded-xl border border-[#472028] bg-[#211116] text-2xl font-bold text-white transition-transform hover:border-[#E62E3D] hover:bg-[#32151D] active:scale-95"',
+  'className="flex min-h-[54px] items-center justify-center rounded-xl border border-[#472028] bg-[#211116] text-2xl font-bold text-white transition-transform hover:border-[#E62E3D] hover:bg-[#32151D] active:scale-95"',
   "                     className={`flex min-h-[54px] items-center justify-center rounded-xl border text-2xl font-bold transition-transform ${reflexFoundPositions.includes(idx) ? 'border-[#34D399] bg-[#064E3B] text-[#D1FAE5] cursor-default' : 'border-[#472028] bg-[#211116] text-white hover:border-[#E62E3D] hover:bg-[#32151D] active:scale-95'}`}",
   1,
   'rune found button style'

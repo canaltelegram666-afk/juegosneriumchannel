@@ -646,6 +646,101 @@ leaderboard = leaderboard.replace(duplicatePlayerRows, uniquePlayerRows);
 writeFileSync(weeklyLeaderboardFile, leaderboard);
 
 
+
+const finalAppFile = path.join(app, 'src/App.tsx');
+let finalAppSource = readFileSync(finalAppFile, 'utf8');
+finalAppSource = replaceExact(finalAppSource, "  const [gameMode, setGameMode] = useState<MinigameMode>('daily');", '', 1, 'remove Contrarreloj state');
+const dailyModeEffect = [
+  "    if (gameMode === 'daily' && activeGame && state.minigames[activeGame].dailyLevel > 7) {",
+  '      setActiveGame(null);',
+  '    }',
+  '  }, [gameMode, activeGame, state.minigames]);',
+].join(String.fromCharCode(10));
+const dailyOnlyEffect = [
+  '    if (activeGame && state.minigames[activeGame].dailyLevel > 7) {',
+  '      setActiveGame(null);',
+  '    }',
+  '  }, [activeGame, state.minigames]);',
+].join(String.fromCharCode(10));
+finalAppSource = replaceExact(finalAppSource, dailyModeEffect, dailyOnlyEffect, 1, 'daily-only minigame completion effect');
+const arcadeToggleBlock = [
+  '              <div className="flex items-center gap-1 rounded-lg bg-[#0A0708] p-1">',
+  '                <button',
+  '                  type="button"',
+  "                  onClick={() => setGameMode('daily')}",
+  '                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${',
+  "                    gameMode === 'daily'",
+  "                      ? 'bg-[#2C1318] text-white'",
+  "                      : 'text-[#A89297] hover:text-white'",
+  '                  }`}',
+  '                >',
+  '                  Campaña diaria',
+  '                </button>',
+  '                <button',
+  '                  type="button"',
+  "                  onClick={() => setGameMode('arcade')}",
+  '                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${',
+  "                    gameMode === 'arcade'",
+  "                      ? 'bg-[#2C1318] text-white'",
+  "                      : 'text-[#A89297] hover:text-white'",
+  '                  }`}',
+  '                >',
+  '                  Contrarreloj',
+  '                </button>',
+  '              </div>',
+].join(String.fromCharCode(10));
+finalAppSource = replaceExact(finalAppSource, arcadeToggleBlock, '', 1, 'remove Contrarreloj selector');
+finalAppSource = replaceExact(finalAppSource, 'Cuatro retos · Modo Diario y Contrarreloj', 'Cuatro retos · Campaña diaria', 1, 'daily-only minigame heading');
+finalAppSource = replaceExact(finalAppSource, "const isLocked = gameMode === 'daily' && dailyDone;", 'const isLocked = dailyDone;', 1, 'always enforce daily minigame limit');
+finalAppSource = replaceExact(finalAppSource, 'mode={gameMode}', 'mode="daily"', 1, 'force daily-only minigame mode');
+const arcadeProgressUpdate = [
+  "              arcadeWins: mode === 'arcade' ? prevProg.arcadeWins + 1 : prevProg.arcadeWins,",
+  '              arcadeBestScore: Math.max(prevProg.arcadeBestScore, totalEarned),',
+].join(String.fromCharCode(10));
+finalAppSource = replaceExact(finalAppSource, arcadeProgressUpdate, '              arcadeWins: 0,\n              arcadeBestScore: 0,', 1, 'clear removed arcade progress');
+const oldMergedMinigames = [
+  '      const mergedMinigames = { ...state.minigames, ...(remoteProfile.state?.minigames || {}) };',
+  '      (Object.keys(mergedMinigames) as MinigameId[]).forEach((key) => {',
+  '        const progress = mergedMinigames[key];',
+  '        if (progress.dailyWindowUtcDay !== today) {',
+  '          mergedMinigames[key] = { ...progress, dailyLevel: 1, dailyWindowUtcDay: today };',
+  '        }',
+  '      });',
+].join(String.fromCharCode(10));
+const cleanMergedMinigames = [
+  '      const mergedMinigames = { ...state.minigames, ...(remoteProfile.state?.minigames || {}) };',
+  '      (Object.keys(mergedMinigames) as MinigameId[]).forEach((key) => {',
+  '        const progress = mergedMinigames[key];',
+  '        mergedMinigames[key] = {',
+  '          ...progress,',
+  '          arcadeWins: 0,',
+  '          arcadeBestScore: 0,',
+  '          ...(progress.dailyWindowUtcDay !== today ? { dailyLevel: 1, dailyWindowUtcDay: today } : {}),',
+  '        };',
+  '      });',
+].join(String.fromCharCode(10));
+finalAppSource = replaceExact(finalAppSource, oldMergedMinigames, cleanMergedMinigames, 1, 'clear old Contrarreloj counters when loading account state');
+writeFileSync(finalAppFile, finalAppSource);
+
+const finalArenaFile = path.join(app, 'src/components/MinigameArena.tsx');
+let finalArenaSource = readFileSync(finalArenaFile, 'utf8');
+finalArenaSource = replaceExact(finalArenaSource, 'Superaste los 7 niveles de {meta.title} hoy. Cambia a Contrarreloj para seguir sumando puntos.', 'Superaste los 7 niveles de {meta.title} hoy. Vuelve mañana para nuevos retos.', 1, 'remove Contrarreloj completion prompt');
+writeFileSync(finalArenaFile, finalArenaSource);
+
+const finalProgressionFile = path.join(app, 'src/data/gameData.ts');
+let finalProgressionSource = readFileSync(finalProgressionFile, 'utf8');
+finalProgressionSource = replaceExact(finalProgressionSource, "subtitle: 'Deduce el ingrediente secreto por pistas o supera el festín rápido.',", "subtitle: 'Deduce el ingrediente secreto usando las pistas disponibles.',", 1, 'remove unlimited food mode description');
+finalProgressionSource = replaceExact(finalProgressionSource, "'En Contrarreloj tendrás un límite de tiempo para alimentar al dragón sin fallar.',", "'Elige la respuesta correcta para completar el reto y ganar XP.',", 1, 'remove Contrarreloj rules');
+writeFileSync(finalProgressionFile, finalProgressionSource);
+
+if (finalAppSource.includes('gameMode') || finalAppSource.includes('Contrarreloj') || finalArenaSource.includes('Contrarreloj') || finalProgressionSource.includes('Contrarreloj')) {
+  throw new Error('Contrarreloj references remain in the active GameBoost Dragon interface.');
+}
+if (!finalAppSource.includes('mode="daily"') || !finalAppSource.includes('arcadeWins: 0')) {
+  throw new Error('Daily-only mode or arcade progress reset was not applied correctly.');
+}
+console.log('[NERIUM] Contrarreloj removed; only the daily minigame campaign remains.');
+
 for (const required of ['package.json', 'index.html', 'vite.config.ts', 'src/App.tsx', 'src/utils/neriumSync.ts']) {
   if (!existsSync(path.join(app, required))) throw new Error(`Extracted GameBoost Dragon source is missing ${required}`);
 }

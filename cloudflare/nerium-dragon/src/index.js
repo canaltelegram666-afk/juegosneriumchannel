@@ -223,18 +223,29 @@ async function game(request,env){
    ];
    let league=leagueRows[0].name;
    for(const entry of leagueRows){if(points>=entry.minXp)league=entry.name;}
+   const communityUrl="https://nerium-community/api/internal/dragon-achievement";
+   const communityInit={
+    method:"POST",
+    headers:{"content-type":"application/json","authorization":"Bearer "+env.DRAGON_ACHIEVEMENT_SECRET},
+    body:JSON.stringify({playerName:saved.display_name||u.first_name||u.username||"Jugador",xpEarned:points,title,league})
+   };
    let response;
    try {
-    response=await fetch("https://nerium-community.canaltelegram666.workers.dev/api/internal/dragon-achievement",{
-     method:"POST",
-     headers:{"content-type":"application/json","authorization":"Bearer "+env.DRAGON_ACHIEVEMENT_SECRET},
-     body:JSON.stringify({playerName:saved.display_name||u.first_name||u.username||"Jugador",xpEarned:points,title,league})
-    });
+    response=env.COMMUNITY?.fetch
+     ? await env.COMMUNITY.fetch(new Request(communityUrl,communityInit))
+     : await fetch("https://nerium-community.canaltelegram666.workers.dev/api/internal/dragon-achievement",communityInit);
    } catch(error) {
     console.error("[DRAGON ACHIEVEMENT SHARE] Community connection failed",error?.message||"network error");
     return json({ok:false,error:"community_connection_failed"},502);
    }
-   const result=await response.json().catch(()=>({ok:false,error:"invalid_community_response"}));
+   const responseText=await response.text();
+   let result;
+   try { result=JSON.parse(responseText); }
+   catch {
+    const contentType=response.headers.get("content-type")||"unknown";
+    console.error("[DRAGON ACHIEVEMENT SHARE] Community returned non-JSON",response.status,contentType,responseText.slice(0,240));
+    return json({ok:false,error:"invalid_community_response",upstreamStatus:response.status},502);
+   }
    if(!response.ok||!result.ok){
     const upstreamError=String(result.error||"community_share_failed");
     const safeError=upstreamError==="unauthorized"?"community_auth_failed":upstreamError;

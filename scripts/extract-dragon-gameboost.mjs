@@ -464,8 +464,8 @@ appSource = replaceExact(
 );
 writeFileSync(appFile, appSource);
 
-const leaderboardFile = path.join(app, 'src/components/LeaderboardPanel.tsx');
-let leaderboardSource = readFileSync(leaderboardFile, 'utf8');
+const weeklyLeaderboardFile = path.join(app, 'src/components/LeaderboardPanel.tsx');
+let leaderboardSource = readFileSync(weeklyLeaderboardFile, 'utf8');
 leaderboardSource = replaceExact(
   leaderboardSource,
   '  const currentLeague = getLeagueForXp(playerPoints);\n  const nextLeague = getNextLeague(playerPoints);',
@@ -487,7 +487,7 @@ leaderboardSource = replaceExact(
   1,
   'weekly progress to next league'
 );
-writeFileSync(leaderboardFile, leaderboardSource);
+writeFileSync(weeklyLeaderboardFile, leaderboardSource);
 
 const dragonStageFile = path.join(app, 'src/components/DragonStage.tsx');
 let dragonStageSource = readFileSync(dragonStageFile, 'utf8');
@@ -594,8 +594,8 @@ if (accountModal.split(brokenAvatarBinding).length - 1 !== 1) {
 accountModal = accountModal.replace(brokenAvatarBinding, '      avatarId: avatarIcon,');
 writeFileSync(accountModalFile, accountModal);
 
-const leaderboardFile = path.join(app, 'src/components/LeaderboardPanel.tsx');
-let leaderboard = readFileSync(leaderboardFile, 'utf8');
+const weeklyLeaderboardFile = path.join(app, 'src/components/LeaderboardPanel.tsx');
+let leaderboard = readFileSync(weeklyLeaderboardFile, 'utf8');
 const duplicatePlayerRows = '    const all = [...rivals, playerEntry];';
 const uniquePlayerRows = [
   "    const normalizeUsername = (value: string) => value.trim().replace(/^@/, '').toLowerCase();",
@@ -636,7 +636,7 @@ if (leaderboard.split(duplicatePlayerRows).length - 1 !== 1) {
   throw new Error('Could not safely apply global GameBoost Dragon leaderboard deduplication.');
 }
 leaderboard = leaderboard.replace(duplicatePlayerRows, uniquePlayerRows);
-writeFileSync(leaderboardFile, leaderboard);
+writeFileSync(weeklyLeaderboardFile, leaderboard);
 
 
 for (const required of ['package.json', 'index.html', 'vite.config.ts', 'src/App.tsx', 'src/utils/neriumSync.ts']) {

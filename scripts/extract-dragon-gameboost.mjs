@@ -263,6 +263,25 @@ try {
 } catch (error) {
   console.log('[NERIUM] Weekly score and minigame UI audit unavailable: ' + (error?.message || error));
 }
+
+try {
+  const appFile = path.join(app, 'src/App.tsx');
+  const appLines = readFileSync(appFile, 'utf8').split(String.fromCharCode(10));
+  const ranges = [[90,180],[250,425],[425,555],[630,740],[850,965]];
+  console.log('[NERIUM] App source contexts:');
+  for (const [first,last] of ranges) {
+    console.log('[NERIUM] App.tsx lines ' + first + '-' + last);
+    for (let line=first-1; line<Math.min(last,appLines.length); line++) console.log('App.tsx:'+(line+1)+': '+appLines[line]);
+  }
+  for (const file of ['src/components/LeaderboardPanel.tsx','src/components/DragonStage.tsx','src/components/MinigameArena.tsx']) {
+    const full=path.join(app,file), source=readFileSync(full,'utf8').split(String.fromCharCode(10));
+    console.log('[NERIUM] '+file+' selected source:');
+    const chosen=file.includes('LeaderboardPanel')?[[35,100],[130,180],[220,270]]:file.includes('DragonStage')?[[20,50],[165,210]]:[[290,315],[430,520]];
+    for (const [first,last] of chosen) for(let line=first-1;line<Math.min(last,source.length);line++) console.log(file+':'+(line+1)+': '+source[line]);
+  }
+} catch (error) {
+  console.log('[NERIUM] App source contexts unavailable: ' + (error?.message || error));
+}
 const packageFile = path.join(app, 'package.json');
 const packageJson = JSON.parse(readFileSync(packageFile, 'utf8'));
 // Vite 8.4 requires esbuild 0.27/0.28; the supplied starter zip pinned 0.25.

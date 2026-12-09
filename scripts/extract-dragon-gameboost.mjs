@@ -37,14 +37,14 @@ if (stageStart < 0 || stageEnd < 0) {
   throw new Error('Could not safely locate the Dragon group progression formula.');
 }
 let stageBlock = progressionSource.slice(stageStart, stageEnd + 2);
-const oldScaleCount = (stageBlock.match(/\\b100\\b/g) || []).length;
+const oldScaleCount = stageBlock.split('100').length - 1;
 if (oldScaleCount !== 5 || stageBlock.includes('DRAGON_LEVEL_XP_SCALE')) {
   throw new Error('Dragon progression formula changed unexpectedly; refusing to apply an unsafe balance patch.');
 }
-stageBlock = stageBlock.replace(/\\b100\\b/g, 'DRAGON_LEVEL_XP_SCALE');
+stageBlock = stageBlock.split('100').join('DRAGON_LEVEL_XP_SCALE');
 progressionSource =
   progressionSource.slice(0, stageStart) +
-  'const DRAGON_LEVEL_XP_SCALE = 500; // Five times the original group XP requirement\\n' +
+  'const DRAGON_LEVEL_XP_SCALE = 500; // Five times the original group XP requirement\n' +
   stageBlock +
   progressionSource.slice(stageEnd + 2);
 writeFileSync(progressionFile, progressionSource);

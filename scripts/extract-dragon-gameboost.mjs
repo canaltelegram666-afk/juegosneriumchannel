@@ -59,6 +59,58 @@ if (hasOldScale) {
   throw new Error('Dragon progression formula changed unexpectedly; refusing to apply an unsafe balance patch.');
 }
 console.log('[NERIUM] Dragon group progression scale set to 2000 XP × level².');
+const leagueStart = progressionSource.indexOf('export const LEAGUES: LeagueInfo[] = [');
+const leagueEnd = progressionSource.indexOf('export const DRAGON_AURAS', leagueStart);
+if (leagueStart < 0 || leagueEnd < 0) {
+  throw new Error('Could not safely locate competitive league thresholds.');
+}
+let leagueBlock = progressionSource.slice(leagueStart, leagueEnd);
+const leagueThresholds = [
+  ['minXp: 250', 'minXp: 5000'],
+  ['minXp: 650', 'minXp: 13000'],
+  ['minXp: 1300', 'minXp: 26000'],
+  ['minXp: 2300', 'minXp: 46000'],
+  ['minXp: 3800', 'minXp: 76000'],
+];
+for (const [oldValue, newValue] of leagueThresholds) {
+  if (leagueBlock.includes(oldValue)) {
+    if (leagueBlock.split(oldValue).length - 1 !== 1) {
+      throw new Error('Competitive league threshold is ambiguous: ' + oldValue);
+    }
+    leagueBlock = leagueBlock.replace(oldValue, newValue);
+  } else if (!leagueBlock.includes(newValue)) {
+    throw new Error('Unexpected competitive league threshold; refusing to overwrite: ' + oldValue);
+  }
+}
+progressionSource =
+  progressionSource.slice(0, leagueStart) +
+  leagueBlock +
+  progressionSource.slice(leagueEnd);
+writeFileSync(progressionFile, progressionSource);
+console.log('[NERIUM] Competitive league thresholds updated: 0 / 5000 / 13000 / 26000 / 46000 / 76000 XP.');
+
+try {
+  const arenaFile = path.join(app, 'src/components/MinigameArena.tsx');
+  const arenaLines = readFileSync(arenaFile, 'utf8').split(String.fromCharCode(10));
+  const selected = new Set();
+  for (let index = 0; index < arenaLines.length; index++) {
+    if (/color|rune|runas|reflex|target|round|panel|sequence/i.test(arenaLines[index])) {
+      for (let line = Math.max(0, index - 3); line <= Math.min(arenaLines.length - 1, index + 4); line++) selected.add(line);
+    }
+  }
+  console.log('[NERIUM] Minigame source context (' + selected.size + ' lines):');
+  for (const line of [...selected].sort((a, b) => a - b).slice(0, 220)) {
+    console.log('MinigameArena.tsx:' + (line + 1) + ': ' + arenaLines[line]);
+  }
+  const meta = readFileSync(progressionFile, 'utf8').split(String.fromCharCode(10));
+  console.log('[NERIUM] Minigame metadata source context:');
+  for (let line = 378; line < Math.min(meta.length, 435); line++) {
+    console.log('gameData.ts:' + (line + 1) + ': ' + meta[line]);
+  }
+} catch (error) {
+  console.log('[NERIUM] Minigame source context unavailable: ' + (error?.message || error));
+}
+
 
 try {
   const src = path.join(app, 'src');

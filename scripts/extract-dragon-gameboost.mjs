@@ -33,6 +33,11 @@ try {
   const appFile = path.join(app, 'src/App.tsx');
   const dataFile = path.join(app, 'src/data/gameData.ts');
   const appLines = readFileSync(appFile, 'utf8').split(String.fromCharCode(10));
+  const syncLines = readFileSync(path.join(app, 'src/utils/neriumSync.ts'), 'utf8').split(String.fromCharCode(10));
+  console.log('[NERIUM] App imports:\\n' + appLines.slice(0, 60).map((line, i) => (i + 1) + ': ' + line).join(String.fromCharCode(10)));
+  console.log('[NERIUM] App league and state logic:\\n' + appLines.slice(230, 340).map((line, i) => (231 + i) + ': ' + line).join(String.fromCharCode(10)));
+  console.log('[NERIUM] neriumSync helpers:\\n' + syncLines.slice(0, 110).map((line, i) => (i + 1) + ': ' + line).join(String.fromCharCode(10)) + String.fromCharCode(10) + syncLines.slice(160, 240).map((line, i) => (161 + i) + ': ' + line).join(String.fromCharCode(10)));
+
   const dataLines = readFileSync(dataFile, 'utf8').split(String.fromCharCode(10));
   console.log('[NERIUM] Dragon share handler:\\n' + appLines.slice(545, 575).map((line, i) => (546 + i) + ': ' + line).join(String.fromCharCode(10)));
   console.log('[NERIUM] Dragon share button:\\n' + appLines.slice(748, 770).map((line, i) => (749 + i) + ': ' + line).join(String.fromCharCode(10)));

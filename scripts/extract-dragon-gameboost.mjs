@@ -104,6 +104,12 @@ try {
   }
   const meta = readFileSync(progressionFile, 'utf8').split(String.fromCharCode(10));
   console.log('[NERIUM] Minigame metadata source context:');
+  console.log('[NERIUM] Minigame rendering source slice (lines 450-660):');
+  const arenaFileSource = readFileSync(arenaFile, 'utf8').split(String.fromCharCode(10));
+  for (let line = 449; line < Math.min(arenaFileSource.length, 660); line++) {
+    console.log('MinigameArena.tsx:' + (line + 1) + ': ' + arenaFileSource[line]);
+  }
+
   for (let line = 378; line < Math.min(meta.length, 435); line++) {
     console.log('gameData.ts:' + (line + 1) + ': ' + meta[line]);
   }

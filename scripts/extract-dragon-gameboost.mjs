@@ -45,6 +45,26 @@ if (accountModal.split(brokenAvatarBinding).length - 1 !== 1) {
 }
 accountModal = accountModal.replace(brokenAvatarBinding, '      avatarId: avatarIcon,');
 writeFileSync(accountModalFile, accountModal);
+
+const leaderboardFile = path.join(app, 'src/components/LeaderboardPanel.tsx');
+let leaderboard = readFileSync(leaderboardFile, 'utf8');
+const duplicatePlayerRows = '    const all = [...rivals, playerEntry];';
+const uniquePlayerRows = `    const normalizeUsername = (value: string) => value.trim().replace(/^@/, '').toLowerCase();
+    const playerKey = normalizeUsername(playerUsername);
+    const seenUsernames = new Set<string>();
+    const uniqueRivals = rivals.filter((rival) => {
+      const key = normalizeUsername(rival.username);
+      if (key && key === playerKey) return false;
+      if (key && seenUsernames.has(key)) return false;
+      if (key) seenUsernames.add(key);
+      return true;
+    });
+    const all = [...uniqueRivals, playerEntry];`;
+if (leaderboard.split(duplicatePlayerRows).length - 1 !== 1) {
+  throw new Error('Could not safely remove the duplicate GameBoost Dragon player from the leaderboard.');
+}
+leaderboard = leaderboard.replace(duplicatePlayerRows, uniquePlayerRows);
+writeFileSync(leaderboardFile, leaderboard);
 for (const required of ['package.json', 'index.html', 'vite.config.ts', 'src/App.tsx', 'src/utils/neriumSync.ts']) {
   if (!existsSync(path.join(app, required))) throw new Error(`Extracted GameBoost Dragon source is missing ${required}`);
 }

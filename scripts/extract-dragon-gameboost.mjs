@@ -36,6 +36,15 @@ if (packageJson.devDependencies?.esbuild) {
   packageJson.devDependencies.esbuild = '^0.28.2';
   writeFileSync(packageFile, JSON.stringify(packageJson, null, 2) + '\n');
 }
+
+const accountModalFile = path.join(app, 'src/components/AccountSetupModal.tsx');
+let accountModal = readFileSync(accountModalFile, 'utf8');
+const brokenAvatarBinding = '      avatarId,';
+if (accountModal.split(brokenAvatarBinding).length - 1 !== 1) {
+  throw new Error('Could not safely apply the GameBoost registration avatar fix.');
+}
+accountModal = accountModal.replace(brokenAvatarBinding, '      avatarId: avatarIcon,');
+writeFileSync(accountModalFile, accountModal);
 for (const required of ['package.json', 'index.html', 'vite.config.ts', 'src/App.tsx', 'src/utils/neriumSync.ts']) {
   if (!existsSync(path.join(app, required))) throw new Error(`Extracted GameBoost Dragon source is missing ${required}`);
 }

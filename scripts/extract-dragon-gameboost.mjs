@@ -29,6 +29,15 @@ execFileSync('tar', ['-xf', archive, '-C', root], { stdio: 'inherit' });
 rmSync(archive, { force: true });
 
 const app = path.join(root, 'dragon-gameboost');
+try {
+  const matches = execFileSync('grep', ['-RniE', '--include=*.ts', '--include=*.tsx', '--include=*.js', '--exclude-dir=node_modules', 'level|xp|experience|evolution|evolve|threshold|nextLevel|levelUp', app], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
+  const lines = matches.split(String.fromCharCode(10)).filter(Boolean);
+  console.log('[NERIUM] Progression source scan (' + lines.length + ' matches):');
+  for (const line of lines.slice(0, 100)) console.log(line.slice(0, 700));
+} catch (error) {
+  console.log('[NERIUM] Progression source scan unavailable: ' + (error?.message || error));
+}
+
 const packageFile = path.join(app, 'package.json');
 const packageJson = JSON.parse(readFileSync(packageFile, 'utf8'));
 // Vite 8.4 requires esbuild 0.27/0.28; the supplied starter zip pinned 0.25.

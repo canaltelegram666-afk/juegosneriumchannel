@@ -482,8 +482,8 @@ weeklyLeaguePanelSource = replaceExact(
 );
 weeklyLeaguePanelSource = replaceExact(
   weeklyLeaguePanelSource,
-  '             const league = getLeagueForXp(entry.points);',
-  '             const league = getLeagueForXp(entry.weeklyPoints);',
+  'const league = getLeagueForXp(entry.points);',
+  'const league = getLeagueForXp(entry.weeklyPoints);',
   1,
   'weekly league labels in ranking'
 );

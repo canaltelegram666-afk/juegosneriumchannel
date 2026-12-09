@@ -429,7 +429,7 @@ appSource = replaceExact(
 );
 appSource = replaceExact(
   appSource,
-  '                      <button\n                        type="button"\n                        onClick={() => setActiveGame(gameId)}\n                        className="rounded-lg bg-[#E62E3D] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#F43F5E]"\n                      >\n                        {isSelected ? \\'En juego\\' : \\'Jugar\\'}',
+  '                      <button\n                        type="button"\n                        onClick={() => setActiveGame(gameId)}\n                        className="rounded-lg bg-[#E62E3D] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#F43F5E]"\n                      >\n                        {isSelected ? \'En juego\' : \'Jugar\'}',
   "                      <button\n                        type=\"button\"\n                        disabled={isLocked}\n                        onClick={() => setActiveGame(gameId)}\n                        className={isLocked ? 'rounded-lg bg-[#2D2225] px-3.5 py-1.5 text-xs font-bold text-[#9A8C90] cursor-not-allowed' : 'rounded-lg bg-[#E62E3D] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#F43F5E]'}\n                      >\n                        {isLocked ? '🔒 Completado' : isSelected ? 'En juego' : 'Jugar'}",
   1,
   'disable completed daily minigame button'

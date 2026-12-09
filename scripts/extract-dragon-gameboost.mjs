@@ -66,11 +66,11 @@ if (leagueStart < 0 || leagueEnd < 0) {
 }
 let leagueBlock = progressionSource.slice(leagueStart, leagueEnd);
 const leagueThresholds = [
-  ['minXp: 250', 'minXp: 5000'],
-  ['minXp: 650', 'minXp: 13000'],
-  ['minXp: 1300', 'minXp: 26000'],
-  ['minXp: 2300', 'minXp: 46000'],
-  ['minXp: 3800', 'minXp: 76000'],
+  ['minXp: 250,', 'minXp: 5000,'],
+  ['minXp: 650,', 'minXp: 13000,'],
+  ['minXp: 1300,', 'minXp: 26000,'],
+  ['minXp: 2300,', 'minXp: 46000,'],
+  ['minXp: 3800,', 'minXp: 76000,'],
 ];
 for (const [oldValue, newValue] of leagueThresholds) {
   if (leagueBlock.includes(oldValue)) {

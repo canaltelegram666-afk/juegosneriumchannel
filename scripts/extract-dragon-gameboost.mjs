@@ -416,7 +416,7 @@ appSource = replaceExact(
 appSource = replaceExact(
   appSource,
   '                const dailyDone = prog.dailyLevel > 7;\n                const isSelected = activeGame === gameId;',
-  '                const dailyDone = prog.dailyLevel > 7;\n                const isLocked = gameMode === \\'daily\\' && dailyDone;\n                const isSelected = activeGame === gameId && !isLocked;',
+  '                const dailyDone = prog.dailyLevel > 7;\n                const isLocked = gameMode === \'daily\' && dailyDone;\n                const isSelected = activeGame === gameId && !isLocked;',
   1,
   'daily minigame locked state'
 );

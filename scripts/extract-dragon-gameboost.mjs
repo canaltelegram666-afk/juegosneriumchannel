@@ -29,22 +29,6 @@ execFileSync('tar', ['-xf', archive, '-C', root], { stdio: 'inherit' });
 rmSync(archive, { force: true });
 
 const app = path.join(root, 'dragon-gameboost');
-try {
-  const appFile = path.join(app, 'src/App.tsx');
-  const dataFile = path.join(app, 'src/data/gameData.ts');
-  const appLines = readFileSync(appFile, 'utf8').split(String.fromCharCode(10));
-  const syncLines = readFileSync(path.join(app, 'src/utils/neriumSync.ts'), 'utf8').split(String.fromCharCode(10));
-  console.log('[NERIUM] App imports:\\n' + appLines.slice(0, 60).map((line, i) => (i + 1) + ': ' + line).join(String.fromCharCode(10)));
-  console.log('[NERIUM] App league and state logic:\\n' + appLines.slice(230, 340).map((line, i) => (231 + i) + ': ' + line).join(String.fromCharCode(10)));
-  console.log('[NERIUM] neriumSync helpers:\\n' + syncLines.slice(0, 110).map((line, i) => (i + 1) + ': ' + line).join(String.fromCharCode(10)) + String.fromCharCode(10) + syncLines.slice(160, 240).map((line, i) => (161 + i) + ': ' + line).join(String.fromCharCode(10)));
-
-  const dataLines = readFileSync(dataFile, 'utf8').split(String.fromCharCode(10));
-  console.log('[NERIUM] Dragon share handler:\\n' + appLines.slice(545, 575).map((line, i) => (546 + i) + ': ' + line).join(String.fromCharCode(10)));
-  console.log('[NERIUM] Dragon share button:\\n' + appLines.slice(748, 770).map((line, i) => (749 + i) + ': ' + line).join(String.fromCharCode(10)));
-  console.log('[NERIUM] Dragon achievements and leagues:\\n' + dataLines.slice(275, 300).map((line, i) => (276 + i) + ': ' + line).join(String.fromCharCode(10)) + String.fromCharCode(10) + dataLines.slice(105, 140).map((line, i) => (106 + i) + ': ' + line).join(String.fromCharCode(10)));
-} catch (error) {
-  console.log('[NERIUM] Dragon share source inspection failed: ' + error.message);
-}
 const progressionFile = path.join(app, 'src/data/gameData.ts');
 let progressionSource = readFileSync(progressionFile, 'utf8');
 const stageStart = progressionSource.indexOf('export function getDragonStage(totalGroupXp: number) {');
@@ -749,8 +733,62 @@ finalAppSource = replaceExact(finalAppSource, 'date: today, minigamesWonToday: 0
 finalAppSource = replaceExact(finalAppSource, "  const handleDuelFinished = (rival: RivalPlayer, won: boolean, xpEarned: number) => {\n    spawnPopup", "  const handleDuelFinished = (rival: RivalPlayer, won: boolean, xpEarned: number) => {\n    if ((state.dailyMissions.duelsPlayedToday ?? 0) >= 5) {\n      setDuelRival(null);\n      showToast('Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.');\n      return;\n    }\n    spawnPopup", 1, 'enforce daily duel limit when a duel finishes');
 finalAppSource = replaceExact(finalAppSource, '          ...prev.dailyMissions,\n          duelsWonToday:', '          ...prev.dailyMissions,\n          duelsPlayedToday: (prev.dailyMissions.duelsPlayedToday ?? 0) + 1,\n          duelsWonToday:', 1, 'count every completed duel toward daily limit');
 finalAppSource = replaceExact(finalAppSource, '              onChallengeRival={(rival) => setDuelRival(rival)}\n            />', '              onChallengeRival={(rival) => {\n                if ((state.dailyMissions.duelsPlayedToday ?? 0) >= 5) {\n                  showToast("Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.");\n                  return;\n                }\n                setDuelRival(rival);\n              }}\n            />\n            <p className="mt-2 text-center text-xs text-[#B89FA4]">Duelos de hoy: {Math.min(5, state.dailyMissions.duelsPlayedToday ?? 0)}/5 · {(state.dailyMissions.duelsPlayedToday ?? 0) >= 5 ? "Límite diario alcanzado" : `${5 - (state.dailyMissions.duelsPlayedToday ?? 0)} disponibles`}</p>', 1, 'block sixth duel and show daily allowance');
+finalAppSource = replaceExact(finalAppSource, "import { clearDragonSession, fetchNeriumLeaderboard, getDragonSession, saveNeriumGameState, syncNeriumProfile } from './utils/neriumSync';", "import { clearDragonSession, fetchNeriumLeaderboard, getDragonSession, saveNeriumGameState, shareNeriumAchievements, syncNeriumProfile } from './utils/neriumSync';", 1, 'import community achievement sharing');
+const oldShareHandler = [
+  '  const handleShareAchievements = async () => {',
+  '    const summary = `🐉 Dragón del Grupo · NERIUM\\nJugador: ${state.playerName} (@${state.username})\\nTítulo: ${state.selectedTitle}\\nLiga: ${league.name} · ${state.points} XP\\nRacha: ${state.streak} días · Duelos ganados: ${state.duelsWon}`;',
+  '    try {',
+  '      if (navigator.clipboard?.writeText) {',
+  '        await navigator.clipboard.writeText(summary);',
+  "        showToast('Resumen competitivo copiado al portapapeles.');",
+  '        return;',
+  '      }',
+  '    } catch {',
+  '      // Fallback',
+  '    }',
+  '    showToast(`${state.playerName}: ${state.points} XP · Liga ${league.name}`);',
+  '  };',
+].join(String.fromCharCode(10));
+const newShareHandler = [
+  '  const handleShareAchievements = async () => {',
+  '    if (!accountSessionReady || !state.accountCreated) {',
+  "      showToast('Inicia sesión para compartir tu progreso.');",
+  '      return;',
+  '    }',
+  '    const result = await shareNeriumAchievements();',
+  '    if (result.ok) {',
+  "      showToast('¡Tu progreso se ha compartido en Dinámicas!');",
+  '    } else {',
+  "      showToast('No se pudo compartir ahora. Inténtalo de nuevo.');",
+  '    }',
+  '  };',
+].join(String.fromCharCode(10));
+finalAppSource = replaceExact(finalAppSource, oldShareHandler, newShareHandler, 1, 'send achievement share through COMUNITY');
 writeFileSync(finalAppFile, finalAppSource);
 
+const finalSyncFile = path.join(app, 'src/utils/neriumSync.ts');
+let finalSyncSource = readFileSync(finalSyncFile, 'utf8');
+if (!finalSyncSource.includes('export async function shareNeriumAchievements')) {
+  finalSyncSource += [
+    '',
+    'export async function shareNeriumAchievements(): Promise<{ ok: boolean; error?: string }> {',
+    '  const webSession = getDragonSession();',
+    "  if (!webSession) return { ok: false, error: 'account_session_required' };",
+    '  try {',
+    "    const data = await post('/api/game', { game: 'dragon', action: 'shareAchievements', webSession });",
+    '    return { ok: !!data?.ok, error: data?.error };',
+    '  } catch {',
+    "    return { ok: false, error: 'connection_failed' };",
+    '  }',
+    '}',
+    ''
+  ].join(String.fromCharCode(10));
+}
+writeFileSync(finalSyncFile, finalSyncSource);
+const finalTutorialFile = path.join(app, 'src/components/TutorialOverlay.tsx');
+let finalTutorialSource = readFileSync(finalTutorialFile, 'utf8');
+finalTutorialSource = replaceExact(finalTutorialSource, 'Usa «Compartir mis logros» para copiar tu tarjeta competitiva de liga y racha.', 'Usa «Compartir mis logros» para publicar tu progreso en el tema Dinámicas.', 1, 'update achievement sharing tutorial');
+writeFileSync(finalTutorialFile, finalTutorialSource);
 const finalArenaFile = path.join(app, 'src/components/MinigameArena.tsx');
 let finalArenaSource = readFileSync(finalArenaFile, 'utf8');
 finalArenaSource = replaceExact(finalArenaSource, 'Superaste los 7 niveles de {meta.title} hoy. Cambia a Contrarreloj para seguir sumando puntos.', 'Superaste los 7 niveles de {meta.title} hoy. Vuelve mañana para nuevos retos.', 1, 'remove Contrarreloj completion prompt');

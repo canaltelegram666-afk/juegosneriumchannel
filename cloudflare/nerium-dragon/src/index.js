@@ -227,6 +227,29 @@ async function game(request,env){
    const input=b.state;
    if(!input||typeof input!=="object"||Array.isArray(input))return json({ok:false,error:"invalid_state"},400);
    const clean={...input};
+   const previousRows=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+   const previousState=previousRows[0]?.state||{};
+   const previousMinigames=previousState.minigames&&typeof previousState.minigames==="object"&&!Array.isArray(previousState.minigames)?previousState.minigames:{};
+   const incomingMinigames=clean.minigames&&typeof clean.minigames==="object"&&!Array.isArray(clean.minigames)?clean.minigames:{};
+   for(const key of ["quiz","food","memory","reflex"]){
+    const before=previousMinigames[key]||{};
+    const after=incomingMinigames[key]||{};
+    if(Number(after.arcadeWins||0)>Number(before.arcadeWins||0)||Number(after.arcadeBestScore||0)>Number(before.arcadeBestScore||0)){
+     return json({ok:false,error:"mode_removed",message:"El modo Contrarreloj ya no está disponible. Recarga el juego."},410);
+    }
+   }
+   if(clean.minigames&&typeof clean.minigames==="object"&&!Array.isArray(clean.minigames)){
+    const cleanedMinigames={...clean.minigames};
+    for(const [key,value] of Object.entries(cleanedMinigames)){
+     if(value&&typeof value==="object"&&!Array.isArray(value)){
+      const progress={...value};
+      delete progress.arcadeWins;
+      delete progress.arcadeBestScore;
+      cleanedMinigames[key]=progress;
+     }
+    }
+    clean.minigames=cleanedMinigames;
+   }
    const weekStartUtc=utcWeekStartKey();
    const storedWeek=String(clean.weeklyWindowUtcStart||"");
    if(storedWeek&&storedWeek!==weekStartUtc)clean.weeklyPoints=0;

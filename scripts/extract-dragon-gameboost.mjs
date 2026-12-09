@@ -38,24 +38,40 @@ if (stageStart < 0 || stageEnd < 0) {
 }
 let stageBlock = progressionSource.slice(stageStart, stageEnd + 2);
 const hasOldScale = stageBlock.includes('Math.sqrt(safeTotal / 100)') && stageBlock.includes('100 * level * level');
-const hasNewScale = stageBlock.includes('Math.sqrt(safeTotal / DRAGON_LEVEL_XP_SCALE)') && stageBlock.includes('DRAGON_LEVEL_XP_SCALE * level * level');
+const hasSymbolicScale = stageBlock.includes('Math.sqrt(safeTotal / DRAGON_LEVEL_XP_SCALE)') && stageBlock.includes('DRAGON_LEVEL_XP_SCALE * level * level');
+const scale500 = 'const DRAGON_LEVEL_XP_SCALE = 500;';
+const scale2000 = 'const DRAGON_LEVEL_XP_SCALE = 2000;';
 if (hasOldScale) {
   stageBlock = stageBlock.split('100').join('DRAGON_LEVEL_XP_SCALE');
   progressionSource =
     progressionSource.slice(0, stageStart) +
     stageBlock +
     progressionSource.slice(stageEnd + 2);
-  if (!progressionSource.includes('const DRAGON_LEVEL_XP_SCALE = 500;')) {
-    progressionSource = progressionSource.replace(
-      'export function getDragonStage(totalGroupXp: number) {',
-      'const DRAGON_LEVEL_XP_SCALE = 500; // Five times the original group XP requirement\nexport function getDragonStage(totalGroupXp: number) {'
-    );
-  }
+  progressionSource = progressionSource.replace(
+    'export function getDragonStage(totalGroupXp: number) {',
+    scale2000 + ' // Four times the previous 500 XP scale\\nexport function getDragonStage(totalGroupXp: number) {'
+  );
   writeFileSync(progressionFile, progressionSource);
-} else if (!hasNewScale || !progressionSource.includes('const DRAGON_LEVEL_XP_SCALE = 500;')) {
+} else if (hasSymbolicScale && progressionSource.includes(scale500)) {
+  progressionSource = progressionSource.replace(scale500, scale2000);
+  writeFileSync(progressionFile, progressionSource);
+} else if (!hasSymbolicScale || !progressionSource.includes(scale2000)) {
   throw new Error('Dragon progression formula changed unexpectedly; refusing to apply an unsafe balance patch.');
 }
-console.log('[NERIUM] Dragon group progression scale set to 500 XP × level².');
+console.log('[NERIUM] Dragon group progression scale set to 2000 XP × level².');
+
+try {
+  const src = path.join(app, 'src');
+  const files = execFileSync('find', [src, '-maxdepth', '4', '-type', 'f'], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
+  console.log('[NERIUM] Source file inventory:');
+  for (const line of files.split(String.fromCharCode(10)).filter(Boolean)) console.log(line.replace(app + '/', ''));
+  const matches = execFileSync('grep', ['-RniE', '--include=*.ts', '--include=*.tsx', '--include=*.js', 'color|colour|colores|runas|rune|league|minXp|xpBase|Caza', src], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+  const lines = matches.split(String.fromCharCode(10)).filter(Boolean);
+  console.log('[NERIUM] Color, rune and league source matches (' + lines.length + '):');
+  for (const line of lines.slice(0, 180)) console.log(line.slice(0, 1000));
+} catch (error) {
+  console.log('[NERIUM] Source inventory scan unavailable: ' + (error?.message || error));
+}
 
 const packageFile = path.join(app, 'package.json');
 const packageJson = JSON.parse(readFileSync(packageFile, 'utf8'));

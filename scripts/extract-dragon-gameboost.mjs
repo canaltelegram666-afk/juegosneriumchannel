@@ -759,7 +759,21 @@ const newShareHandler = [
   '    if (result.ok) {',
   "      showToast('¡Tu progreso se ha compartido en Dinámicas!');",
   '    } else {',
-  "      showToast('No se pudo compartir ahora. Inténtalo de nuevo.');",
+  '      const shareErrors: Record<string, string> = {',
+  '        account_session_required: "Tu sesión ha caducado. Inicia sesión de nuevo.",',
+  '        share_service_not_configured: "El servicio de compartir no está configurado.",',
+  '        account_state_not_found: "No se encontró tu progreso guardado.",',
+  '        community_connection_failed: "No se pudo conectar con COMUNITY.",',
+  '        community_auth_failed: "COMUNITY rechazó la autorización del envío.",',
+  '        unauthorized: "La autorización de COMUNITY no es válida.",',
+  '        telegram_not_configured: "Falta configurar el envío de Telegram.",',
+  '        telegram_send_failed: "Telegram no pudo publicar en Dinámicas.",',
+  '        invalid_achievement_payload: "Los datos del logro no son válidos.",',
+  '        community_share_failed: "COMUNITY no pudo publicar el mensaje.",',
+  '        database_or_service_unavailable: "El servidor del Dragón no pudo completar la solicitud.",',
+  '        connection_failed: "No se pudo conectar con el servidor del Dragón.",',
+  '      };',
+  '      showToast(shareErrors[result.error || ""] || ("No se pudo compartir (" + (result.error || "error_desconocido") + ")."));',
   '    }',
   '  };',
 ].join(String.fromCharCode(10));
@@ -768,9 +782,7 @@ writeFileSync(finalAppFile, finalAppSource);
 
 const finalSyncFile = path.join(app, 'src/utils/neriumSync.ts');
 let finalSyncSource = readFileSync(finalSyncFile, 'utf8');
-const syncDebugLines = finalSyncSource.split(String.fromCharCode(10));
-console.log('[NERIUM DEBUG] neriumSync first 90 lines:\\n' + syncDebugLines.slice(0, 90).map((line, i) => (i + 1) + ': ' + line).join(String.fromCharCode(10)));
-console.log('[NERIUM DEBUG] neriumSync API/session references:\\n' + syncDebugLines.map((line, i) => ({ line, n: i + 1 })).filter(x => /function post|const post|async function post|API_BASE|API_URL|fetch\(|getDragonSession|saveNeriumGameState/.test(x.line)).map(x => x.n + ': ' + x.line).join(String.fromCharCode(10)));
+
 if (!finalSyncSource.includes('export async function shareNeriumAchievements')) {
   finalSyncSource += [
     '',

@@ -48,7 +48,7 @@ if (hasOldScale) {
   if (!progressionSource.includes('const DRAGON_LEVEL_XP_SCALE = 500;')) {
     progressionSource = progressionSource.replace(
       'export function getDragonStage(totalGroupXp: number) {',
-      'const DRAGON_LEVEL_XP_SCALE = 500; // Five times the original group XP requirement\\nexport function getDragonStage(totalGroupXp: number) {'
+      'const DRAGON_LEVEL_XP_SCALE = 500; // Five times the original group XP requirement\nexport function getDragonStage(totalGroupXp: number) {'
     );
   }
   writeFileSync(progressionFile, progressionSource);

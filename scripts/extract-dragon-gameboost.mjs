@@ -29,6 +29,12 @@ execFileSync('tar', ['-xf', archive, '-C', root], { stdio: 'inherit' });
 rmSync(archive, { force: true });
 
 const app = path.join(root, 'dragon-gameboost');
+try {
+  const sourceMatches = execFileSync('grep', ['-RniE', 'share|logro|achievement|navigator\\.share', path.join(app, 'src')], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+  console.log('[NERIUM] Dragon share source scan:\\n' + sourceMatches.split(String.fromCharCode(10)).slice(0, 120).join(String.fromCharCode(10)));
+} catch (error) {
+  console.log('[NERIUM] Dragon share source scan empty or unavailable.');
+}
 const progressionFile = path.join(app, 'src/data/gameData.ts');
 let progressionSource = readFileSync(progressionFile, 'utf8');
 const stageStart = progressionSource.indexOf('export function getDragonStage(totalGroupXp: number) {');

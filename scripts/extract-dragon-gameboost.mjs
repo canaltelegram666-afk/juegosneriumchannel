@@ -1027,7 +1027,7 @@ duelModalSource = replaceExact(
     '    if (!duelIdRef.current) {',
     "      duelIdRef.current = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'",
     '        ? crypto.randomUUID()',
-    "        : Date.now().toString(36) + Math.random().toString(36).slice(2);",
+    "        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => { const random = Math.random() * 16 | 0; return (char === 'x' ? random : (random & 0x3 | 0x8)).toString(16); });",
     '    }',
     "    setPhase('settling');",
     '    try {',
@@ -1273,13 +1273,7 @@ leaderboardSource = replaceExact(
   1,
   'read duel history panel props'
 );
-leaderboardSource = replaceExact(
-  leaderboardSource,
-  '    const all = [...rivals, playerEntry];',
-  "    const normalizedPlayer = playerUsername.replace(/^@/, '').toLowerCase();\n    const all = [...rivals.filter((r) => r.username.replace(/^@/, '').toLowerCase() !== normalizedPlayer), playerEntry];",
-  1,
-  'prevent self-challenge in leaderboard'
-);
+
 leaderboardSource = replaceExact(
   leaderboardSource,
   '<h2 className="font-display text-xl font-bold text-white">Clasificación en vivo</h2>',

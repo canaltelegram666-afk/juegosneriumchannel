@@ -1199,13 +1199,7 @@ duelAppSource = replaceExact(
   1,
   'add on-demand duel history refresh'
 );
-duelAppSource = replaceExact(
-  duelAppSource,
-  '    if (!getDragonSession()) {\n      setState((prev) => ({ ...prev, accountCreated: false, neriumConnected: false, rivals: [] }));',
-  '    if (!getDragonSession()) {\n      setDuelHistory([]);\n      setState((prev) => ({ ...prev, accountCreated: false, neriumConnected: false, rivals: [] }));',
-  1,
-  'clear duel history on signed-out state'
-);
+
 const duelHandlerStart = duelAppSource.indexOf('  const handleDuelFinished =');
 const duelHandlerEnd = duelAppSource.indexOf('\n  const handleShareAchievements', duelHandlerStart);
 if (duelHandlerStart < 0 || duelHandlerEnd < 0) throw new Error('Could not locate handleDuelFinished in App.tsx');

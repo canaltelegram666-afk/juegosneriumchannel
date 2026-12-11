@@ -652,8 +652,8 @@ if (leaderboard.split(duplicatePlayerRows).length - 1 !== 1) {
 leaderboard = leaderboard.replace(duplicatePlayerRows, uniquePlayerRows);
 leaderboard = replaceExact(
   leaderboard,
-  '                     photoDataUrl={entry.isPlayer ? playerPhotoDataUrl : null}',
-  '                     photoDataUrl={entry.isPlayer ? playerPhotoDataUrl : entry.avatarPhotoDataUrl || null}',
+  'photoDataUrl={entry.isPlayer ? playerPhotoDataUrl : null}',
+  'photoDataUrl={entry.isPlayer ? playerPhotoDataUrl : entry.avatarPhotoDataUrl || null}',
   1,
   'show each rival custom avatar in the shared leaderboard'
 );

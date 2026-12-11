@@ -1253,3 +1253,131 @@ duelAppSource = replaceExact(
 writeFileSync(appFile, duelAppSource);
 
 console.log('[NERIUM] Duel settlement API and duel modal rules installed.');
+
+
+// Weekly Dragon duel ledger panel.
+const leaderboardFile = path.join(app, 'src/components/LeaderboardPanel.tsx');
+let leaderboardSource = readFileSync(leaderboardFile, 'utf8');
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  "import { AvatarFrameId, AvatarIconId, LeaderboardFilter, RivalPlayer } from '../types/game';",
+  "import { AvatarFrameId, AvatarIconId, DuelHistoryEntry, LeaderboardFilter, RivalPlayer } from '../types/game';",
+  1,
+  'import duel history row type'
+);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '  playerBestCombo: number;\n  onChallengeRival: (rival: RivalPlayer) => void;',
+  '  playerBestCombo: number;\n  duelHistory: DuelHistoryEntry[];\n  duelHistoryLoading: boolean;\n  onRefreshDuelHistory: () => void;\n  onChallengeRival: (rival: RivalPlayer) => void;',
+  1,
+  'add duel history panel props'
+);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '  playerBestCombo,\n  onChallengeRival,',
+  '  playerBestCombo,\n  duelHistory,\n  duelHistoryLoading,\n  onRefreshDuelHistory,\n  onChallengeRival,',
+  1,
+  'read duel history panel props'
+);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '    const all = [...rivals, playerEntry];',
+  "    const normalizedPlayer = playerUsername.replace(/^@/, '').toLowerCase();\n    const all = [...rivals.filter((r) => r.username.replace(/^@/, '').toLowerCase() !== normalizedPlayer), playerEntry];",
+  1,
+  'prevent self-challenge in leaderboard'
+);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '<h2 className="font-display text-xl font-bold text-white">Clasificación en vivo</h2>',
+  '<h2 className="font-display text-xl font-bold text-white">{filter === "duels" ? "Duelos de esta semana" : "Clasificación en vivo"}</h2>',
+  1,
+  'dynamic leaderboard heading'
+);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '          <span className="font-mono-num text-xs font-semibold text-[#C8B7BA]">\n            Tu puesto: #{playerIndex + 1} de {rankedList.length}\n          </span>',
+  '          {filter !== "duels" && (\n            <span className="font-mono-num text-xs font-semibold text-[#C8B7BA]">\n              Tu puesto: #{playerIndex + 1} de {rankedList.length}\n            </span>\n          )}',
+  1,
+  'hide rank position on duel history tab'
+);
+const calloutStart = leaderboardSource.indexOf('        <div className="mt-3 rounded-xl border border-[#351B20]');
+const calloutEnd = leaderboardSource.indexOf('\n\n        <div className="mt-3 grid grid-cols-3', calloutStart);
+if (calloutStart < 0 || calloutEnd < 0) throw new Error('Could not locate leaderboard rank callout.');
+const callout = leaderboardSource.slice(calloutStart, calloutEnd);
+leaderboardSource = leaderboardSource.slice(0, calloutStart) + "{filter !== 'duels' && (\n" + callout + "\n        )}" + leaderboardSource.slice(calloutEnd);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '<div className="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-[#0A0708] p-1">',
+  '<div className="mt-3 grid grid-cols-4 gap-1 rounded-lg bg-[#0A0708] p-1">',
+  1,
+  'make room for weekly duels tab'
+);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  "              ['streak', 'Rachas'],",
+  "              ['streak', 'Rachas'],\n              ['duels', 'Duelos'],",
+  1,
+  'add duels tab'
+);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '                setPage(0);\n              }}',
+  "                setPage(0);\n                if (key === 'duels') onRefreshDuelHistory();\n              }}",
+  1,
+  'load duel history when selected'
+);
+const duelTable = [
+  "          {filter === 'duels' && (",
+  '            <div className="space-y-2">',
+  '              <p className="text-[11px] text-[#A89297]">Registro semanal · se renueva cada lunes (UTC).</p>',
+  '              {duelHistoryLoading ? (',
+  '                <p className="py-6 text-center text-xs text-[#A89297]">Cargando duelos...</p>',
+  '              ) : duelHistory.length ? (',
+  '                <div className="max-h-[340px] overflow-auto rounded-xl border border-[#2D181D]">',
+  '                  <table className="w-full min-w-[430px] text-left text-xs">',
+  '                    <thead className="sticky top-0 bg-[#211217] text-[#C8B7BA]">',
+  '                      <tr>',
+  '                        <th className="px-3 py-2 font-semibold">Hora</th>',
+  '                        <th className="px-3 py-2 font-semibold">Ganador</th>',
+  '                        <th className="px-3 py-2 font-semibold">Perdedor</th>',
+  '                        <th className="px-3 py-2 font-semibold">XP (+ / −)</th>',
+  '                      </tr>',
+  '                    </thead>',
+  '                    <tbody>',
+  '                      {duelHistory.map((duel) => (',
+  '                        <tr key={duel.id} className="border-t border-[#2D181D] text-[#E8DADD]">',
+  "                          <td className='whitespace-nowrap px-3 py-2 text-[#A89297]'>{new Date(duel.createdAt).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>",
+  '                          <td className="px-3 py-2 font-semibold text-[#34D399]">{duel.winnerDisplayName}</td>',
+  '                          <td className="px-3 py-2">{duel.loserDisplayName}</td>',
+  '                          <td className="whitespace-nowrap px-3 py-2 font-mono-num"><span className="text-[#34D399]">+{duel.winnerXpAwarded}</span><span className="text-[#A89297]"> / </span><span className="text-[#F87171]">−{duel.loserXpLost}</span></td>',
+  '                        </tr>',
+  '                      ))}',
+  '                    </tbody>',
+  '                  </table>',
+  '                </div>',
+  '              ) : (',
+  '                <p className="rounded-xl border border-[#2D181D] bg-[#160F11] px-3 py-6 text-center text-xs text-[#A89297]">Todavía no hay duelos registrados esta semana.</p>',
+  '              )}',
+  '              <button type="button" onClick={onRefreshDuelHistory} disabled={duelHistoryLoading} className="w-full rounded-lg border border-[#3C1D24] bg-[#1A0F12] px-3 py-2 text-xs font-semibold text-[#D9C4C8] hover:border-[#E62E3D] disabled:opacity-50">Actualizar registro</button>',
+  '            </div>',
+  '          )}',
+].join(String.fromCharCode(10));
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '        <div className="mt-3 space-y-2">\n          {visibleRows.map((entry, idx) => {',
+  '        <div className="mt-3 space-y-2">\n' + duelTable + "\n          {filter !== 'duels' && visibleRows.map((entry, idx) => {",
+  1,
+  'render weekly duel history table'
+);
+leaderboardSource = replaceExact(
+  leaderboardSource,
+  '            {nextLeague ? (',
+  "            {filter === 'duels' ? (\n              <span className=\"text-[#B89FA4]\">Registro semanal · reinicio automático cada lunes (UTC).</span>\n            ) : nextLeague ? (",
+  1,
+  'show weekly reset note for duel history'
+);
+leaderboardSource = replaceExact(leaderboardSource, '              disabled={safePage === 0}', "              disabled={filter === 'duels' || safePage === 0}", 1, 'disable duel history pagination previous');
+leaderboardSource = replaceExact(leaderboardSource, '              disabled={safePage >= totalPages - 1}', "              disabled={filter === 'duels' || safePage >= totalPages - 1}", 1, 'disable duel history pagination next');
+writeFileSync(leaderboardFile, leaderboardSource);
+
+console.log('[NERIUM] Weekly Dragon duel ledger panel installed.');

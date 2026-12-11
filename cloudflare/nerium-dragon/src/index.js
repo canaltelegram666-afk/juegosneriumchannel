@@ -182,7 +182,10 @@ function utcWeekStartKey(date=new Date()) {
  return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()-daysSinceMonday)).toISOString().slice(0,10);
 }
 async function resetDragonWeeklyPoints(env,weekStartUtc) {
- await sql(env).query("UPDATE community.dragon_game_states SET state=jsonb_set(jsonb_set(state,'{weeklyPoints}','0'::jsonb,true),'{weeklyWindowUtcStart}',to_jsonb($1::text),true),updated_at=now() WHERE COALESCE(state->>'weeklyWindowUtcStart','') <> $1",[weekStartUtc]);
+ await Promise.all([
+  sql(env).query("UPDATE community.dragon_game_states SET state=jsonb_set(jsonb_set(state,'{weeklyPoints}','0'::jsonb,true),'{weeklyWindowUtcStart}',to_jsonb($1::text),true),updated_at=now() WHERE COALESCE(state->>'weeklyWindowUtcStart','') <> $1",[weekStartUtc]),
+  sql(env).query("DELETE FROM community.dragon_duel_history WHERE week_start_utc < $1",[weekStartUtc])
+ ]);
 }
 function dragonRankedCte(weekStartUtc) {
  return "WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,CASE WHEN COALESCE(NULLIF(s.state->>'weeklyWindowUtcStart',''),'"+weekStartUtc+"')='"+weekStartUtc+"' THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
@@ -210,6 +213,27 @@ async function game(request,env){
   const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,"dragon"),u=auth?.user,isAccount=auth?.account===true;
   if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
+  if(b.action==="duel_history"){
+   const weekStartUtc=utcWeekStartKey();
+   const duels=await sql(env).query(
+    "SELECT id,challenger_username,challenger_display_name,opponent_username,opponent_display_name,challenger_won,CASE WHEN challenger_won THEN challenger_username ELSE opponent_username END AS winner_username,CASE WHEN challenger_won THEN challenger_display_name ELSE opponent_display_name END AS winner_display_name,CASE WHEN challenger_won THEN opponent_username ELSE challenger_username END AS loser_username,CASE WHEN challenger_won THEN opponent_display_name ELSE challenger_display_name END AS loser_display_name,winner_xp_awarded,loser_xp_lost,created_at FROM community.dragon_duel_history WHERE week_start_utc=$1 ORDER BY created_at DESC,id DESC LIMIT 100",
+    [weekStartUtc]
+   );
+   return json({ok:true,weekStartUtc,duels});
+  }
+  if(b.action==="record_duel"){
+   const rivalUsername=String(b.rivalUsername||"").trim();
+   const duelId=String(b.duelId||"");
+   if(typeof b.playerWon!=="boolean"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(duelId))
+    return json({ok:false,error:"invalid_duel"},400);
+   const resultRows=await sql(env).query("SELECT community.record_dragon_duel($1,$2,$3,$4::uuid) AS result",[id,rivalUsername,b.playerWon,duelId]);
+   const settlement=resultRows[0]?.result;
+   if(!settlement?.ok){
+    const status=settlement?.error==="rival_not_found"?404:400;
+    return json(settlement||{ok:false,error:"duel_record_failed"},status);
+   }
+   return json(settlement);
+  }
   if(b.action==="shareAchievements"){
    if(!env.DRAGON_ACHIEVEMENT_SECRET)return json({ok:false,error:"share_service_not_configured"},503);
    const rows=await sql(env).query("SELECT a.display_name,a.username,s.state FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE a.game_user_id=$1 LIMIT 1",[id]);
@@ -338,7 +362,8 @@ export default {async fetch(request,env){
    await sql(env).query("SELECT 1 FROM community.dragon_accounts LIMIT 0");
    await sql(env).query("SELECT 1 FROM community.dragon_recovery_codes LIMIT 0");
    await sql(env).query("SELECT 1 FROM community.dragon_game_states LIMIT 0");
-   return json({ok:true,service:"NERIUM DRAGON",configured:true,ready:true,database:true,accountSchema:true});
+   await sql(env).query("SELECT 1 FROM community.dragon_duel_history LIMIT 0");
+   return json({ok:true,service:"NERIUM DRAGON",configured:true,ready:true,database:true,accountSchema:true,duelHistory:true});
   }catch(error){
    console.error("[NERIUM HEALTH] database schema check failed",error?.message||"service error");
    return json({ok:false,service:"NERIUM DRAGON",configured:true,ready:false,database:false,accountSchema:false},503);

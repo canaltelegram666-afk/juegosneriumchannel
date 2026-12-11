@@ -561,8 +561,14 @@ try {
   for (const file of ['src/components/LeaderboardPanel.tsx','src/components/DragonStage.tsx','src/components/MinigameArena.tsx']) {
     const full=path.join(app,file), source=readFileSync(full,'utf8').split(String.fromCharCode(10));
     console.log('[NERIUM] '+file+' selected source:');
-    const chosen=file.includes('LeaderboardPanel')?[[35,100],[130,180],[220,270]]:file.includes('DragonStage')?[[20,50],[165,210]]:[[290,315],[430,520]];
+    const chosen=file.includes('LeaderboardPanel')?[[35,100],[130,230],[220,270]]:file.includes('DragonStage')?[[20,50],[165,210]]:[[290,315],[430,520]];
     for (const [first,last] of chosen) for(let line=first-1;line<Math.min(last,source.length);line++) console.log(file+':'+(line+1)+': '+source[line]);
+  }
+  const syncLines = readFileSync(path.join(app, 'src/utils/neriumSync.ts'), 'utf8').split(String.fromCharCode(10));
+  const syncStart = syncLines.findIndex((line) => line.includes('fetchNeriumLeaderboard'));
+  if (syncStart >= 0) {
+    console.log('[NERIUM] neriumSync.ts leaderboard source:');
+    for (let line = Math.max(0, syncStart - 5); line < Math.min(syncLines.length, syncStart + 48); line++) console.log('neriumSync.ts:' + (line + 1) + ': ' + syncLines[line]);
   }
 } catch (error) {
   console.log('[NERIUM] App source contexts unavailable: ' + (error?.message || error));

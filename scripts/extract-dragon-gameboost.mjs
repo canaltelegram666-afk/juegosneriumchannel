@@ -1159,8 +1159,8 @@ const finishedNew = [
 duelModalSource = duelModalSource.slice(0, finishedStart) + finishedNew + duelModalSource.slice(finishedEnd);
 writeFileSync(duelModalFile, duelModalSource);
 
-const appFile = path.join(app, 'src/App.tsx');
-let duelAppSource = readFileSync(appFile, 'utf8');
+const duelAppFilePath = path.join(app, 'src/App.tsx');
+let duelAppSource = readFileSync(duelAppFilePath, 'utf8');
 duelAppSource = replaceExact(duelAppSource, "import { shareNeriumAchievements } from './utils/neriumSync';", "import { fetchNeriumDuelHistory, recordNeriumDuel, shareNeriumAchievements } from './utils/neriumSync';", 1, 'import duel history API helpers');
 duelAppSource = replaceExact(
   duelAppSource,
@@ -1250,7 +1250,7 @@ duelAppSource = replaceExact(
   1,
   'connect weekly duel history panel'
 );
-writeFileSync(appFile, duelAppSource);
+writeFileSync(duelAppFilePath, duelAppSource);
 
 console.log('[NERIUM] Duel settlement API and duel modal rules installed.');
 

@@ -561,14 +561,8 @@ try {
   for (const file of ['src/components/LeaderboardPanel.tsx','src/components/DragonStage.tsx','src/components/MinigameArena.tsx']) {
     const full=path.join(app,file), source=readFileSync(full,'utf8').split(String.fromCharCode(10));
     console.log('[NERIUM] '+file+' selected source:');
-    const chosen=file.includes('LeaderboardPanel')?[[35,100],[130,230],[220,270]]:file.includes('DragonStage')?[[20,50],[165,210]]:[[290,315],[430,520]];
+    const chosen=file.includes('LeaderboardPanel')?[[35,100],[130,180],[220,270]]:file.includes('DragonStage')?[[20,50],[165,210]]:[[290,315],[430,520]];
     for (const [first,last] of chosen) for(let line=first-1;line<Math.min(last,source.length);line++) console.log(file+':'+(line+1)+': '+source[line]);
-  }
-  const syncLines = readFileSync(path.join(app, 'src/utils/neriumSync.ts'), 'utf8').split(String.fromCharCode(10));
-  const syncStart = syncLines.findIndex((line) => line.includes('fetchNeriumLeaderboard'));
-  if (syncStart >= 0) {
-    console.log('[NERIUM] neriumSync.ts leaderboard source:');
-    for (let line = Math.max(0, syncStart - 5); line < Math.min(syncLines.length, syncStart + 48); line++) console.log('neriumSync.ts:' + (line + 1) + ': ' + syncLines[line]);
   }
 } catch (error) {
   console.log('[NERIUM] App source contexts unavailable: ' + (error?.message || error));
@@ -656,7 +650,38 @@ if (leaderboard.split(duplicatePlayerRows).length - 1 !== 1) {
   throw new Error('Could not safely apply global GameBoost Dragon leaderboard deduplication.');
 }
 leaderboard = leaderboard.replace(duplicatePlayerRows, uniquePlayerRows);
+leaderboard = replaceExact(
+  leaderboard,
+  '                     photoDataUrl={entry.isPlayer ? playerPhotoDataUrl : null}',
+  '                     photoDataUrl={entry.isPlayer ? playerPhotoDataUrl : entry.avatarPhotoDataUrl || null}',
+  1,
+  'show each rival custom avatar in the shared leaderboard'
+);
 writeFileSync(weeklyLeaderboardFile, leaderboard);
+
+const rivalTypesFile = path.join(app, 'src/types/game.ts');
+let rivalTypesSource = readFileSync(rivalTypesFile, 'utf8');
+rivalTypesSource = replaceExact(
+  rivalTypesSource,
+  '  avatarIcon?: AvatarIconId;\n  avatarFrame?: AvatarFrameId;',
+  '  avatarIcon?: AvatarIconId;\n  avatarFrame?: AvatarFrameId;\n  avatarPhotoDataUrl?: string | null;',
+  1,
+  'remote custom avatar field on RivalPlayer'
+);
+writeFileSync(rivalTypesFile, rivalTypesSource);
+
+const rivalSyncFile = path.join(app, 'src/utils/neriumSync.ts');
+let rivalSyncSource = readFileSync(rivalSyncFile, 'utf8');
+rivalSyncSource = replaceExact(
+  rivalSyncSource,
+  '        avatarFrame: rankFrame,\n        isRemote: true,',
+  "        avatarFrame: rankFrame,\n        avatarPhotoDataUrl: typeof row.avatar_data_url === 'string' ? row.avatar_data_url : null,\n        isRemote: true,",
+  1,
+  'map persisted custom avatar into remote leaderboard entries'
+);
+writeFileSync(rivalSyncFile, rivalSyncSource);
+
+console.log('[NERIUM] Custom Dragon avatars now flow from Neon through the leaderboard API into every player row.');
 
 
 

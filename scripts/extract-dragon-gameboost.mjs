@@ -877,3 +877,379 @@ for (const required of ['package.json', 'index.html', 'vite.config.ts', 'src/App
   if (!existsSync(path.join(app, required))) throw new Error(`Extracted GameBoost Dragon source is missing ${required}`);
 }
 console.log('[NERIUM] GameBoost Dragon source restored.');
+
+
+// Weekly Dragon duel history UI and server-settled scoring.
+const duelTypesFile = path.join(app, 'src/types/game.ts');
+let duelTypesSource = readFileSync(duelTypesFile, 'utf8');
+duelTypesSource = replaceExact(duelTypesSource, "export type LeaderboardFilter = 'global' | 'weekly' | 'streak';", "export type LeaderboardFilter = 'global' | 'weekly' | 'streak' | 'duels';", 1, 'add weekly duels leaderboard filter');
+duelTypesSource = replaceExact(
+  duelTypesSource,
+  'export interface RivalPlayer {',
+  [
+    'export interface DuelSettlement {',
+    '  playerWon: boolean;',
+    '  playerDelta: number;',
+    '  rivalDelta: number;',
+    '  winnerXpAwarded: number;',
+    '  loserXpLost: number;',
+    '  playerPoints: number;',
+    '  playerWeeklyPoints: number;',
+    '  rivalPoints: number;',
+    '  rivalWeeklyPoints: number;',
+    '  playerDuelsPlayed: number;',
+    '  playerDuelsWon: number;',
+    '  playerDuelsPlayedToday: number;',
+    '  playerDuelsWonToday: number;',
+    '  weekStartUtc: string;',
+    '}',
+    '',
+    'export interface DuelHistoryEntry {',
+    '  id: number;',
+    '  challengerUsername: string;',
+    '  challengerDisplayName: string;',
+    '  opponentUsername: string;',
+    '  opponentDisplayName: string;',
+    '  winnerUsername: string;',
+    '  winnerDisplayName: string;',
+    '  loserUsername: string;',
+    '  loserDisplayName: string;',
+    '  winnerXpAwarded: number;',
+    '  loserXpLost: number;',
+    '  createdAt: string;',
+    '}',
+    '',
+    'export interface RivalPlayer {',
+  ].join(String.fromCharCode(10)),
+  1,
+  'add duel settlement and history types'
+);
+writeFileSync(duelTypesFile, duelTypesSource);
+
+const duelSyncFile = path.join(app, 'src/utils/neriumSync.ts');
+let duelSyncSource = readFileSync(duelSyncFile, 'utf8');
+duelSyncSource = replaceExact(
+  duelSyncSource,
+  "import { RivalPlayer, GameState, AvatarIconId, AvatarFrameId } from '../types/game';",
+  "import { RivalPlayer, GameState, AvatarIconId, AvatarFrameId, DuelHistoryEntry, DuelSettlement } from '../types/game';",
+  1,
+  'import duel sync types'
+);
+duelSyncSource += [
+  '',
+  'export async function recordNeriumDuel(rivalUsername: string, playerWon: boolean, duelId: string): Promise<DuelSettlement> {',
+  '  const webSession = getDragonSession();',
+  "  if (!webSession) throw new Error('Tu sesión ha caducado. Vuelve a entrar en el juego.');",
+  "  const data = await post('/api/game', { game: 'dragon', action: 'record_duel', webSession, rivalUsername, playerWon, duelId });",
+  '  if (!data?.ok) {',
+  '    const messages: Record<string, string> = {',
+  "      daily_duel_limit_reached: 'Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.',",
+  "      rival_not_found: 'No se ha podido localizar la cuenta del rival. Actualiza la clasificación e inténtalo de nuevo.',",
+  "      self_duel_not_allowed: 'No puedes desafiarte a ti mismo.',",
+  "      duel_id_conflict: 'Este duelo ya fue registrado con otro resultado.',",
+  '    };',
+  "    throw new Error(messages[String(data?.error)] || 'No se pudo registrar el resultado del duelo. Inténtalo de nuevo.');",
+  '  }',
+  '  return {',
+  '    playerWon: !!data.playerWon,',
+  '    playerDelta: Number(data.playerDelta) || 0,',
+  '    rivalDelta: Number(data.rivalDelta) || 0,',
+  '    winnerXpAwarded: Number(data.winnerXpAwarded) || 0,',
+  '    loserXpLost: Number(data.loserXpLost) || 0,',
+  '    playerPoints: Number(data.playerPoints) || 0,',
+  '    playerWeeklyPoints: Number(data.playerWeeklyPoints) || 0,',
+  '    rivalPoints: Number(data.rivalPoints) || 0,',
+  '    rivalWeeklyPoints: Number(data.rivalWeeklyPoints) || 0,',
+  '    playerDuelsPlayed: Number(data.playerDuelsPlayed) || 0,',
+  '    playerDuelsWon: Number(data.playerDuelsWon) || 0,',
+  '    playerDuelsPlayedToday: Number(data.playerDuelsPlayedToday) || 0,',
+  '    playerDuelsWonToday: Number(data.playerDuelsWonToday) || 0,',
+  "    weekStartUtc: String(data.weekStartUtc || ''),",
+  '  };',
+  '}',
+  '',
+  'export async function fetchNeriumDuelHistory(): Promise<DuelHistoryEntry[] | null> {',
+  '  const webSession = getDragonSession();',
+  '  if (!webSession) return null;',
+  '  try {',
+  "    const data = await post('/api/game', { game: 'dragon', action: 'duel_history', webSession });",
+  '    if (!data?.ok || !Array.isArray(data.duels)) return null;',
+  '    return data.duels.map((row: any) => ({',
+  '      id: Number(row.id) || 0,',
+  "      challengerUsername: String(row.challenger_username || ''),",
+  "      challengerDisplayName: String(row.challenger_display_name || row.challenger_username || 'Jugador'),",
+  "      opponentUsername: String(row.opponent_username || ''),",
+  "      opponentDisplayName: String(row.opponent_display_name || row.opponent_username || 'Jugador'),",
+  "      winnerUsername: String(row.winner_username || ''),",
+  "      winnerDisplayName: String(row.winner_display_name || row.winner_username || 'Jugador'),",
+  "      loserUsername: String(row.loser_username || ''),",
+  "      loserDisplayName: String(row.loser_display_name || row.loser_username || 'Jugador'),",
+  '      winnerXpAwarded: Number(row.winner_xp_awarded) || 0,',
+  '      loserXpLost: Number(row.loser_xp_lost) || 0,',
+  "      createdAt: String(row.created_at || ''),",
+  '    }));',
+  '  } catch {',
+  '    return null;',
+  '  }',
+  '}',
+  '',
+].join(String.fromCharCode(10));
+writeFileSync(duelSyncFile, duelSyncSource);
+
+const duelModalFile = path.join(app, 'src/components/DuelModal.tsx');
+let duelModalSource = readFileSync(duelModalFile, 'utf8');
+duelModalSource = replaceExact(duelModalSource, "import { RivalPlayer } from '../types/game';", "import { DuelSettlement, RivalPlayer } from '../types/game';", 1, 'import duel settlement type');
+duelModalSource = replaceExact(duelModalSource, '  onDuelFinished: (rival: RivalPlayer, won: boolean, xpEarned: number) => void;', '  onDuelFinished: (rival: RivalPlayer, won: boolean, duelId: string) => Promise<DuelSettlement>;', 1, 'make duel settlement asynchronous');
+duelModalSource = replaceExact(duelModalSource, "const [phase, setPhase] = useState<'ready' | 'playing' | 'round_result' | 'finished'>('ready');", "const [phase, setPhase] = useState<'ready' | 'playing' | 'round_result' | 'settling' | 'settlement_error' | 'finished'>('ready');", 1, 'add duel settlement phases');
+duelModalSource = replaceExact(
+  duelModalSource,
+  '  const [timeLeftMs, setTimeLeftMs] = useState(8000);',
+  [
+    '  const [timeLeftMs, setTimeLeftMs] = useState(8000);',
+    '  const [settlement, setSettlement] = useState<DuelSettlement | null>(null);',
+    "  const [settlementError, setSettlementError] = useState('');",
+    "  const duelIdRef = useRef('');",
+    '  const submittingRef = useRef(false);',
+  ].join(String.fromCharCode(10)),
+  1,
+  'add duel settlement state'
+);
+duelModalSource = replaceExact(duelModalSource, "    setRoundMessage('');\n  }, [rival]);", "    setRoundMessage('');\n    setSettlement(null);\n    setSettlementError('');\n    duelIdRef.current = '';\n    submittingRef.current = false;\n  }, [rival]);", 1, 'reset settlement state for each rival');
+duelModalSource = replaceExact(
+  duelModalSource,
+  '  if (!rival) return null;\n\n  // Rival difficulty scales mildly with rival points',
+  [
+    '  if (!rival) return null;',
+    '',
+    '  const submitDuelResult = async (finalWon: boolean) => {',
+    '    if (submittingRef.current) return;',
+    '    submittingRef.current = true;',
+    '    if (!duelIdRef.current) {',
+    "      duelIdRef.current = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'",
+    '        ? crypto.randomUUID()',
+    "        : Date.now().toString(36) + Math.random().toString(36).slice(2);",
+    '    }',
+    "    setPhase('settling');",
+    '    try {',
+    '      const result = await onDuelFinished(rival, finalWon, duelIdRef.current);',
+    '      setSettlement(result);',
+    "      setPhase('finished');",
+    '    } catch (error) {',
+    '      submittingRef.current = false;',
+    "      setSettlementError(error instanceof Error ? error.message : 'No se pudo registrar el duelo.');",
+    "      setPhase('settlement_error');",
+    '    }',
+    '  };',
+    '',
+    '  // Rival difficulty scales mildly with rival points',
+  ].join(String.fromCharCode(10)),
+  1,
+  'add idempotent duel submission'
+);
+duelModalSource = replaceExact(
+  duelModalSource,
+  [
+    '      const finalWon = nextPlayer > nextRival;',
+    '      const xpEarned = finalWon ? 85 + Math.round(rival.points * 0.02) : 15;',
+    "      setPhase('finished');",
+    '      if (finalWon) soundEngine.playCritical();',
+    '      onDuelFinished(rival, finalWon, xpEarned);',
+  ].join(String.fromCharCode(10)),
+  [
+    '      const finalWon = nextPlayer > nextRival;',
+    '      if (finalWon) soundEngine.playCritical();',
+    '      void submitDuelResult(finalWon);',
+  ].join(String.fromCharCode(10)),
+  1,
+  'settle duel through the server'
+);
+const readyOld = [
+"        {phase === 'ready' && (",
+'          <div className="mt-5 text-center">',
+'            <p className="text-sm text-[#DED0D3]">',
+'              Responde con precisión y más rápido que <strong className="text-white">{rival.displayName}</strong>{\' \'}',
+'              ({rival.points} XP) para llevarte la victoria y escalar posiciones.',
+'            </p>',
+'            <button',
+'              type="button"',
+'              onClick={() => {',
+"                soundEngine.playTone(640, 0.14, 'triangle');",
+"                setPhase('playing');",
+'              }}',
+'              className="mt-5 w-full rounded-xl bg-[#E62E3D] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#F43F5E]"',
+'            >',
+'              Iniciar duelo ahora',
+'            </button>',
+'          </div>',
+'        )}',
+].join(String.fromCharCode(10));
+const readyNew = [
+"        {phase === 'ready' && (",
+'          <div className="mt-5 text-center">',
+'            <p className="text-sm text-[#DED0D3]">',
+'              Responde con precisión y más rápido que <strong className="text-white">{rival.displayName}</strong>{\' \'}',
+'              ({rival.points} XP) para llevarte la victoria y escalar posiciones.',
+'            </p>',
+'            <div className="mt-4 rounded-xl border border-[#5B3820] bg-[#21150F] p-3 text-left">',
+'              <h3 className="text-xs font-bold uppercase tracking-wide text-[#FDE68A]">Reglas y puntuación del duelo</h3>',
+'              <p className="mt-2 text-xs leading-relaxed text-[#F5E7D5]"><strong className="text-[#34D399]">🏆 Victoria:</strong> tú ganas +85 XP y el 2 % de los XP actuales del rival; el rival pierde 15 XP.</p>',
+'              <p className="mt-2 text-xs leading-relaxed text-[#F5E7D5]"><strong className="text-[#F87171]">💀 Derrota:</strong> tú pierdes 15 XP; el rival gana +85 XP y el 2 % de tus XP actuales.</p>',
+'              <p className="mt-2 text-[11px] text-[#C8B7BA]">El 2 % se calcula sobre los puntos del jugador que pierde. Nadie puede bajar de 0 XP; si tiene menos de 15, solo pierde lo que le quede.</p>',
+'            </div>',
+'            <button',
+'              type="button"',
+'              onClick={() => {',
+"                soundEngine.playTone(640, 0.14, 'triangle');",
+"                setPhase('playing');",
+'              }}',
+'              className="mt-5 w-full rounded-xl bg-[#E62E3D] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#F43F5E]"',
+'            >',
+'              Aceptar reglas e iniciar duelo',
+'            </button>',
+'          </div>',
+'        )}',
+].join(String.fromCharCode(10));
+duelModalSource = replaceExact(duelModalSource, readyOld, readyNew, 1, 'show duel rules before start');
+duelModalSource = replaceExact(
+  duelModalSource,
+  "        {phase === 'finished' && (",
+  [
+    "        {phase === 'settling' && (",
+    '          <div className="mt-6 rounded-xl border border-[#3C2630] bg-[#1A1014] p-5 text-center">',
+    '            <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-[#5B303A] border-t-[#F59E0B]" />',
+    '            <p className="mt-3 text-sm font-semibold text-white">Registrando el resultado y actualizando los puntos...</p>',
+    '          </div>',
+    '        )}',
+    '',
+    "        {phase === 'settlement_error' && (",
+    '          <div className="mt-5 rounded-xl border border-[#6B2932] bg-[#241015] p-4 text-center">',
+    '            <p className="text-sm font-semibold text-[#FCA5A5]">No se ha podido registrar el duelo</p>',
+    '            <p className="mt-2 text-xs text-[#E8C9CE]">{settlementError}</p>',
+    '            <button type="button" onClick={() => void submitDuelResult(playerWins > rivalWins)} className="mt-4 w-full rounded-xl bg-[#E62E3D] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#F43F5E]">Reintentar registro</button>',
+    '          </div>',
+    '        )}',
+    '',
+    "        {phase === 'finished' && (",
+  ].join(String.fromCharCode(10)),
+  1,
+  'show duel settlement status'
+);
+const finishedStart = duelModalSource.indexOf("        {phase === 'finished' && (");
+const finishedEnd = duelModalSource.indexOf('\n      </div>\n    </div>\n  );', finishedStart);
+if (finishedStart < 0 || finishedEnd < 0) throw new Error('Could not locate finished duel panel.');
+const finishedNew = [
+"        {phase === 'finished' && settlement && (",
+'          <div className="mt-5 text-center">',
+'            <Trophy',
+'              className={settlement.playerWon ? "mx-auto h-9 w-9 text-[#F59E0B]" : "mx-auto h-9 w-9 text-[#9C8489]"}',
+'              aria-hidden="true"',
+'            />',
+'            <h3 className="font-display mt-2 text-xl font-bold text-white">',
+"              {settlement.playerWon ? '¡Victoria en el duelo!' : 'Derrota en el duelo'}",
+'            </h3>',
+'            <p className="mt-1 text-sm text-[#DED0D3]">{roundMessage}</p>',
+'            <div className="mt-3 rounded-xl border border-[#341A20] bg-[#190F12] p-3 text-sm">',
+'              <p className="font-semibold text-white">Tu resultado: <span className={settlement.playerDelta >= 0 ? "text-[#34D399]" : "text-[#F87171]"}>{settlement.playerDelta > 0 ? "+" : ""}{settlement.playerDelta} XP</span></p>',
+'              <p className="mt-1 text-xs text-[#C8B7BA]">{rival.displayName}: <span className={settlement.rivalDelta >= 0 ? "text-[#34D399]" : "text-[#F87171]"}>{settlement.rivalDelta > 0 ? "+" : ""}{settlement.rivalDelta} XP</span></p>',
+'            </div>',
+'            <button type="button" onClick={onClose} className="mt-4 w-full rounded-xl border border-[#4D222B] bg-[#221216] px-5 py-2.5 text-sm font-bold text-white hover:border-[#E62E3D]">Volver a la clasificación</button>',
+'          </div>',
+'        )}',
+].join(String.fromCharCode(10));
+duelModalSource = duelModalSource.slice(0, finishedStart) + finishedNew + duelModalSource.slice(finishedEnd);
+writeFileSync(duelModalFile, duelModalSource);
+
+const appFile = path.join(app, 'src/App.tsx');
+let duelAppSource = readFileSync(appFile, 'utf8');
+duelAppSource = replaceExact(duelAppSource, "import { shareNeriumAchievements } from './utils/neriumSync';", "import { fetchNeriumDuelHistory, recordNeriumDuel, shareNeriumAchievements } from './utils/neriumSync';", 1, 'import duel history API helpers');
+duelAppSource = replaceExact(
+  duelAppSource,
+  '  DailyActionId,\n  DailyMissionDef,\n  DragonAuraId,',
+  '  DailyActionId,\n  DailyMissionDef,\n  DuelHistoryEntry,\n  DuelSettlement,\n  DragonAuraId,',
+  1,
+  'import duel history and settlement types'
+);
+duelAppSource = replaceExact(
+  duelAppSource,
+  '  const [duelRival, setDuelRival] = useState<RivalPlayer | null>(null);',
+  [
+    '  const [duelRival, setDuelRival] = useState<RivalPlayer | null>(null);',
+    '  const [duelHistory, setDuelHistory] = useState<DuelHistoryEntry[]>([]);',
+    '  const [duelHistoryLoading, setDuelHistoryLoading] = useState(false);',
+  ].join(String.fromCharCode(10)),
+  1,
+  'add duel history UI state'
+);
+duelAppSource = replaceExact(
+  duelAppSource,
+  '  const toastTimerRef = useRef<number | null>(null);',
+  [
+    '  const toastTimerRef = useRef<number | null>(null);',
+    '',
+    '  const refreshDuelHistory = useCallback(async () => {',
+    '    setDuelHistoryLoading(true);',
+    '    try {',
+    '      const records = await fetchNeriumDuelHistory();',
+    '      if (records) setDuelHistory(records);',
+    '    } finally {',
+    '      setDuelHistoryLoading(false);',
+    '    }',
+    '  }, []);',
+  ].join(String.fromCharCode(10)),
+  1,
+  'add on-demand duel history refresh'
+);
+duelAppSource = replaceExact(
+  duelAppSource,
+  '    if (!getDragonSession()) {\n      setState((prev) => ({ ...prev, accountCreated: false, neriumConnected: false, rivals: [] }));',
+  '    if (!getDragonSession()) {\n      setDuelHistory([]);\n      setState((prev) => ({ ...prev, accountCreated: false, neriumConnected: false, rivals: [] }));',
+  1,
+  'clear duel history on signed-out state'
+);
+const duelHandlerStart = duelAppSource.indexOf('  const handleDuelFinished =');
+const duelHandlerEnd = duelAppSource.indexOf('\n  const handleShareAchievements', duelHandlerStart);
+if (duelHandlerStart < 0 || duelHandlerEnd < 0) throw new Error('Could not locate handleDuelFinished in App.tsx');
+const newDuelHandler = [
+  '  const handleDuelFinished = async (rival: RivalPlayer, won: boolean, duelId: string): Promise<DuelSettlement> => {',
+  '    if ((state.dailyMissions.duelsPlayedToday ?? 0) >= 5) {',
+  "      throw new Error('Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.');",
+  '    }',
+  '    const settlement = await recordNeriumDuel(rival.username, won, duelId);',
+  "    spawnPopup(won ? 'Duelo ganado · +' + settlement.winnerXpAwarded + ' XP' : 'Duelo perdido · -' + settlement.loserXpLost + ' XP', 'duel');",
+  '    setState((prev) =>',
+  '      evaluateAchievements({',
+  '        ...prev,',
+  '        points: settlement.playerPoints,',
+  '        weeklyPoints: settlement.playerWeeklyPoints,',
+  '        duelsPlayed: settlement.playerDuelsPlayed,',
+  '        duelsWon: settlement.playerDuelsWon,',
+  '        fury: Math.min(100, prev.fury + (won ? 35 : 10)),',
+  '        dailyMissions: {',
+  '          ...prev.dailyMissions,',
+  '          duelsPlayedToday: settlement.playerDuelsPlayedToday,',
+  '          duelsWonToday: settlement.playerDuelsWonToday,',
+  '        },',
+  '        rivals: prev.rivals.map((entry) =>',
+  '          entry.username.toLowerCase() === rival.username.toLowerCase()',
+  '            ? { ...entry, points: settlement.rivalPoints, weeklyPoints: settlement.rivalWeeklyPoints, duelsWon: won ? entry.duelsWon : entry.duelsWon + 1 }',
+  '            : entry',
+  '        ),',
+  '      })',
+  '    );',
+  '    const board = await fetchNeriumLeaderboard();',
+  '    if (board) setState((prev) => ({ ...prev, rivals: board }));',
+  '    await refreshDuelHistory();',
+  '    return settlement;',
+  '  };',
+].join(String.fromCharCode(10));
+duelAppSource = duelAppSource.slice(0, duelHandlerStart) + newDuelHandler + duelAppSource.slice(duelHandlerEnd);
+duelAppSource = replaceExact(
+  duelAppSource,
+  '              playerBestCombo={state.bestCombo}\n              onChallengeRival=',
+  '              playerBestCombo={state.bestCombo}\n              duelHistory={duelHistory}\n              duelHistoryLoading={duelHistoryLoading}\n              onRefreshDuelHistory={refreshDuelHistory}\n              onChallengeRival=',
+  1,
+  'connect weekly duel history panel'
+);
+writeFileSync(appFile, duelAppSource);
+
+console.log('[NERIUM] Duel settlement API and duel modal rules installed.');

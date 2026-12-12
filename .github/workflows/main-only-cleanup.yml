@@ -1,0 +1,31 @@
+name: One-time MAIN-only cleanup
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/main-only-cleanup.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  delete-non-main-branches:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete every branch except MAIN
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate --jq '.[].name' "repos/${REPOSITORY}/branches?per_page=100" |
+          while IFS= read -r branch; do
+            if [ "${branch}" = "main" ]; then
+              continue
+            fi
+            gh api --method DELETE "repos/${REPOSITORY}/git/refs/heads/${branch}"
+            echo "Deleted branch: ${branch}"
+          done

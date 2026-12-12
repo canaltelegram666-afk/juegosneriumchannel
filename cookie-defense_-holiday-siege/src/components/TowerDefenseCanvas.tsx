@@ -1239,8 +1239,17 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           t.cooldown = Math.max(0, t.cooldown - dt);
 
           const candidates = sim.enemies.filter((e) => {
-            if (e.hidden && equippedCookie.mechanicTag !== 'ghost_pierce' && t.type !== 'led') return false;
-            return Math.hypot(e.x - t.x, e.y - t.y) <= effectiveRange;
+            const distance = Math.hypot(e.x - t.x, e.y - t.y);
+            if (distance > effectiveRange) return false;
+
+            // Los zorros ocultos no deben dejar completamente inútiles las defensas
+            // de una zona: las torres normales los detectan al acercarse; LED y
+            // la mejora Ghost Piercing conservan detección a distancia completa.
+            if (e.hidden && equippedCookie.mechanicTag !== 'ghost_pierce' && t.type !== 'led') {
+              if (distance > effectiveRange * 0.85) return false;
+              e.hidden = false;
+            }
+            return true;
           });
 
           if (candidates.length > 0) {

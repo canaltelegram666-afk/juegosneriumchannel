@@ -1055,117 +1055,96 @@ export const RankingView: React.FC<{
   onGoToProfile: () => void;
 }> = ({ profile, onGoToProfile }) => {
   const [boardTab, setBoardTab] = useState<'global' | 'weekly'>('global');
-  const [utcNow, setUtcNow] = useState<Date>(() => new Date());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setUtcNow(new Date());
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
   const rows = boardTab === 'global' ? profile.globalLeaderboard : profile.weeklyLeaderboard;
+  const podium = rows.slice(0, 3);
+  const remaining = rows.slice(3);
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-white/10 bg-[#10202d] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <Trophy className="h-5 w-5 text-amber-400" />
-              <h2 className="font-display text-2xl font-bold text-white">
-                Clasificación de Guardianes
-              </h2>
+    <div className="space-y-5">
+      <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#10202d]">
+        <div className="border-b border-white/10 bg-gradient-to-r from-amber-500/10 via-transparent to-sky-500/10 px-4 py-5 sm:px-6">
+          <div className="flex items-start gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-amber-400/25 bg-amber-500/10">
+              <Trophy className="h-6 w-6 text-amber-300" />
             </div>
-            <p className="mt-1 text-xs text-slate-400">
-              Hora oficial del juego: <span className="font-mono-num text-amber-300">{formatUtcClock(utcNow)}</span> · El ranking semanal se reinicia cada lunes 00:00 UTC.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex gap-1 rounded-lg border border-white/10 bg-slate-900 p-1">
-              <button
-                onClick={() => setBoardTab('global')}
-                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  boardTab === 'global' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Ranking Global
-              </button>
-              <button
-                onClick={() => setBoardTab('weekly')}
-                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  boardTab === 'weekly' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Semanal (Lunes 00:00 UTC)
-              </button>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display text-xl font-bold text-white sm:text-2xl">Salón de Guardianes</h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-400">Los mejores guardianes aparecen una sola vez, según su puntuación más alta.</p>
             </div>
-
-            <button
-              onClick={onGoToProfile}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 whitespace-nowrap"
-            >
-              <ChristmasAvatarSvg avatarId={profile.avatarId} size={20} />
-              Editar mi nombre ({profile.playerName})
+            <button onClick={onGoToProfile} className="shrink-0 rounded-lg border border-white/10 bg-[#09131c]/70 px-3 py-2 text-[11px] font-semibold text-slate-200 hover:border-amber-400/40">
+              Mi perfil
             </button>
           </div>
+          <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-[#09131c]/70 p-1.5">
+            <button onClick={() => setBoardTab('global')} className={`rounded-lg px-3 py-2.5 text-xs font-bold transition-colors ${boardTab === 'global' ? 'bg-amber-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'}`}>
+              🌍 Global
+            </button>
+            <button onClick={() => setBoardTab('weekly')} className={`rounded-lg px-3 py-2.5 text-xs font-bold transition-colors ${boardTab === 'weekly' ? 'bg-amber-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'}`}>
+              📅 Semanal
+            </button>
+          </div>
+          <p className="mt-2 text-center text-[10px] text-slate-500">{boardTab === 'weekly' ? 'La clasificación semanal se reinicia cada lunes a las 00:00 UTC.' : 'Clasificación histórica · Mejor puntuación de cada jugador.'}</p>
         </div>
 
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-white/10 text-xs text-slate-400">
-                <th className="py-2.5 pr-4">#</th>
-                <th className="py-2.5 pr-4">Guardián</th>
-                <th className="py-2.5 pr-4">Modo</th>
-                <th className="py-2.5 pr-4">Oleada</th>
-                <th className="py-2.5 text-right">Puntuación</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
-                    Todavía no hay puntuaciones registradas esta semana. ¡Juega una partida para inaugurar el ranking!
-                  </td>
-                </tr>
-              ) : (
-                rows.map((r, idx) => (
-                  <tr key={r.id} className={r.isPlayer ? 'bg-emerald-500/10' : ''}>
-                    <td className="py-3 pr-4 font-mono-num text-xs font-bold text-slate-400">
-                      {idx === 0 ? '1°' : idx === 1 ? '2°' : idx === 2 ? '3°' : `${idx + 1}°`}
-                    </td>
-                    <td className="py-3 pr-4">
-                      <div className="flex items-center gap-2.5">
-                        <ChristmasAvatarSvg avatarId={r.avatarId || 'elf'} size={32} />
-                        <div>
-                          <div className="font-semibold text-white">
-                            {r.playerName}{' '}
-                            {r.isPlayer && <span className="text-xs text-emerald-400">(Tú)</span>}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                            {r.badgeTitle && (
-                              <span className="font-medium text-amber-300/90">{r.badgeTitle}</span>
-                            )}
-                            {r.badgeTitle && r.dateLabel && <span>·</span>}
-                            {r.dateLabel && <span>{r.dateLabel}</span>}
-                          </div>
-                        </div>
+        {rows.length === 0 ? (
+          <div className="px-5 py-12 text-center">
+            <div className="text-4xl">🏆</div>
+            <p className="mt-3 text-sm font-bold text-white">¡El podio está esperando!</p>
+            <p className="mt-1 text-xs text-slate-400">Completa una partida para inaugurar la clasificación.</p>
+          </div>
+        ) : (
+          <div className="p-3 sm:p-5">
+            {podium.length > 0 && (
+              <div className="grid grid-cols-3 items-end gap-2 sm:gap-4">
+                {([podium[1], podium[0], podium[2]].filter(Boolean)).map((r) => {
+                  const place = rows.findIndex((entry) => entry.id === r.id) + 1;
+                  const first = place === 1;
+                  const medal = place === 1 ? '🥇' : place === 2 ? '🥈' : '🥉';
+                  return (
+                    <div key={r.id} className={`flex min-w-0 flex-col items-center rounded-xl border px-2 py-4 text-center ${first ? 'border-amber-400/40 bg-amber-500/10 pb-6 sm:py-6' : 'border-white/10 bg-[#0b1823]'}`}>
+                      <span className="text-2xl sm:text-3xl">{medal}</span>
+                      <div className={`mt-2 grid place-items-center rounded-2xl border-2 p-1 ${first ? 'border-amber-400/70 bg-amber-500/10' : place === 2 ? 'border-slate-300/50' : 'border-orange-500/50'}`}>
+                        <ChristmasAvatarSvg avatarId={r.avatarId || 'elf'} size={first ? 48 : 40} />
                       </div>
-                    </td>
-                    <td className="py-3 pr-4 text-xs text-slate-300">{r.modeLabel}</td>
-                    <td className="py-3 pr-4 font-mono-num text-xs text-slate-300">{r.wave}</td>
-                    <td className="py-3 text-right font-mono-num font-bold text-amber-400">
-                      {r.score.toLocaleString()}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                      <p className="mt-2 w-full truncate text-[11px] font-extrabold text-white sm:text-sm">{r.playerName}</p>
+                      {r.isPlayer && <span className="mt-0.5 text-[9px] font-bold text-emerald-300">TÚ</span>}
+                      <p className="mt-2 font-mono-num text-xs font-extrabold text-amber-300 sm:text-sm">{r.score.toLocaleString()}</p>
+                      <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-slate-400 sm:text-[10px]">{r.modeLabel}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {remaining.length > 0 && (
+              <div className="mt-5">
+                <div className="mb-2 flex items-center justify-between px-1">
+                  <h3 className="text-[10px] font-extrabold uppercase tracking-[.18em] text-slate-500">Clasificación</h3>
+                  <span className="text-[10px] text-slate-500">{rows.length} guardianes</span>
+                </div>
+                <div className="overflow-hidden rounded-xl border border-white/10 bg-[#0b1823]">
+                  {remaining.map((r, index) => {
+                    const place = index + 4;
+                    return (
+                      <div key={r.id} className={`grid grid-cols-[28px_38px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-white/5 px-3 py-3 last:border-0 sm:grid-cols-[34px_44px_minmax(0,1fr)_minmax(100px,auto)_auto] sm:gap-3 sm:px-4 ${r.isPlayer ? 'bg-emerald-500/10' : ''}`}>
+                        <span className="font-mono-num text-xs font-bold text-slate-500">{place}º</span>
+                        <ChristmasAvatarSvg avatarId={r.avatarId || 'elf'} size={34} />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-white sm:text-sm">{r.playerName}{r.isPlayer ? ' · Tú' : ''}</p>
+                          <p className="mt-0.5 truncate text-[10px] text-slate-500">{r.badgeTitle || 'Guardián'} · {r.wave} oleada</p>
+                        </div>
+                        <span className="hidden max-w-[130px] truncate text-[10px] text-slate-400 sm:block">{r.modeLabel}</span>
+                        <span className="whitespace-nowrap font-mono-num text-xs font-extrabold text-amber-300">{r.score.toLocaleString()} <span className="text-[9px] font-semibold text-slate-500">pts</span></span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
+      <p className="px-2 text-center text-[10px] leading-relaxed text-slate-500">Solo cuenta la mejor partida de cada guardián. El historial completo de tus partidas sigue disponible en tu perfil.</p>
     </div>
   );
 };

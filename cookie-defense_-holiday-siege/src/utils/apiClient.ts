@@ -11,7 +11,7 @@ class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://cookie-defense-api.canaltelegram666.workers.dev').replace(/\\/+$/, '');
 const SESSION_KEY = 'nerium_cookie_defense_session';
 let sessionToken: string | null = null;
 let sessionActive = false;

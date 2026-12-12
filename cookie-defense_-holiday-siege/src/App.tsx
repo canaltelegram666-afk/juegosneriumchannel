@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BookOpen,
+  Coins,
   Cookie,
   Gamepad2,
   Gift,
@@ -316,8 +317,9 @@ export function App() {
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="rounded-xl border border-amber-400/25 bg-amber-500/15 px-2 py-1 text-[11px] font-extrabold text-amber-300 tabular-nums">
-                  {profile.chocolateCoins}🪙
+                <span className="flex items-center gap-1 rounded-xl border border-amber-400/25 bg-amber-500/15 px-2 py-1 text-[11px] font-extrabold text-amber-300 tabular-nums" aria-label={`${profile.chocolateCoins} monedas`}>
+                  {profile.chocolateCoins}
+                  <Coins className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </span>
                 <span className="rounded-xl border border-cyan-400/25 bg-cyan-500/15 px-2 py-1 text-[11px] font-extrabold text-cyan-200 tabular-nums">
                   {profile.xp} XP
@@ -536,7 +538,7 @@ export function App() {
                         c.id === id ? { ...c, claimed: true } : c
                       ),
                     }));
-                    notify('¡Reto completado!', `+${ch.rewardCoins}🪙 · +${ch.rewardXp} XP`);
+                    notify('¡Reto completado!', `+${ch.rewardCoins} monedas · +${ch.rewardXp} XP`);
                   }}
                 />
               )}

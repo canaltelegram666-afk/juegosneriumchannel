@@ -331,6 +331,8 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
     sleighSpawnTimer: number;
     finished: boolean;
   } | null>(null);
+  const towerDragRef = useRef<{ towerId: number; pointerId: number; startX: number; startY: number; moved: boolean } | null>(null);
+  const suppressNextClickRef = useRef(false);
 
   const initSim = useCallback(() => {
     const startCoins = dailyConfig
@@ -658,6 +660,16 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
       return minD;
     };
 
+    const TOWER_CLEARANCE = 48;
+    const isValidTowerPosition = (x: number, y: number, type: TowerType, towers: PlacedTower[], ignoreId?: number) => {
+      const pathDistance = distToPath(x, y);
+      const validPath = type === 'trap' ? pathDistance <= 46 : pathDistance >= 28;
+      const clearOfOtherTowers = !towers.some(
+        (tower) => tower.id !== ignoreId && Math.hypot(x - tower.x, y - tower.y) < TOWER_CLEARANCE
+      );
+      return validPath && clearOfOtherTowers;
+    };
+
     // Deterministic map surprises: warm hearth (+20% tower speed) & slippery ice patch (0.65x speed, +15% dmg)
     const iceA = pts[1] || pts[0];
     const iceB = pts[2] || pts[pts.length - 1];
@@ -705,6 +717,10 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
     };
 
     const onCanvasClick = (e: MouseEvent) => {
+      if (suppressNextClickRef.current) {
+        suppressNextClickRef.current = false;
+        return;
+      }
       const sim = simRef.current;
       if (!sim || sim.finished || paused) return;
       const rect = canvas.getBoundingClientRect();
@@ -783,8 +799,8 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
         showToast('La Trampa de Ratones debe colocarse cerca o sobre el camino.');
         return;
       }
-      if (sim.towers.some((t) => Math.hypot(x - t.x, y - t.y) < 38)) {
-        showToast('Demasiado cerca de otra torre.');
+      if (sim.towers.some((t) => Math.hypot(x - t.x, y - t.y) < TOWER_CLEARANCE)) {
+        showToast('Zona bloqueada: deja más espacio entre defensas.');
         return;
       }
 
@@ -839,8 +855,54 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
       }
     };
 
+    const onPointerDown = (e: PointerEvent) => {
+      const sim = simRef.current;
+      if (!sim || sim.finished || paused) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * W;
+      const y = ((e.clientY - rect.top) / rect.height) * H;
+      const tower = sim.towers.find((t) => Math.hypot(x - t.x, y - t.y) <= 26);
+      if (!tower || tower.frozen) return;
+      towerDragRef.current = { towerId: tower.id, pointerId: e.pointerId, startX: x, startY: y, moved: false };
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer capture is optional */ }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const drag = towerDragRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      const sim = simRef.current;
+      if (!sim || sim.finished || paused) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.max(26, Math.min(W - 26, ((e.clientX - rect.left) / rect.width) * W));
+      const y = Math.max(26, Math.min(H - 26, ((e.clientY - rect.top) / rect.height) * H));
+      if (!drag.moved && Math.hypot(x - drag.startX, y - drag.startY) < 8) return;
+      drag.moved = true;
+      sim.hoverPos = { x, y };
+      const tower = sim.towers.find((t) => t.id === drag.towerId);
+      if (!tower || !isValidTowerPosition(x, y, tower.type, sim.towers, tower.id)) return;
+      tower.x = x;
+      tower.y = y;
+      recomputeSynergies(sim.towers);
+      setSelectedTowerId(tower.id);
+    };
+
+    const finishPointerDrag = (e: PointerEvent) => {
+      const drag = towerDragRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      if (drag.moved) {
+        suppressNextClickRef.current = true;
+        setSelectedTowerId(drag.towerId);
+        audioEngine.playDing();
+      }
+      towerDragRef.current = null;
+    };
+
     canvas.addEventListener('click', onCanvasClick);
     canvas.addEventListener('mousemove', onMouseMove);
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', finishPointerDrag);
+    canvas.addEventListener('pointercancel', finishPointerDrag);
 
     let last = performance.now();
     let hudTick = 0;
@@ -1466,21 +1528,49 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
         }
       }
 
-      // Hover Placement Preview
+      // Hover Placement Preview + red exclusion zones around existing defenses.
       if (sim.hoverPos) {
-        const def = TOWERS.find((t) => t.id === selectedTool)!;
-        const dPath = distToPath(sim.hoverPos.x, sim.hoverPos.y);
-        const valid =
-          selectedTool === 'trap' ? dPath <= 46 : dPath >= 28;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(sim.hoverPos.x, sim.hoverPos.y, def.range, 0, Math.PI * 2);
-        ctx.fillStyle = valid ? 'rgba(16, 185, 129, 0.08)' : 'rgba(244, 63, 94, 0.08)';
-        ctx.fill();
-        ctx.strokeStyle = valid ? 'rgba(16, 185, 129, 0.35)' : 'rgba(244, 63, 94, 0.4)';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+        const drag = towerDragRef.current;
+        const draggedTower = drag ? sim.towers.find((t) => t.id === drag.towerId) : undefined;
+        const previewType = draggedTower?.type || selectedTool;
+        const def = TOWERS.find((t) => t.id === previewType);
+        if (def) {
+          for (const tower of sim.towers) {
+            if (tower.id === draggedTower?.id) continue;
+            ctx.beginPath();
+            ctx.arc(tower.x, tower.y, TOWER_CLEARANCE, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.07)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([5, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          const valid = isValidTowerPosition(
+            sim.hoverPos.x,
+            sim.hoverPos.y,
+            previewType,
+            sim.towers,
+            draggedTower?.id
+          );
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(sim.hoverPos.x, sim.hoverPos.y, def.range, 0, Math.PI * 2);
+          ctx.fillStyle = valid ? 'rgba(16, 185, 129, 0.07)' : 'rgba(244, 63, 94, 0.10)';
+          ctx.fill();
+          ctx.strokeStyle = valid ? 'rgba(16, 185, 129, 0.4)' : 'rgba(248, 113, 113, 0.85)';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(sim.hoverPos.x, sim.hoverPos.y, 22, 0, Math.PI * 2);
+          ctx.fillStyle = valid ? 'rgba(16, 185, 129, 0.22)' : 'rgba(244, 63, 94, 0.28)';
+          ctx.fill();
+          ctx.strokeStyle = valid ? '#34d399' : '#fb7185';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
       // Candy Crush Tutorial Canvas Target Highlight
@@ -1748,6 +1838,11 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
       cancelAnimationFrame(rafId);
       canvas.removeEventListener('click', onCanvasClick);
       canvas.removeEventListener('mousemove', onMouseMove);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', finishPointerDrag);
+      canvas.removeEventListener('pointercancel', finishPointerDrag);
+      towerDragRef.current = null;
     };
   }, [
     world,
@@ -1974,7 +2069,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
             ref={canvasRef}
             width={880}
             height={500}
-            className="w-full rounded-xl border border-white/10 shadow-2xl cursor-crosshair"
+            className="w-full rounded-xl border border-white/10 shadow-2xl cursor-crosshair touch-none"
           />
 
           {/* Auto-Wave Preparation Countdown Overlay on Canvas */}

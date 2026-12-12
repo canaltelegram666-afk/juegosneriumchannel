@@ -2,6 +2,7 @@ import type { LeaderboardEntry, PlayerProfile } from '../types/game';
 
 type AuthResult = { profile: PlayerProfile; username: string; token: string; recoveryCode?: string };
 type LeaderboardResult = { global: LeaderboardEntry[]; weekly: LeaderboardEntry[] };
+export type MatchHistoryEntry = { id: string; modeLabel: string; score: number; wave: number; playedAt: string };
 
 class ApiError extends Error {
   status: number;
@@ -126,6 +127,16 @@ export async function saveProfileToDb(profile: PlayerProfile): Promise<PlayerPro
     return result.profile;
   } catch {
     return null;
+  }
+}
+
+export async function loadMatchHistoryFromDb(): Promise<MatchHistoryEntry[]> {
+  if (!getAuthToken()) return [];
+  try {
+    const result = await request<{ matches: MatchHistoryEntry[] }>('/api/matches');
+    return Array.isArray(result.matches) ? result.matches : [];
+  } catch {
+    return [];
   }
 }
 

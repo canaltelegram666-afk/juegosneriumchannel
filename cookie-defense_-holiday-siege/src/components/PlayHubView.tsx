@@ -209,8 +209,8 @@ export const PlayHubView: React.FC<Props> = ({
             {/* Star Milestones */}
             <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/10 pt-3">
               {[
-                { key: 'stars_15', req: 15, reward: '+200🪙 · +120 XP' },
-                { key: 'stars_25', req: 25, reward: '+350🪙 · +1 Regalo' },
+                { key: 'stars_15', req: 15, reward: '+200 monedas · +120 XP' },
+                { key: 'stars_25', req: 25, reward: '+350 monedas · +1 Regalo' },
               ].map((chest) => {
                 const claimed = profile.claimedWorldChests.includes(chest.key);
                 const ready = totalStars >= chest.req && !claimed;
@@ -256,7 +256,7 @@ export const PlayHubView: React.FC<Props> = ({
               </div>
             </div>
             <span className="text-xs font-bold text-amber-300">
-              {dailyDone ? 'Completado ✅' : '+220🪙'}
+              {dailyDone ? 'Completado ✅' : '+220 monedas'}
             </span>
           </div>
 

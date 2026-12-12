@@ -1459,7 +1459,6 @@ export const ProfileView: React.FC<{
           </div>
         </div>
       </section>
-      </section>
       <section className={profilePanel === 'history' ? "space-y-5" : "hidden"}>
         <div className="grid gap-3 sm:grid-cols-4">
           <div className="rounded-xl border border-amber-400/20 bg-[#10202d] p-4"><p className="text-xs text-slate-400">Mejor puntuación</p><p className="mt-1 text-2xl font-bold text-amber-300 font-mono-num">{bestScore.toLocaleString()}</p></div>

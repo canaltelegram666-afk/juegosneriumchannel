@@ -262,7 +262,52 @@ async function recordScore(env,id,b) {
  if(!mode||typeof score!=="number"||!Number.isFinite(score)||typeof wave!=="number"||!Number.isFinite(wave)||score<0||wave<1)return null;
  if(score>0){
   const rows=await sql(env,"SELECT u.display_name,g.avatar_id,g.equipped_badge_id,g.unlocked_badges FROM public.users u JOIN public.game_profiles g ON g.user_id=u.id WHERE u.id=$1 LIMIT 1",[id]);
-  if(rows.length){const p=rows[0],unlocked=parseJson(p.unlocked_badges,[]),badge=un
+  if(rows.length){const p=rows[0],unlocked=parseJson(p.unlocked_badges,[]),badge=unlocked.includes(p.equipped_badge_id)?(BADGES[p.equipped_badge_id]||""):"";
+   await sql(env,"INSERT INTO public.leaderboard_scores(user_id,player_name,avatar_id,badge_title,mode_label,score,wave) VALUES($1,$2,$3,$4,$5,$6,$7)",[id,p.display_name||"Guardián",p.avatar_id||"elf",badge,mode.slice(0,60),Math.floor(score),Math.floor(wave)]);
+   await awardTopThreeRankFrames(env);
+  }
+ }
+ return getLeaderboards(env,id);
+}
 
---- TRUNCATED ---
-Response was ~7,158 tokens (limit: 6,000). Use more specific queries to reduce response size.
+async function handle(req,env) {
+ const origin=req.headers.get("origin")||"",url=new URL(req.url);
+ if(req.method==="OPTIONS"){
+  if(!ORIGINS.has(origin))return new Response(null,{status:403});
+  return new Response(null,{status:204,headers:{"access-control-allow-origin":origin,"access-control-allow-methods":"GET,POST,PUT,OPTIONS","access-control-allow-headers":"Authorization,Content-Type","access-control-max-age":"86400","vary":"Origin"}});
+ }
+ if(origin&&!ORIGINS.has(origin))return response({error:"Origen no permitido."},403,"");
+ try{
+  if(req.method==="POST"&&url.pathname==="/api/auth/recover-password"){const result=await recoverPasswordUser(env,await readBody(req));return response(result.data,result.status,origin);}
+  if(req.method==="GET"&&url.pathname==="/health"){await sql(env,"SELECT 1 AS ok");return response({ok:true,service:"cookie-defense-api"},200,origin);}
+  if(req.method==="POST"&&url.pathname==="/api/auth/register"){const r=await registerUser(env,await readBody(req));return response(r.data,r.status,origin);}
+  if(req.method==="POST"&&url.pathname==="/api/auth/login"){const r=await loginUser(env,await readBody(req));return response(r.data,r.status,origin);}
+  if(req.method==="POST"&&url.pathname==="/api/auth/logout")return response({ok:true},200,origin);
+  if(req.method==="GET"&&url.pathname==="/api/account/settings"){const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);return response({settings:await getAccountSettings(env,user.userId)},200,origin);}
+  if(req.method==="PUT"&&url.pathname==="/api/account/settings"){const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);const result=await updateAccountSettings(env,user.userId,await readBody(req));return response(result.data,result.status,origin);}
+  if(req.method==="POST"&&url.pathname==="/api/auth/password"){const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);const result=await changeAccountPassword(env,user,await readBody(req));return response(result.data,result.status,origin);}
+  if(req.method==="GET"&&url.pathname==="/api/profile"){
+   const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);
+   return response({profile:await getFullProfile(env,user.userId)},200,origin);
+  }
+  if(req.method==="PUT"&&url.pathname==="/api/profile"){
+   const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);
+   const b=await readBody(req);if(!validProfile(b.profile))return response({error:"Datos de perfil inválidos."},400,origin);
+   await saveFullProfile(env,user.userId,b.profile);return response({profile:await getFullProfile(env,user.userId)},200,origin);
+  }
+  if(req.method==="GET"&&url.pathname==="/api/matches"){const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);return response({matches:await getMatchHistory(env,user.userId)},200,origin);}
+  if(req.method==="GET"&&url.pathname==="/api/leaderboard")return response(await getLeaderboards(env),200,origin);
+  if(req.method==="POST"&&url.pathname==="/api/leaderboard"){
+   const user=await authenticateRequest(req,env);if(!user)return response({error:"Debes iniciar sesión para continuar."},401,origin);
+   const result=await recordScore(env,user.userId,await readBody(req));
+   return result?response(result,200,origin):response({error:"Datos de puntuación inválidos."},400,origin);
+  }
+  return response({error:"Ruta no encontrada."},404,origin);
+ }catch(error){
+  if(error?.message==="PAYLOAD_TOO_LARGE")return response({error:"La solicitud es demasiado grande."},413,origin);
+  if(error?.message==="INVALID_JSON")return response({error:"Solicitud JSON inválida."},400,origin);
+  console.error("Cookie Defense API error:",error?.name||"Error",error?.message||"Unknown error");
+  return response({error:"Error interno del servicio. Inténtalo de nuevo."},500,origin);
+ }
+}
+export default {fetch:handle};

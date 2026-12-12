@@ -136,8 +136,9 @@ function boardRow(r,uid) {
 }
 function mergeSeed(live,seed){return[...live,...seed].sort((a,b)=>b.score-a.score).slice(0,10);}
 async function getLeaderboards(env,uid) {
- const g=await sql(env,"SELECT s.id,s.user_id,s.player_name,s.avatar_id,u.avatar_data_url,s.badge_title,gp.equipped_rank_frame,s.mode_label,s.score,s.wave,s.created_at FROM public.leaderboard_scores s JOIN public.users u ON u.id=s.user_id LEFT JOIN public.game_profiles gp ON gp.user_id=s.user_id ORDER BY s.score DESC LIMIT 10");
- const w=await sql(env,"SELECT s.id,s.user_id,s.player_name,s.avatar_id,u.avatar_data_url,s.badge_title,gp.equipped_rank_frame,s.mode_label,s.score,s.wave,s.created_at FROM public.leaderboard_scores s JOIN public.users u ON u.id=s.user_id LEFT JOIN public.game_profiles gp ON gp.user_id=s.user_id WHERE s.created_at >= $1 ORDER BY s.score DESC LIMIT 10",[startOfUtcWeek()]);
+ const selectBest = "WITH ranked AS (SELECT s.id,s.user_id,s.player_name,s.avatar_id,u.avatar_data_url,s.badge_title,gp.equipped_rank_frame,s.mode_label,s.score,s.wave,s.created_at,ROW_NUMBER() OVER (PARTITION BY s.user_id ORDER BY s.score DESC,s.created_at DESC) AS player_rank FROM public.leaderboard_scores s JOIN public.users u ON u.id=s.user_id LEFT JOIN public.game_profiles gp ON gp.user_id=s.user_id";
+ const g=await sql(env,selectBest+" ) SELECT id,user_id,player_name,avatar_id,avatar_data_url,badge_title,equipped_rank_frame,mode_label,score,wave,created_at FROM ranked WHERE player_rank=1 ORDER BY score DESC,created_at ASC LIMIT 10");
+ const w=await sql(env,selectBest+" WHERE s.created_at >= $1) SELECT id,user_id,player_name,avatar_id,avatar_data_url,badge_title,equipped_rank_frame,mode_label,score,wave,created_at FROM ranked WHERE player_rank=1 ORDER BY score DESC,created_at ASC LIMIT 10",[startOfUtcWeek()]);
  return{global:mergeSeed(g.map(r=>boardRow(r,uid)),GLOBAL_SEED),weekly:mergeSeed(w.map(r=>boardRow(r,uid)),WEEKLY_SEED)};
 }
 function validAvatarDataUrl(value) {

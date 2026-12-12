@@ -226,6 +226,7 @@ export default function App() {
     summary: MatchSummary,
     dailyDeltas: { trapMice: number; noCookieSec: number; forestScore: number }
   ) => {
+    setHistoryLoadedFor(null);
     setProfile((prev) => {
       const consumedDouble = prev.doubleDamageCharges > 0 ? prev.doubleDamageCharges - 1 : 0;
       const baseUpdated = { ...prev, doubleDamageCharges: consumedDouble };

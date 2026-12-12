@@ -1,0 +1,34 @@
+name: Clean Cookie Defense build output
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/clean-cookie-build-output.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Remove generated files from source
+        run: |
+          set -euo pipefail
+          target="cookie-defense_-holiday-siege"
+          rm -rf "$target/node_modules" "$target/dist"
+          cat > "$target/.gitignore" <<'EOF'
+          node_modules/
+          dist/
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f .github/workflows/clean-cookie-build-output.yml
+          git add -A "$target" .github/workflows/clean-cookie-build-output.yml
+          git commit -m "Remove generated Cookie Defense build output"
+          git push origin HEAD:main

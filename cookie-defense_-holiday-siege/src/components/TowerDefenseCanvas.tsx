@@ -873,8 +873,8 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
       const sim = simRef.current;
       if (!sim || sim.finished || paused) return;
       const rect = canvas.getBoundingClientRect();
-      const x = ((e.clientX - rect.left) / rect.width) * W;
-      const y = ((e.clientY - rect.top) / rect.height) * H;
+      const x = Math.max(26, Math.min(W - 26, ((e.clientX - rect.left) / rect.width) * W));
+      const y = Math.max(26, Math.min(H - 26, ((e.clientY - rect.top) / rect.height) * H));
       if (!drag.moved && Math.hypot(x - drag.startX, y - drag.startY) < 8) return;
       drag.moved = true;
       sim.hoverPos = { x, y };

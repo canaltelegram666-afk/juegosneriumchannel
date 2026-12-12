@@ -101,7 +101,7 @@ export const RewardsHubView: React.FC<RewardsProps> = ({
               >
                 <div className="text-[10px] font-bold">D{r.day}</div>
                 <div className="mt-0.5 text-[10px] font-extrabold tabular-nums">
-                  {r.coins}🪙
+                  {r.coins} monedas
                 </div>
               </div>
             );

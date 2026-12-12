@@ -143,10 +143,18 @@ export default function App() {
     []
   );
 
-  const handleAuthenticated = (cloudProfile: PlayerProfile, username: string) => {
-    setProfile(cloudProfile);
+  const handleAuthenticated = (cloudProfile: PlayerProfile, username: string, created = false) => {
+    // When a returning anonymous player creates their first account, migrate the
+    // existing local save once instead of replacing it with a blank cloud profile.
+    const nextProfile = created ? profile : cloudProfile;
+    setProfile(nextProfile);
     setSignedInUser(username);
     setSyncError(null);
+    if (created) {
+      saveProfileToDb(nextProfile).then((saved) => {
+        if (!saved) setSyncError('No se pudo migrar tu progreso local a la nube.');
+      });
+    }
     audioEngine.playDing();
   };
 

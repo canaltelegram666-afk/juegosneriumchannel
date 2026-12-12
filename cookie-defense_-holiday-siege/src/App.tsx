@@ -417,10 +417,10 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#09131c] text-slate-100">
+    <div className="mobile-app-shell min-h-dvh bg-[#09131c] text-slate-100">
       {!activeMatch && (
         <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09131c]/95 backdrop-blur-md">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+          <div className="mx-auto flex w-full items-center justify-between gap-2 px-3 py-2.5">
             <button onClick={() => setActiveTab('campaign')} className="flex min-w-0 items-center gap-2.5 text-left sm:gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-amber-400/30 bg-amber-500/10 text-xl">🍪</span>
               <span className="min-w-0"><span className="block truncate font-display text-base font-bold text-white sm:text-lg">Guardianes del Polo</span><span className="block text-[9px] tracking-[.16em] text-slate-400 sm:text-[10px]">NERIUM · DEFENSA</span></span>
@@ -431,7 +431,7 @@ export default function App() {
               <button onClick={() => handleStartMatch('campaign', profile.highestCampaignLevel)} className="rounded-lg bg-amber-500 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400 sm:px-4">Jugar</button>
             </div>
           </div>
-          <nav aria-label="Secciones del juego" className="grid grid-cols-6 gap-1 border-t border-white/10 bg-[#0b1823]/95 px-1.5 py-2 lg:hidden">
+          <nav aria-label="Secciones del juego" className="grid grid-cols-6 gap-1 border-t border-white/10 bg-[#0b1823]/95 px-1.5 py-2">
             {([
               ['campaign', '🗺️', 'Juego'],
               ['cookies', '🍪', 'Galletas'],
@@ -470,31 +470,7 @@ export default function App() {
           onExit={() => setActiveMatch(null)}
         />
       ) : (
-        <div className="mx-auto grid max-w-7xl gap-5 px-3 py-5 pb-5 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-7 lg:pb-8">
-          <aside className="hidden lg:block">
-            <div className="sticky top-24 rounded-2xl border border-white/10 bg-[#10202d] p-3">
-              <p className="px-3 pb-3 pt-2 text-[10px] font-bold tracking-[.2em] text-slate-500">CENTRO DE JUEGO</p>
-              <nav className="space-y-1">
-                {([
-                  ['campaign', '🗺️', 'Campaña'],
-                  ['cookies', '🍪', 'Galletas'],
-                  ['skills', '✨', 'Habilidades'],
-                  ['social', '🎁', 'Recompensas'],
-                  ['ranking', '🏆', 'Clasificación'],
-                  ['profile', '👤', 'Perfil'],
-                ] as const).map(([id, icon, label]) => (
-                  <button key={id} onClick={() => setActiveTab(id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition-colors ${activeTab === id ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-950/20' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}>
-                    <span className="text-lg">{icon}</span><span>{label}</span>
-                    {activeTab === id && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-slate-950" />}
-                  </button>
-                ))}
-              </nav>
-              <div className="mt-4 border-t border-white/10 pt-3">
-                <button onClick={handleSignOut} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-400 hover:bg-rose-500/10 hover:text-rose-300">↪ Cerrar sesión</button>
-              </div>
-            </div>
-          </aside>
-          <main className="min-w-0">
+        <div className="mx-auto w-full max-w-full px-3 py-4 pb-6">          <main className="min-w-0">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded-xl border border-amber-400/20 bg-[#10202d] px-3 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Monedas</p><p className="mt-1 text-lg font-extrabold text-amber-300 font-mono-num">{profile.chocolateCoins.toLocaleString()}</p></div>
             <div className="rounded-xl border border-sky-400/20 bg-[#10202d] px-3 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Experiencia</p><p className="mt-1 text-lg font-extrabold text-sky-300 font-mono-num">{profile.xp.toLocaleString()} XP</p></div>

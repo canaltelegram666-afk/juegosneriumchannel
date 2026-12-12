@@ -90,13 +90,19 @@ export function createDefaultProfile(): PlayerProfile {
   };
 }
 
+function safeCount(value: unknown, fallback: number, minimum = 0): number {
+  if (value === null || value === undefined || value === '') return fallback;
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) && parsed >= minimum ? Math.floor(parsed) : fallback;
+}
+
 export function normalizeProfile(raw?: Partial<PlayerProfile> | null): PlayerProfile {
   const def = createDefaultProfile();
   if (!raw) return def;
   const today = getUtcDateKey();
   const yesterday = getYesterdayUtcDateKey();
 
-  let dailyStreak = raw.dailyStreak || 1;
+  let dailyStreak = safeCount(raw.dailyStreak, def.dailyStreak, 1);
   let lastStreakDate = raw.lastStreakDate || today;
   let streakClaimedToday = !!raw.streakClaimedToday;
 
@@ -109,7 +115,16 @@ export function normalizeProfile(raw?: Partial<PlayerProfile> | null): PlayerPro
   return {
     ...def,
     ...raw,
-    levelStars: raw.levelStars || {},
+    chocolateCoins: safeCount(raw.chocolateCoins, def.chocolateCoins),
+    xp: safeCount(raw.xp, def.xp),
+    totalPoints: safeCount(raw.totalPoints, def.totalPoints),
+    highestCampaignLevel: Math.min(50, safeCount(raw.highestCampaignLevel, def.highestCampaignLevel, 1)),
+    unopenedGifts: safeCount(raw.unopenedGifts, def.unopenedGifts),
+    nextGiftThreshold: safeCount(raw.nextGiftThreshold, def.nextGiftThreshold, 1),
+    doubleDamageCharges: safeCount(raw.doubleDamageCharges, def.doubleDamageCharges),
+    counterattackWins: safeCount(raw.counterattackWins, def.counterattackWins),
+    totalMatchesPlayed: safeCount(raw.totalMatchesPlayed, def.totalMatchesPlayed),
+    levelStars: raw.levelStars && typeof raw.levelStars === 'object' && !Array.isArray(raw.levelStars) ? raw.levelStars : {},
     claimedWorldChests: Array.isArray(raw.claimedWorldChests) ? raw.claimedWorldChests : [],
     unlockedBadges: Array.isArray(raw.unlockedBadges) ? raw.unlockedBadges : [],
     equippedBadgeId: raw.equippedBadgeId || '',
@@ -118,13 +133,22 @@ export function normalizeProfile(raw?: Partial<PlayerProfile> | null): PlayerPro
     unlockedEnemyCosmetics: Array.isArray(raw.unlockedEnemyCosmetics) ? raw.unlockedEnemyCosmetics : [],
     enabledEnemyCosmetics: Array.isArray(raw.enabledEnemyCosmetics) ? raw.enabledEnemyCosmetics : [],
     dailyGrinchCompletedDate: raw.dailyGrinchCompletedDate || '',
-    dailyStreak,
+    dailyStreak: safeCount(dailyStreak, def.dailyStreak, 1),
     lastStreakDate,
     streakClaimedToday,
-    skillRanks: { ...def.skillRanks, ...(raw.skillRanks || {}) },
+    skillRanks: {
+      speed: safeCount(raw.skillRanks?.speed, def.skillRanks.speed),
+      damage: safeCount(raw.skillRanks?.damage, def.skillRanks.damage),
+      economy: safeCount(raw.skillRanks?.economy, def.skillRanks.economy),
+      magic: safeCount(raw.skillRanks?.magic, def.skillRanks.magic),
+    },
     dailyChallenges:
       raw.lastDailyReset === today && Array.isArray(raw.dailyChallenges)
-        ? raw.dailyChallenges
+        ? raw.dailyChallenges.map((challenge) => ({
+            ...challenge,
+            target: safeCount(challenge.target, 1, 1),
+            progress: safeCount(challenge.progress, 0),
+          }))
         : def.dailyChallenges,
     dailyMysteryClaimed: raw.lastDailyReset === today && !!raw.dailyMysteryClaimed,
     lastDailyReset: today,

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import type { MatchHistoryEntry } from '../utils/apiClient';
 import { Award, Check, Clock, Flame, Gift, Lock, Play, Sparkles, Star, Trophy, User, Zap } from 'lucide-react';
 import {
   ADVENT_REWARDS,
@@ -810,6 +811,33 @@ export const SkillTreeAndSkinsView: React.FC<SkillAndSkinsProps> = ({
           })}
         </div>
       </section>
+      <section className={profilePanel === 'history' ? "space-y-5" : "hidden"}>
+        <div className="grid gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-amber-400/20 bg-[#10202d] p-4"><p className="text-xs text-slate-400">Mejor puntuación</p><p className="mt-1 text-2xl font-bold text-amber-300 font-mono-num">{bestScore.toLocaleString()}</p></div>
+          <div className="rounded-xl border border-sky-400/20 bg-[#10202d] p-4"><p className="text-xs text-slate-400">Media reciente</p><p className="mt-1 text-2xl font-bold text-sky-300 font-mono-num">{averageScore.toLocaleString()}</p></div>
+          <div className="rounded-xl border border-emerald-400/20 bg-[#10202d] p-4"><p className="text-xs text-slate-400">Mejor oleada</p><p className="mt-1 text-2xl font-bold text-emerald-300 font-mono-num">{bestWave}</p></div>
+          <div className="rounded-xl border border-white/10 bg-[#10202d] p-4"><p className="text-xs text-slate-400">Registros guardados</p><p className="mt-1 text-2xl font-bold text-white font-mono-num">{matchHistory.length}</p></div>
+        </div>
+        <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#10202d]">
+          <div className="border-b border-white/10 px-4 py-4"><h3 className="font-display text-lg font-bold text-white">Partidas recientes</h3><p className="mt-1 text-xs text-slate-400">Últimas puntuaciones registradas en tu cuenta.</p></div>
+          {historyLoading ? (
+            <div className="p-8 text-center text-sm text-slate-400">Cargando tu historial…</div>
+          ) : matchHistory.length ? (
+            <div className="divide-y divide-white/5">
+              {matchHistory.map((match) => (
+                <div key={match.id} className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[1.2fr_1fr_auto_auto]">
+                  <div className="min-w-0"><p className="truncate text-sm font-semibold text-white">{match.modeLabel}</p><p className="mt-1 text-[11px] text-slate-400">{new Date(match.playedAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}</p></div>
+                  <span className="text-xs text-slate-300">Oleada {match.wave}</span>
+                  <span className="font-mono-num text-sm font-bold text-amber-300">{match.score.toLocaleString()} pts</span>
+                  <span className="hidden text-[10px] text-slate-500 sm:block">Registrada</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-8 text-center"><div className="text-3xl">🎮</div><p className="mt-2 text-sm font-semibold text-white">Todavía no hay puntuaciones</p><p className="mt-1 text-xs text-slate-400">Cuando completes partidas y consigas puntos, aparecerán aquí.</p></div>
+          )}
+        </div>
+      </section>
     </div>
   );
 };
@@ -999,7 +1027,7 @@ export const SocialAndRewardsView: React.FC<SocialAndRewardsProps> = ({
       </section>
 
       {/* Advent Calendar Dec 1 - 25 */}
-      <section className="rounded-2xl border border-white/10 bg-[#10202d] p-6">
+      <section className={profilePanel === 'achievements' ? "rounded-2xl border border-white/10 bg-[#10202d] p-6" : "hidden"}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl font-bold text-white">
@@ -1174,7 +1202,15 @@ export const ProfileView: React.FC<{
   signedInUser: string | null;
   onSaveIdentity: (name: string, avatarId: AvatarId) => Promise<void> | void;
   onEquipBadge: (badgeId: string) => void;
-}> = ({ profile, signedInUser, onSaveIdentity, onEquipBadge }) => {
+  matchHistory: MatchHistoryEntry[];
+  historyLoading: boolean;
+}> = ({ profile, signedInUser, onSaveIdentity, onEquipBadge, matchHistory, historyLoading }) => {
+  const [profilePanel, setProfilePanel] = useState<'overview' | 'history' | 'achievements' | 'account'>('overview');
+  const bestScore = matchHistory.reduce((best, match) => Math.max(best, match.score), 0);
+  const averageScore = matchHistory.length
+    ? Math.round(matchHistory.reduce((total, match) => total + match.score, 0) / matchHistory.length)
+    : 0;
+  const bestWave = matchHistory.reduce((best, match) => Math.max(best, match.wave), 0);
   const [nameInput, setNameInput] = useState(profile.playerName);
   const [selectedAvatar, setSelectedAvatar] = useState<AvatarId>(profile.avatarId || 'elf');
   const [saving, setSaving] = useState(false);
@@ -1208,8 +1244,22 @@ export const ProfileView: React.FC<{
   };
 
   return (
-    <div className="space-y-8">
-      <section className="grid gap-6 lg:grid-cols-[1fr_1.15fr]">
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-white/10 bg-[#10202d] p-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {([
+            ['overview', '📊', 'Resumen'],
+            ['history', '🕹️', 'Historial'],
+            ['achievements', '🏅', 'Logros'],
+            ['account', '👤', 'Mi cuenta'],
+          ] as const).map(([id, icon, label]) => (
+            <button key={id} onClick={() => setProfilePanel(id)} className={`rounded-xl px-3 py-3 text-xs font-bold transition-colors sm:text-sm ${profilePanel === id ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'}`}>
+              <span className="mr-2">{icon}</span>{label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <section className={profilePanel === 'account' ? "grid gap-6 lg:grid-cols-[1fr_1.15fr]" : "hidden"}>
         {/* Left: Current card + name form */}
         <form
           onSubmit={handleSubmit}
@@ -1383,7 +1433,7 @@ export const ProfileView: React.FC<{
       </section>
 
       {/* Career Stats Summary */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className={profilePanel === 'overview' ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-4" : "hidden"}>
         <div className="rounded-xl border border-white/10 bg-[#10202d] p-4">
           <div className="text-xs text-slate-400">Puntuación Acumulada</div>
           <div className="mt-1 font-mono-num text-2xl font-bold text-amber-400">

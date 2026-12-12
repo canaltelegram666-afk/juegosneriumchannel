@@ -395,6 +395,7 @@ export default function App() {
             <div className="flex items-center gap-2">
               <span className="hidden text-xs text-slate-300 sm:inline">{profile.playerName}</span>
               <button onClick={() => setActiveTab('profile')} className="rounded-lg border border-white/10 bg-[#10202d] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-amber-400/40">Mi cuenta</button>
+              <button onClick={handleSignOut} className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-slate-400 hover:border-rose-400/40 hover:text-rose-300">Salir</button>
               <button onClick={() => handleStartMatch('campaign', profile.highestCampaignLevel)} className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400">Jugar</button>
             </div>
           </div>

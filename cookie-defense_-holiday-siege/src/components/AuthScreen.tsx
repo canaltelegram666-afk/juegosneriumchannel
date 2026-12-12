@@ -111,7 +111,7 @@ export const AuthScreen: React.FC<Props> = ({ localProfile, onAuthenticated }) =
       <div className="overflow-hidden rounded-3xl border border-cyan-300/20 bg-gradient-to-b from-[#10263b] to-[#081623] shadow-2xl">
         <div className="relative h-44 w-full overflow-hidden">
           <img
-            src="/src/assets/images/login_hero_guardians_1797085916422.jpg"
+            src={new URL('../assets/images/login_hero_guardians_1797085916422.jpg', import.meta.url).href}
             alt="Guardianes del Polo"
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover"

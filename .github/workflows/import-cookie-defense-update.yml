@@ -96,7 +96,7 @@ jobs:
           from pathlib import Path
           p=Path("cookie-defense_-holiday-siege/src/services/api.ts")
           s=p.read_text()
-          s=s.replace("const SESSION_KEY = 'nerium_cookie_defense_session';", "const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://cookie-defense-api.canaltelegram666.workers.dev').replace(/\\/+$/, '');\nconst SESSION_KEY = 'nerium_cookie_defense_session';")
+          s=s.replace("const SESSION_KEY = 'nerium_cookie_defense_session';", "const API_BASE_URL = 'https://cookie-defense-api.canaltelegram666.workers.dev';\nconst SESSION_KEY = 'nerium_cookie_defense_session';")
           s=s.replace("const res = await fetch(path, {", "const res = await fetch(`${API_BASE_URL}${path}`, {")
           s=s.replace("    cache: 'no-store',", "    credentials: 'omit',\n    cache: 'no-store',")
           if "fetch(`${API_BASE_URL}${path}`" not in s or "credentials: 'omit'" not in s:

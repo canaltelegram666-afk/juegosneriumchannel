@@ -420,18 +420,32 @@ export default function App() {
     <div className="min-h-screen bg-[#09131c] text-slate-100">
       {!activeMatch && (
         <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09131c]/95 backdrop-blur-md">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <button onClick={() => setActiveTab('campaign')} className="flex items-center gap-3 text-left">
-              <span className="grid h-10 w-10 place-items-center rounded-xl border border-amber-400/30 bg-amber-500/10 text-xl">🍪</span>
-              <span><span className="block font-display text-lg font-bold text-white">Guardianes del Polo</span><span className="block text-[10px] tracking-[.18em] text-slate-400">NERIUM · DEFENSA</span></span>
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+            <button onClick={() => setActiveTab('campaign')} className="flex min-w-0 items-center gap-2.5 text-left sm:gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-amber-400/30 bg-amber-500/10 text-xl">🍪</span>
+              <span className="min-w-0"><span className="block truncate font-display text-base font-bold text-white sm:text-lg">Guardianes del Polo</span><span className="block text-[9px] tracking-[.16em] text-slate-400 sm:text-[10px]">NERIUM · DEFENSA</span></span>
             </button>
-            <div className="flex items-center gap-2">
-              <span className="hidden text-xs text-slate-300 sm:inline">{profile.playerName}</span>
-              <button onClick={() => setActiveTab('profile')} className="rounded-lg border border-white/10 bg-[#10202d] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-amber-400/40">Mi cuenta</button>
-              <button onClick={handleSignOut} className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-slate-400 hover:border-rose-400/40 hover:text-rose-300">Salir</button>
-              <button onClick={() => handleStartMatch('campaign', profile.highestCampaignLevel)} className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400">Jugar</button>
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <span className="hidden text-xs text-slate-300 xl:inline">{profile.playerName}</span>
+              <button onClick={handleSignOut} aria-label="Cerrar sesión" className="rounded-lg border border-white/10 px-2.5 py-2 text-xs font-semibold text-slate-400 hover:border-rose-400/40 hover:text-rose-300 sm:px-3">↪<span className="hidden sm:inline"> Salir</span></button>
+              <button onClick={() => handleStartMatch('campaign', profile.highestCampaignLevel)} className="rounded-lg bg-amber-500 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400 sm:px-4">Jugar</button>
             </div>
           </div>
+          <nav aria-label="Secciones del juego" className="grid grid-cols-6 gap-1 border-t border-white/10 bg-[#0b1823]/95 px-1.5 py-2 lg:hidden">
+            {([
+              ['campaign', '🗺️', 'Juego'],
+              ['cookies', '🍪', 'Galletas'],
+              ['skills', '✨', 'Mejoras'],
+              ['social', '🎁', 'Premios'],
+              ['ranking', '🏆', 'Ranking'],
+              ['profile', '👤', 'Perfil'],
+            ] as const).map(([id, icon, label]) => (
+              <button key={id} onClick={() => setActiveTab(id)} aria-current={activeTab === id ? 'page' : undefined} className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-bold transition-colors ${activeTab === id ? 'bg-amber-500/10 text-amber-300' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}`}>
+                <span className="grid h-7 w-7 place-items-center text-base">{icon}</span>
+                <span className="truncate">{label}</span>
+              </button>
+            ))}
+          </nav>
         </header>
       )}
 
@@ -456,7 +470,7 @@ export default function App() {
           onExit={() => setActiveMatch(null)}
         />
       ) : (
-        <div className="mx-auto grid max-w-7xl gap-5 px-3 py-5 pb-24 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-7 lg:pb-8">
+        <div className="mx-auto grid max-w-7xl gap-5 px-3 py-5 pb-5 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-7 lg:pb-8">
           <aside className="hidden lg:block">
             <div className="sticky top-24 rounded-2xl border border-white/10 bg-[#10202d] p-3">
               <p className="px-3 pb-3 pt-2 text-[10px] font-bold tracking-[.2em] text-slate-500">CENTRO DE JUEGO</p>
@@ -544,20 +558,7 @@ export default function App() {
             />
           )}
           </main>
-          <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-[#09131c]/95 px-1 pb-[max(env(safe-area-inset-bottom),6px)] pt-2 backdrop-blur-xl lg:hidden">
-            {([
-              ['campaign', '🗺️', 'Juego'],
-              ['cookies', '🍪', 'Galletas'],
-              ['skills', '✨', 'Mejoras'],
-              ['social', '🎁', 'Premios'],
-              ['ranking', '🏆', 'Ranking'],
-              ['profile', '👤', 'Perfil'],
-            ] as const).map(([id, icon, label]) => (
-              <button key={id} onClick={() => setActiveTab(id)} className={`flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-[9px] font-bold ${activeTab === id ? 'text-amber-300' : 'text-slate-400'}`}>
-                <span className={`grid h-8 w-8 place-items-center rounded-xl text-base ${activeTab === id ? 'bg-amber-500/15' : ''}`}>{icon}</span><span className="truncate">{label}</span>
-              </button>
-            ))}
-          </nav>
+
         </div>
       )}
 

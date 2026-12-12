@@ -76,6 +76,11 @@ export function App() {
   const [matchHistory, setMatchHistory] = useState<MatchRecord[]>([]);
   const [bannerToast, setBannerToast] = useState<{ title: string; detail?: string } | null>(null);
 
+  const notify = useCallback((title: string, detail?: string) => {
+    setBannerToast({ title, detail });
+    window.setTimeout(() => setBannerToast(null), 3200);
+  }, []);
+
   const requestBattleStart = useCallback((config: BattleConfig) => {
     if (document.fullscreenElement) {
       setActiveBattle(config);
@@ -146,11 +151,6 @@ export function App() {
     window.addEventListener('popstate', onBackButton);
     return () => window.removeEventListener('popstate', onBackButton);
   }, [!!activeBattle, notify]);
-
-  const notify = useCallback((title: string, detail?: string) => {
-    setBannerToast({ title, detail });
-    window.setTimeout(() => setBannerToast(null), 3200);
-  }, []);
 
   const refreshCloudData = useCallback(async (guestMode: boolean) => {
     setLoadingBoard(true);

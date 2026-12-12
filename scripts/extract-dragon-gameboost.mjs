@@ -765,6 +765,7 @@ finalAppSource = replaceExact(finalAppSource, "  const handleDuelFinished = (riv
 finalAppSource = replaceExact(finalAppSource, '          ...prev.dailyMissions,\n          duelsWonToday:', '          ...prev.dailyMissions,\n          duelsPlayedToday: (prev.dailyMissions.duelsPlayedToday ?? 0) + 1,\n          duelsWonToday:', 1, 'count every completed duel toward daily limit');
 finalAppSource = replaceExact(finalAppSource, '              onChallengeRival={(rival) => setDuelRival(rival)}\n            />', '              onChallengeRival={(rival) => {\n                if ((state.dailyMissions.duelsPlayedToday ?? 0) >= 5) {\n                  showToast("Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.");\n                  return;\n                }\n                setDuelRival(rival);\n              }}\n            />\n            <p className="mt-2 text-center text-xs text-[#B89FA4]">Duelos de hoy: {Math.min(5, state.dailyMissions.duelsPlayedToday ?? 0)}/5 · {(state.dailyMissions.duelsPlayedToday ?? 0) >= 5 ? "Límite diario alcanzado" : `${5 - (state.dailyMissions.duelsPlayedToday ?? 0)} disponibles`}</p>', 1, 'block sixth duel and show daily allowance');
 finalAppSource = replaceExact(finalAppSource, "import { useCallback, useEffect, useMemo, useRef, useState } from 'react';", "import { useCallback, useEffect, useMemo, useRef, useState } from 'react';\nimport { shareNeriumAchievements } from './utils/neriumSync';", 1, 'import community achievement sharing');
+finalAppSource = replaceExact(finalAppSource, '  const [accountSessionReady, setAccountSessionReady] = useState(false);', '  const [accountSessionReady, setAccountSessionReady] = useState(false);\n  const [sharingAchievements, setSharingAchievements] = useState(false);', 1, 'track achievement share request state');
 const oldShareHandler = [
   '  const handleShareAchievements = async () => {',
   '    const summary = `🐉 Dragón del Grupo · NERIUM\\nJugador: ${state.playerName} (@${state.username})\\nTítulo: ${state.selectedTitle}\\nLiga: ${league.name} · ${state.points} XP\\nRacha: ${state.streak} días · Duelos ganados: ${state.duelsWon}`;',
@@ -782,14 +783,14 @@ const oldShareHandler = [
 ].join(String.fromCharCode(10));
 const newShareHandler = [
   '  const handleShareAchievements = async () => {',
-  '    if (!accountSessionReady || !state.accountCreated) {',
-  "      showToast('Inicia sesión para compartir tu progreso.');",
-  '      return;',
-  '    }',
-  '    const result = await shareNeriumAchievements();',
-  '    if (result.ok) {',
-  "      showToast('¡Tu progreso se ha compartido en Dinámicas!');",
-  '    } else {',
+  '    if (sharingAchievements) return;',
+  '    setSharingAchievements(true);',
+  '    try {',
+  '      const result = await shareNeriumAchievements();',
+  '      if (result.ok) {',
+  "        showToast('¡Tu progreso se ha compartido en Dinámicas!');",
+  '        return;',
+  '      }',
   '      const shareErrors: Record<string, string> = {',
   '        account_session_required: "Tu sesión ha caducado. Inicia sesión de nuevo.",',
   '        share_service_not_configured: "El servicio de compartir no está configurado.",',
@@ -802,14 +803,20 @@ const newShareHandler = [
   '        telegram_send_failed: "Telegram no pudo publicar en Dinámicas.",',
   '        invalid_achievement_payload: "Los datos del logro no son válidos.",',
   '        community_share_failed: "COMUNITY no pudo publicar el mensaje.",',
+  '        achievement_share_failed: "COMUNITY no pudo preparar la publicación.",',
   '        database_or_service_unavailable: "El servidor del Dragón no pudo completar la solicitud.",',
   '        connection_failed: "No se pudo conectar con el servidor del Dragón.",',
   '      };',
   '      showToast(shareErrors[result.error || ""] || ("No se pudo compartir (" + (result.error || "error_desconocido") + ")."));',
+  '    } catch {',
+  "      showToast('No se pudo completar el envío. Inténtalo de nuevo.');",
+  '    } finally {',
+  '      setSharingAchievements(false);',
   '    }',
   '  };',
 ].join(String.fromCharCode(10));
 finalAppSource = replaceExact(finalAppSource, oldShareHandler, newShareHandler, 1, 'send achievement share through COMUNITY');
+finalAppSource = replaceExact(finalAppSource, "              <button\n                type=\"button\"\n                onClick={handleShareAchievements}\n                className=\"mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[#6C2432] bg-[#281016] px-4 py-3 text-sm font-bold text-white transition-colors hover:border-[#E62E3D] hover:bg-[#3A141D]\"\n              >\n                <Share2 className=\"h-4 w-4 text-[#FF7A86]\" aria-hidden=\"true\" />\n                Compartir mis logros\n              </button>", "              <button\n                type=\"button\"\n                onClick={handleShareAchievements}\n                disabled={sharingAchievements}\n                aria-busy={sharingAchievements}\n                className=\"mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[#6C2432] bg-[#281016] px-4 py-3 text-sm font-bold text-white transition-colors hover:border-[#E62E3D] hover:bg-[#3A141D] disabled:cursor-wait disabled:opacity-60\"\n              >\n                <Share2 className={`h-4 w-4 text-[#FF7A86] ${sharingAchievements ? \"animate-pulse\" : \"\"}`} aria-hidden=\"true\" />\n                {sharingAchievements ? \"Publicando en Dinámicas…\" : \"Compartir mis logros\"}\n              </button>", 1, 'show achievement sharing progress and prevent duplicate taps');
 writeFileSync(finalAppFile, finalAppSource);
 
 const finalSyncFile = path.join(app, 'src/utils/neriumSync.ts');

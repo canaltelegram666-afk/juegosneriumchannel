@@ -472,10 +472,24 @@ export const CookiesAndSynergiesView: React.FC<CookiesViewProps> = ({
   onSelectLegendary,
   onUnlockLegendary,
 }) => {
+  const [cookiePanel, setCookiePanel] = useState<'collection' | 'synergies' | 'powers'>('collection');
+
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
+      <div className="flex flex-wrap gap-2 rounded-2xl border border-white/10 bg-[#10202d] p-2">
+        {([
+          ['collection', '🍪', 'Colección'],
+          ['synergies', '🛡️', 'Sinergias'],
+          ['powers', '⚡', 'Galletas activas'],
+        ] as const).map(([id, icon, label]) => (
+          <button key={id} onClick={() => setCookiePanel(id)} className={`flex-1 rounded-xl px-3 py-3 text-xs font-bold transition-colors sm:text-sm ${cookiePanel === id ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'}`}>
+            <span className="mr-2">{icon}</span>{label}
+          </button>
+        ))}
+      </div>
+      <div className="space-y-10">
       {/* Golden Cookie & Active 4 Cookies */}
-      <section className="grid items-center gap-6 rounded-2xl border border-white/10 bg-[#10202d] p-6 lg:grid-cols-[220px_1fr]">
+      <section className={cookiePanel === 'powers' ? "grid items-center gap-6 rounded-2xl border border-white/10 bg-[#10202d] p-6 lg:grid-cols-[220px_1fr]" : "hidden"}>
         <div className="overflow-hidden rounded-xl border border-amber-400/25">
           <ResilientArt
             src={ASSET_PATHS.goldenCookie}
@@ -508,7 +522,7 @@ export const CookiesAndSynergiesView: React.FC<CookiesViewProps> = ({
       </section>
 
       {/* Tower Synergies */}
-      <section>
+      <section className={cookiePanel === 'synergies' ? "" : "hidden"}>
         <h2 className="font-display text-2xl font-bold text-white">
           Combos de Defensa (Sinergias entre Torres)
         </h2>
@@ -534,7 +548,7 @@ export const CookiesAndSynergiesView: React.FC<CookiesViewProps> = ({
       </section>
 
       {/* 20 Legendary Cookies Collection */}
-      <section>
+      <section className={cookiePanel === 'collection' ? "" : "hidden"}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-2xl font-bold text-white">
             Colección de 20 Galletas Legendarias
@@ -602,6 +616,7 @@ export const CookiesAndSynergiesView: React.FC<CookiesViewProps> = ({
           })}
         </div>
       </section>
+      </div>
     </div>
   );
 };

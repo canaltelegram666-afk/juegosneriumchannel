@@ -1934,7 +1934,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-2 py-3 sm:px-4 sm:py-5 pb-5">
+    <div className="mobile-game-shell mx-auto w-full max-w-full px-2 py-3 pb-6">
       {/* Top Arena HUD */}
       <div
         className={`sticky top-0 z-30 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-[#10202d]/95 px-3 py-2 shadow-xl backdrop-blur-md transition-shadow sm:mb-4 sm:gap-4 sm:px-5 sm:py-3 ${
@@ -2072,7 +2072,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
       </div>
 
       {/* Main Arena Grid */}
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <div className="grid grid-cols-1 gap-3">
         <div className="relative">
           <canvas
             ref={canvasRef}
@@ -2158,7 +2158,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
 
           {/* Active Cookies Hotbar */}
                     {/* Mobile defense dock: compact, touch-friendly and kept below the battlefield */}
-          <section className="mt-3 space-y-2.5 rounded-2xl border border-cyan-300/20 bg-gradient-to-b from-[#102b3b] to-[#091722] p-3 shadow-[0_10px_30px_rgba(0,0,0,.3)] lg:hidden">
+          <section className="mt-3 space-y-2.5 rounded-2xl border border-cyan-300/20 bg-gradient-to-b from-[#102b3b] to-[#091722] p-3 shadow-[0_10px_30px_rgba(0,0,0,.3)]">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-xs font-extrabold tracking-wide text-white">🍪 Defensas del Taller</h3>
@@ -2252,136 +2252,6 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           </div>
         </div>
 
-        {/* Right Defense Dock */}
-        <aside className="hidden lg:flex flex-col gap-4 rounded-xl border border-white/10 bg-[#10202d] p-4">
-          <div>
-            <h3 className="text-sm font-semibold text-white">Defensas del Taller</h3>
-            <p className="mt-0.5 text-xs text-slate-400">
-              {mode === 'campaign' && levelNumber < 6
-                ? 'Desbloqueas una defensa nueva en cada nivel inicial.'
-                : 'Coloca torres juntas para activar combos.'}
-            </p>
-            <div className="mt-3 grid grid-cols-1 gap-2">
-              {TOWERS.map((t) => {
-                const isUnlocked = unlockedTowers.includes(t.id);
-                const active = selectedTool === t.id && isUnlocked;
-                const isTutorialTarget =
-                  currentCoachStep?.spotlight === 'dock_tower' &&
-                  levelTutorial?.newTower === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    disabled={!isUnlocked}
-                    onClick={() => isUnlocked && setSelectedTool(t.id)}
-                    className={`flex items-center gap-3 rounded-lg border p-2.5 text-left transition-all ${
-                      !isUnlocked
-                        ? 'border-white/5 bg-slate-950/60 opacity-60 cursor-not-allowed'
-                        : isTutorialTarget
-                          ? 'border-amber-400 bg-amber-500/15 ring-2 ring-amber-400/70'
-                          : active
-                            ? 'border-amber-400 bg-amber-500/10'
-                            : 'border-white/10 bg-slate-900/60 hover:bg-slate-900'
-                    }`}
-                  >
-                    <TowerBadgeSvg type={t.id} size={34} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-semibold text-white">
-                          {t.name}
-                        </span>
-                        {isUnlocked ? (
-                          <span className="font-mono-num text-xs font-bold text-amber-400">
-                            {t.cost}
-                          </span>
-                        ) : (
-                          <Lock className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                        )}
-                      </div>
-                      <div className="truncate text-[11px] text-slate-400">
-                        {isUnlocked
-                          ? `Combo: ${t.synergyName}`
-                          : `Se desbloquea en Nivel ${TOWER_UNLOCK_LEVEL[t.id]}`}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Selected Tower Controls */}
-          {selectedTowerObj && (
-            <div className="rounded-lg border border-amber-400/30 bg-slate-900/90 p-3">
-              <div className="flex items-center justify-between text-xs font-semibold text-white">
-                <span>
-                  {TOWERS.find((t) => t.id === selectedTowerObj.type)?.name} · Nv.{selectedTowerObj.level}
-                </span>
-                <button
-                  onClick={() => setSelectedTowerId(null)}
-                  className="text-slate-400 hover:text-white"
-                >
-                  Cerrar
-                </button>
-              </div>
-              {selectedTowerObj.synergies.length > 0 && (
-                <div className="mt-1 text-[11px] text-amber-300">
-                  Sinergia activa: {selectedTowerObj.synergies.join(', ')}
-                </div>
-              )}
-              <div className="mt-2.5 flex gap-2">
-                {selectedTowerObj.level < 3 && (
-                  <button
-                    onClick={upgradeSelectedTower}
-                    className="flex-1 rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
-                  >
-                    Mejorar ({55 * selectedTowerObj.level})
-                  </button>
-                )}
-                <button
-                  onClick={sellSelectedTower}
-                  className="rounded-md border border-rose-500/40 px-2.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/10"
-                >
-                  Vender
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Equipped Legendary Blessing & Active Buffs */}
-          <div className="mt-auto rounded-lg border border-white/10 bg-slate-900/60 p-3">
-            <div className="flex items-center gap-2.5">
-              <CookieArtSvg cookie={equippedCookie} size={38} />
-              <div className="min-w-0">
-                <div className="truncate text-xs font-semibold text-amber-300">
-                  {equippedCookie.name}
-                </div>
-                <div className="text-[11px] text-slate-400 line-clamp-2">
-                  {equippedCookie.effectSummary}
-                </div>
-              </div>
-            </div>
-
-            {(activeBuffs.haste > 0 || activeBuffs.doubleDamage > 0 || activeBuffs.freezeAll > 0) && (
-              <div className="mt-2.5 flex flex-wrap gap-2 text-[11px] font-mono-num text-emerald-300 border-t border-white/10 pt-2">
-                {activeBuffs.haste > 0 && (
-                  <span className="inline-flex items-center gap-1">
-                    <Zap className="h-3 w-3" /> Velocidad {activeBuffs.haste}s
-                  </span>
-                )}
-                {activeBuffs.doubleDamage > 0 && (
-                  <span className="inline-flex items-center gap-1">
-                    <Sparkles className="h-3 w-3" /> Daño x2
-                  </span>
-                )}
-                {activeBuffs.freezeAll > 0 && (
-                  <span className="inline-flex items-center gap-1">
-                    <Shield className="h-3 w-3" /> Hielo {activeBuffs.freezeAll}s
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        </aside>
       </div>
 
       {/* Counterattack Overlay */}

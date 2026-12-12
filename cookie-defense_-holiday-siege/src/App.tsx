@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Coins,
   Cookie,
   Gamepad2,
   Gift,
+  Maximize,
+  RotateCw,
   Sparkles,
   Trophy,
   User,
@@ -62,6 +64,9 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<MainTab>('play');
   const [activeBattle, setActiveBattle] = useState<BattleConfig | null>(null);
+  const [pendingBattle, setPendingBattle] = useState<BattleConfig | null>(null);
+  const [showLandscapePrompt, setShowLandscapePrompt] = useState(false);
+  const lastBackPressRef = useRef(0);
   const [showGuide, setShowGuide] = useState(false);
   const [tutorialModalTowerId, setTutorialModalTowerId] = useState<TowerId | null>(null);
 
@@ -70,6 +75,77 @@ export function App() {
   const [loadingBoard, setLoadingBoard] = useState(false);
   const [matchHistory, setMatchHistory] = useState<MatchRecord[]>([]);
   const [bannerToast, setBannerToast] = useState<{ title: string; detail?: string } | null>(null);
+
+  const requestBattleStart = useCallback((config: BattleConfig) => {
+    if (document.fullscreenElement) {
+      setActiveBattle(config);
+      return;
+    }
+    setPendingBattle(config);
+    setShowLandscapePrompt(true);
+  }, []);
+
+  const confirmBattleStart = useCallback(async (requestFullscreen: boolean) => {
+    const config = pendingBattle;
+    setShowLandscapePrompt(false);
+    setPendingBattle(null);
+    if (!config) return;
+
+    if (requestFullscreen) {
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+      } catch {
+        // Some mobile browsers do not allow fullscreen from embedded pages.
+      }
+      try {
+        const orientation = window.screen.orientation as ScreenOrientation & {
+          lock?: (orientation: string) => Promise<void>;
+        };
+        await orientation.lock?.('landscape');
+      } catch {
+        // Orientation lock is not supported in every browser or installation mode.
+      }
+    }
+    setActiveBattle(config);
+  }, [pendingBattle]);
+
+  const exitBattle = useCallback(() => {
+    setActiveBattle(null);
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    try {
+      window.screen.orientation.unlock?.();
+    } catch {
+      // Orientation unlock is unavailable in some browsers.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeBattle || !document.fullscreenElement) return;
+    const onBackButton = () => {
+      if (!document.fullscreenElement) return;
+      const now = Date.now();
+      if (now - lastBackPressRef.current <= 1800) {
+        lastBackPressRef.current = 0;
+        document.exitFullscreen().catch(() => {});
+        try {
+          window.screen.orientation.unlock?.();
+        } catch {
+          // Ignore unsupported orientation APIs.
+        }
+        return;
+      }
+      lastBackPressRef.current = now;
+      window.history.pushState({ neriumFullscreen: true }, '', window.location.href);
+      notify('Pantalla completa', 'Pulsa Atrás una segunda vez para salir de pantalla completa.');
+    };
+    window.history.pushState({ neriumFullscreen: true }, '', window.location.href);
+    window.addEventListener('popstate', onBackButton);
+    return () => window.removeEventListener('popstate', onBackButton);
+  }, [!!activeBattle, notify]);
 
   const notify = useCallback((title: string, detail?: string) => {
     setBannerToast({ title, detail });
@@ -380,7 +456,7 @@ export function App() {
               key={`${activeBattle.mode}-${activeBattle.campaignLevel}-${activeBattle.eventId || ''}`}
               config={activeBattle}
               profile={profile}
-              onExit={() => setActiveBattle(null)}
+              onExit={exitBattle}
               onOpenGuide={() => setShowGuide(true)}
               onUpgradeSkill={(skillId: SkillId) => {
                 soundFx.playPlace();
@@ -427,7 +503,7 @@ export function App() {
               {activeTab === 'play' && (
                 <PlayHubView
                   profile={profile}
-                  onStartBattle={(cfg) => setActiveBattle(cfg)}
+                  onStartBattle={requestBattleStart}
                   onOpenTutorial={(towerId) => setTutorialModalTowerId(towerId)}
                   onClaimWorldChest={(chestKey, req) => {
                     soundFx.playCookie();
@@ -570,6 +646,52 @@ export function App() {
           )}
         </main>
       </div>
+
+      {showLandscapePrompt && pendingBattle && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/90 p-5 backdrop-blur-md">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="landscape-prompt-title"
+            className="w-full max-w-md rounded-3xl border border-cyan-300/25 bg-[#0b1c2c] p-6 text-center shadow-2xl"
+          >
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-cyan-300/25 bg-cyan-400/10 text-cyan-200">
+              <Maximize className="h-8 w-8" />
+            </div>
+            <h2 id="landscape-prompt-title" className="font-display text-xl font-extrabold text-white">
+              Mejor experiencia de juego
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-slate-300">
+              Guardianes del Polo está diseñado para jugarse en horizontal. Si aceptas, intentaremos poner el juego a pantalla completa y girar el dispositivo para jugar sin las barras del navegador.
+            </p>
+            <div className="my-5 flex items-center justify-center gap-3 text-xs font-bold text-cyan-200">
+              <RotateCw className="h-4 w-4" />
+              Pantalla horizontal
+              <Maximize className="h-4 w-4" />
+              Pantalla completa
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => void confirmBattleStart(false)}
+                className="min-h-12 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm font-bold text-slate-300 transition hover:bg-white/10"
+              >
+                Rechazar
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmBattleStart(true)}
+                className="min-h-12 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 px-3 py-2 text-sm font-extrabold text-slate-950 shadow-lg transition hover:brightness-110"
+              >
+                Aceptar y jugar
+              </button>
+            </div>
+            <p className="mt-4 text-[11px] leading-relaxed text-slate-500">
+              Puedes salir de pantalla completa pulsando Atrás dos veces seguidas. La disponibilidad de estas funciones depende del navegador.
+            </p>
+          </section>
+        </div>
+      )}
 
       {showGuide && (
         <GuideModal

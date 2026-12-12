@@ -1,8 +1,5 @@
 {
-  "name": "Guardianes del Polo",
-  "description": "Juego web de defensa de torres navideño con galletas activas, combos entre torres, modo contraataque ninja, 50 niveles y colección de 20 galletas legendarias.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "name": "Guardianes del Polo — Cookie Defense",
+  "description": "Juego móvil de defensa de torres navideño de NERIUM con defensas animadas, sinergias, galletas activas, Contraataque Ninja y 50 niveles de campaña.",
+  "requestFramePermissions": []
 }

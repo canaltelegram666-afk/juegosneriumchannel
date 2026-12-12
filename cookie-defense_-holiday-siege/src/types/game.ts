@@ -1,21 +1,6 @@
-export type GameMode =
-  | 'campaign'
-  | 'flash'
-  | 'infinite'
-  | 'chaos'
-  | 'daily_grinch'
-  | 'event_mice'
-  | 'event_blizzard'
-  | 'event_grinch'
-  | 'event_epic';
+export type TowerId = 'elf' | 'dog' | 'trap' | 'snowman' | 'bell' | 'led';
 
-export type TowerType = 'elf' | 'dog' | 'trap' | 'snowman' | 'bell' | 'led';
-
-export type ElfSkinId = 'classic' | 'ninja' | 'mage' | 'mech';
-
-export type EnemyCosmeticId = 'top_hat_mice' | 'sunglasses_grinch' | 'jetpack_goblin';
-
-export type EnemyKind =
+export type EnemyId =
   | 'squirrel'
   | 'fox'
   | 'goblin'
@@ -29,100 +14,159 @@ export type EnemyKind =
   | 'grinch_boss';
 
 export type ActiveCookieId = 'gingerbread' | 'mint' | 'chocolate' | 'golden';
+export type SkillId = 'speed' | 'damage' | 'economy' | 'magic';
+export type ElfSkinId = 'classic' | 'ninja' | 'mage' | 'mech';
 
-export type SkillBranchId = 'speed' | 'damage' | 'economy' | 'magic';
-
-export interface TowerDefinition {
-  id: TowerType;
+export interface TowerDef {
+  id: TowerId;
   name: string;
+  shortName: string;
   cost: number;
   range: number;
   damage: number;
-  fireRate: number; // shots per second
+  fireRate: number;
   color: string;
   accent: string;
   role: string;
   description: string;
-  synergyWith: TowerType;
+  synergyWith: TowerId;
   synergyName: string;
+  unlockLevel: number;
 }
 
-export interface SynergyCombo {
-  id: 'howl_aim' | 'glacial_trap' | 'festive_dazzle';
-  pair: [TowerType, TowerType];
+export interface TowerTutorialDef {
+  towerId: TowerId;
+  placementTip: string;
+  usageTip: string;
+  synergyTip: string;
+  quizQuestion: string;
+  quizOptions: string[];
+  correctOptionIndex: number;
+}
+
+export interface SynergyDef {
+  id: string;
+  pair: [TowerId, TowerId];
   name: string;
   description: string;
   badgeColor: string;
 }
 
-export interface LegendaryCookie {
+export interface ActiveCookieDef {
+  id: ActiveCookieId;
+  name: string;
+  shortName: string;
+  shortDesc: string;
+  cooldownSec: number;
+  durationSec: number;
+  color: string;
+  glowColor: string;
+  borderColor: string;
+  imagePath: string;
+  hotkey: string;
+}
+
+export interface LegendaryCookieDef {
   id: string;
   name: string;
   subtitle: string;
   effectSummary: string;
-  rarity: 'Rara' | 'Épica' | 'Legendaria';
+  rarity: 'Común' | 'Rara' | 'Épica' | 'Legendaria';
   primaryColor: string;
   secondaryColor: string;
   icingColor: string;
-  shape: 'star' | 'tree' | 'circle' | 'heart' | 'bell' | 'crown' | 'ghost' | 'rainbow';
-  mechanicTag:
-    | 'rainbow_random'
-    | 'ghost_pierce'
-    | 'giant_aura'
-    | 'infinite_regen'
-    | 'fire_burn'
-    | 'star_crit'
-    | 'candy_slow'
-    | 'truffle_gold'
-    | 'armor_range'
-    | 'lightning_chain'
-    | 'eternal_frost'
-    | 'cocoa_power'
-    | 'silver_stun'
-    | 'turbo_haste'
-    | 'jingle_aoe'
-    | 'pinata_loot'
-    | 'holly_poison'
-    | 'coal_blast'
-    | 'royal_all'
-    | 'reindeer_beam';
+  shape: 'star' | 'circle' | 'heart' | 'bell' | 'ghost' | 'crown' | 'rainbow';
+  mechanicTag: string;
 }
 
-export interface WorldConfig {
+export interface Waypoint {
+  x: number;
+  y: number;
+}
+
+export interface WorldDef {
   id: number;
   name: string;
   subtitle: string;
   levelsRange: [number, number];
-  enemies: EnemyKind[];
-  boss: EnemyKind;
+  enemies: EnemyId[];
+  boss: EnemyId;
   groundColor: string;
+  groundAccent: string;
   pathColor: string;
   pathBorder: string;
   accentColor: string;
-  waypoints: Array<{ x: number; y: number }>; // normalized 0..1 coordinates
+  waypoints: Waypoint[];
 }
 
-export interface DailyChallenge {
+export interface EnemyDef {
+  id: EnemyId;
+  name: string;
+  hp: number;
+  speed: number;
+  reward: number;
+  color: string;
+  radius: number;
+  isBoss?: boolean;
+  isStealth?: boolean;
+}
+
+export interface SkillDef {
+  id: SkillId;
+  name: string;
+  perRankLabel: string;
+  description: string;
+  color: string;
+  costs: [number, number, number];
+}
+
+export interface ElfSkinDef {
+  id: ElfSkinId;
+  name: string;
+  costCoins: number;
+  summary: string;
+  color: string;
+  fireRateMult: number;
+  damageMult: number;
+  special: string;
+}
+
+export interface EnemyCosmeticDef {
+  id: string;
+  name: string;
+  costCoins: number;
+  description: string;
+}
+
+export interface AvatarDef {
+  id: string;
+  label: string;
+  bg: string;
+  emoji: string;
+}
+
+export interface WeeklyEventDef {
+  id: string;
+  weekNumber: number;
+  week: string;
+  unlockDayUtc: number;
+  title: string;
+  description: string;
+  accent: string;
+}
+
+export interface DailyChallengeDef {
   id: string;
   title: string;
   description: string;
   target: number;
   progress: number;
-  metric: 'trap_mice' | 'no_cookie_seconds' | 'forest_score' | 'kills_total' | 'counterattack_wins';
-  completed: boolean;
+  rewardCoins: number;
+  rewardXp: number;
+  claimed: boolean;
 }
 
-export type AvatarId =
-  | 'elf'
-  | 'santa'
-  | 'reindeer'
-  | 'snowman'
-  | 'gingerbread'
-  | 'penguin'
-  | 'tree'
-  | 'grinch';
-
-export interface BadgeDefinition {
+export interface BadgeDef {
   id: string;
   title: string;
   description: string;
@@ -132,46 +176,46 @@ export interface BadgeDefinition {
 export interface LeaderboardEntry {
   id: string;
   playerName: string;
-  avatarId?: AvatarId;
-  badgeTitle?: string;
+  avatarId: string;
+  avatarDataUrl?: string;
+  equippedBadgeId?: string;
   modeLabel: string;
   score: number;
   wave: number;
-  isPlayer?: boolean;
-  dateLabel: string;
+  createdAt?: string;
 }
 
-export interface GiftReward {
-  type: 'coins' | 'cookie' | 'skin' | 'double_damage';
-  title: string;
-  detail: string;
-  amount?: number;
-  cookieId?: string;
-  skinId?: ElfSkinId | EnemyCosmeticId;
+export interface MatchRecord {
+  id: string;
+  modeLabel: string;
+  score: number;
+  wave: number;
+  createdAt: string;
 }
 
 export interface PlayerProfile {
   playerName: string;
-  avatarId: AvatarId;
+  avatarId: string;
+  avatarDataUrl?: string;
   chocolateCoins: number;
   xp: number;
   totalPoints: number;
-  highestCampaignLevel: number; // 1..50
-  levelStars: Record<number, number>; // level -> 1..3 stars
-  claimedWorldChests: string[]; // e.g. 'w1_15', 'w1_25'
+  highestCampaignLevel: number;
+  levelStars: Record<number, number>;
+  claimedWorldChests: string[];
   infiniteUnlocked: boolean;
-  skillRanks: Record<SkillBranchId, number>; // 0..3
-  unlockedCookies: string[]; // Legendary cookie IDs
+  skillRanks: Record<SkillId, number>;
+  unlockedCookies: string[];
   equippedLegendaryId: string;
   unlockedElfSkins: ElfSkinId[];
   equippedElfSkin: ElfSkinId;
-  unlockedEnemyCosmetics: EnemyCosmeticId[];
-  enabledEnemyCosmetics: EnemyCosmeticId[];
+  unlockedEnemyCosmetics: string[];
+  enabledEnemyCosmetics: string[];
   unopenedGifts: number;
   nextGiftThreshold: number;
   doubleDamageCharges: number;
-  adventClaimedDays: number[]; // 1..25
-  dailyChallenges: DailyChallenge[];
+  adventClaimedDays: number[];
+  dailyChallenges: DailyChallengeDef[];
   dailyMysteryClaimed: boolean;
   lastDailyReset: string;
   dailyStreak: number;
@@ -184,19 +228,62 @@ export interface PlayerProfile {
   weeklyLeaderboard: LeaderboardEntry[];
   counterattackWins: number;
   totalMatchesPlayed: number;
+  tutorialCompletedTowers: TowerId[];
 }
 
-export interface MatchSummary {
-  mode: GameMode;
-  levelNumber?: number;
-  victory: boolean;
-  starsEarned?: number;
-  livesRemaining?: number;
-  score: number;
-  waveReached: number;
-  enemiesDefeated: number;
-  coinsEarned: number;
-  xpEarned: number;
-  giftsEarned: number;
-  durationSeconds: number;
+export interface PlacedTower {
+  uid: string;
+  type: TowerId;
+  x: number;
+  y: number;
+  level: number; // 1..3
+  cooldown: number;
+  angle: number;
+  recoil: number;
+  frozenTimer: number;
+  synergyActive: boolean;
+  synergyName?: string;
+  kills: number;
+  totalSpent: number;
 }
+
+export interface ActiveEnemy {
+  uid: string;
+  type: EnemyId;
+  x: number;
+  y: number;
+  waypointIndex: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  reward: number;
+  radius: number;
+  color: string;
+  isBoss: boolean;
+  isStealth: boolean;
+  revealedTimer: number;
+  slowTimer: number;
+  freezeTimer: number;
+  stunTimer: number;
+  blindTimer: number;
+  scareTimer: number;
+  hitFlash: number;
+  distanceWalked: number;
+}
+
+export interface BattleConfig {
+  mode: 'campaign' | 'infinite' | 'daily_grinch' | 'event';
+  campaignLevel: number;
+  worldIndex: number;
+  eventId?: string;
+  title: string;
+  subtitle: string;
+  startCoins: number;
+  totalWaves: number;
+  speedMult: number;
+  enemyHpMult: number;
+  bossWaves: number[];
+}
+
+export type MainTab = 'play' | 'cookies' | 'upgrades' | 'rewards' | 'ranking' | 'profile';
+export type ProfileSubTab = 'summary' | 'history' | 'badges' | 'account';

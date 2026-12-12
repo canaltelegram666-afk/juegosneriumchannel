@@ -1,544 +1,595 @@
-import { useCallback, useEffect, useState } from 'react';
-import { getBadgeTitle, getUtcEventStatus, LEGENDARY_COOKIES, LIVE_EVENTS } from './data/gameData';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  AvatarId,
-  ElfSkinId,
-  EnemyCosmeticId,
-  GameMode,
-  MatchSummary,
-  PlayerProfile,
-  SkillBranchId,
-} from './types/game';
+  BookOpen,
+  Cookie,
+  Gamepad2,
+  Gift,
+  Sparkles,
+  Trophy,
+  User,
+} from 'lucide-react';
 import {
-  clearMemorySession,
-  getAuthToken,
-  saveProfileToDb,
-  submitScoreToDb,
-  restoreUserSession,
-  loadMatchHistoryFromDb,
-} from './utils/apiClient';
-import type { MatchHistoryEntry } from './utils/apiClient';
+  AVATAR_DEFS,
+  ELF_SKINS,
+  ENEMY_COSMETICS,
+  STREAK_REWARDS,
+  WORLDS,
+  getDailyGrinchChallenge,
+} from './data/gameData';
 import {
-  buyElfSkin,
-  buyOrToggleEnemyCosmetic,
-  claimAdventDay,
-  claimDailyStreak,
-  claimMysteryCookie,
-  claimWorldChest,
   evaluateBadges,
-  loadProfile,
+  fetchLeaderboard,
+  fetchMatchHistory,
+  loadLocalProfile,
   openSurpriseGift,
-  recordMatchCompletion,
-  saveProfile,
+  restoreAccountSession,
+  saveLocalProfile,
+  setStoredToken,
+  submitLeaderboardMatch,
+  syncRemoteProfile,
   upgradeSkillBranch,
-} from './utils/storage';
-import { audioEngine } from './utils/audio';
-import { AuthPanel } from './components/AuthPanel';
-import { ChristmasAvatarSvg } from './components/IconsAndArt';
+} from './services/api';
+import { soundFx } from './services/sound';
+import type {
+  BattleConfig,
+  ElfSkinId,
+  LeaderboardEntry,
+  MainTab,
+  MatchRecord,
+  PlayerProfile,
+  SkillId,
+  TowerId,
+} from './types/game';
+import { AuthScreen } from './components/AuthScreen';
+import { BattleArena } from './components/BattleArena';
+import { DefenseTutorialModal } from './components/DefenseTutorialModal';
+import { PlayHubView } from './components/PlayHubView';
+import { CookiesHubView, UpgradesHubView } from './components/CookiesAndUpgradesViews';
 import {
-  GameManualModal,
-  SectionTutorialBanner,
-  TutorialSectionId,
-} from './components/ManualAndTutorials';
-import { TowerDefenseCanvas } from './components/TowerDefenseCanvas';
-import {
-  CampaignAndModesView,
-  CookiesAndSynergiesView,
-  ProfileView,
-  RankingView,
-  SkillTreeAndSkinsView,
-  SocialAndRewardsView,
-} from './components/ProgressionViews';
+  ProfileHubView,
+  RankingHubView,
+  RewardsHubView,
+} from './components/RewardsRankingProfileViews';
+import { GuideModal } from './components/GuideModal';
 
-type HubTab = 'campaign' | 'cookies' | 'skills' | 'social' | 'ranking' | 'profile';
+export function App() {
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [isGuest, setIsGuest] = useState(false);
+  const [username, setUsername] = useState('');
+  const [profile, setProfile] = useState<PlayerProfile>(() => loadLocalProfile());
 
-const MODE_LABELS: Record<GameMode, string> = {
-  campaign: 'Campaña',
-  flash: 'Supervivencia Flash',
-  infinite: 'Modo Infinito',
-  chaos: 'Modo Caos Total',
-  daily_grinch: 'Desafío Diario Grinch',
-  event_mice: 'Invasión de Ratones',
-  event_blizzard: 'Tormenta de Nieve',
-  event_grinch: 'El Grinch Ataca',
-  event_epic: 'Navidad Épica',
-};
+  const [activeTab, setActiveTab] = useState<MainTab>('play');
+  const [activeBattle, setActiveBattle] = useState<BattleConfig | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
+  const [tutorialModalTowerId, setTutorialModalTowerId] = useState<TowerId | null>(null);
 
-const TUTORIAL_STORAGE_KEY = 'guardianes_tutorials_seen_v1';
+  const [globalBoard, setGlobalBoard] = useState<LeaderboardEntry[]>([]);
+  const [weeklyBoard, setWeeklyBoard] = useState<LeaderboardEntry[]>([]);
+  const [loadingBoard, setLoadingBoard] = useState(false);
+  const [matchHistory, setMatchHistory] = useState<MatchRecord[]>([]);
+  const [bannerToast, setBannerToast] = useState<{ title: string; detail?: string } | null>(null);
 
-export default function App() {
-  const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
-  const [signedInUser, setSignedInUser] = useState<string | null>(null);
-  const [sessionReady, setSessionReady] = useState(false);
-  const [matchHistory, setMatchHistory] = useState<MatchHistoryEntry[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyLoadedFor, setHistoryLoadedFor] = useState<string | null>(null);
-  const [syncError, setSyncError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<HubTab>('campaign');
-  const [activeMatch, setActiveMatch] = useState<{ mode: GameMode; levelNumber: number } | null>(null);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [seenTutorials, setSeenTutorials] = useState<Record<string, boolean>>(() => {
-    try {
-      const raw = localStorage.getItem(TUTORIAL_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
-    } catch {
-      return {};
+  const notify = useCallback((title: string, detail?: string) => {
+    setBannerToast({ title, detail });
+    window.setTimeout(() => setBannerToast(null), 3200);
+  }, []);
+
+  const refreshCloudData = useCallback(async (guestMode: boolean) => {
+    setLoadingBoard(true);
+    const board = await fetchLeaderboard();
+    if (board) {
+      setGlobalBoard(board.global);
+      setWeeklyBoard(board.weekly);
     }
-  });
-
-  const handleDismissTutorial = useCallback((section: TutorialSectionId) => {
-    setSeenTutorials((prev) => {
-      const next = { ...prev, [section]: true };
-      try {
-        localStorage.setItem(TUTORIAL_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  }, []);
-
-  const handleReopenTutorial = useCallback((section: TutorialSectionId) => {
-    setSeenTutorials((prev) => {
-      const next = { ...prev, [section]: false };
-      try {
-        localStorage.setItem(TUTORIAL_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    if (!guestMode) {
+      const matches = await fetchMatchHistory();
+      setMatchHistory(matches);
+    }
+    setLoadingBoard(false);
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    restoreUserSession()
+    let active = true;
+    restoreAccountSession()
       .then((res) => {
-        if (cancelled || !res) return;
-        setProfile(res.profile);
-        setSignedInUser(res.username);
-        setSyncError(null);
-      })
-      .catch(() => {
-        if (!cancelled) setSyncError('No se pudo comprobar la sesión. Puedes iniciar sesión de nuevo.');
-      })
-      .finally(() => {
-        if (!cancelled) setSessionReady(true);
-      });
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    if (activeTab !== 'profile' || !signedInUser || historyLoadedFor === signedInUser) return;
-    let cancelled = false;
-    setHistoryLoading(true);
-    loadMatchHistoryFromDb()
-      .then((matches) => {
-        if (!cancelled) {
-          setMatchHistory(matches);
-          setHistoryLoadedFor(signedInUser);
+        if (!active) return;
+        if (res) {
+          setUsername(res.username);
+          setProfile(res.profile);
+          saveLocalProfile(res.profile);
+          setAuthenticated(true);
+          setIsGuest(false);
+          refreshCloudData(false);
         }
       })
+      .catch(() => {
+        // stay on auth screen
+      })
       .finally(() => {
-        if (!cancelled) setHistoryLoading(false);
+        if (active) setCheckingAuth(false);
       });
-    return () => { cancelled = true; };
-  }, [activeTab, signedInUser, historyLoadedFor]);
+    return () => {
+      active = false;
+    };
+  }, [refreshCloudData]);
 
-  const persistProfile = useCallback(
-    (next: PlayerProfile) => {
-      saveProfile(next);
-      if (getAuthToken()) {
-        saveProfileToDb(next)
-          .then((saved) => {
-            if (!saved) {
-              setSyncError('No se pudo sincronizar el último cambio.');
-            } else {
-              setSyncError(null);
-            }
-          })
-          .catch(() => {
-            setSyncError('Error de red al guardar en la base de datos.');
-          });
-      }
+  const commitProfile = useCallback(
+    (updater: (prev: PlayerProfile) => PlayerProfile) => {
+      setProfile((prev) => {
+        const next = evaluateBadges(updater(prev));
+        saveLocalProfile(next);
+        if (!isGuest) {
+          syncRemoteProfile(next).catch(() => {});
+        }
+        return next;
+      });
     },
-    []
+    [isGuest]
   );
 
-  const handleAuthenticated = (cloudProfile: PlayerProfile, username: string, created = false) => {
-    // When a returning anonymous player creates their first account, migrate the
-    // existing local save once instead of replacing it with a blank cloud profile.
-    const nextProfile = created ? profile : cloudProfile;
-    setProfile(nextProfile);
-    setSignedInUser(username);
-    setSyncError(null);
-    if (created) {
-      saveProfileToDb(nextProfile).then((saved) => {
-        if (!saved) setSyncError('No se pudo migrar tu progreso local a la nube.');
+  const handleCompleteTowerTutorial = useCallback(
+    (towerId: TowerId) => {
+      commitProfile((prev) => {
+        if (prev.tutorialCompletedTowers.includes(towerId)) return prev;
+        return {
+          ...prev,
+          tutorialCompletedTowers: [...prev.tutorialCompletedTowers, towerId],
+          xp: prev.xp + 25,
+        };
       });
-    }
-    audioEngine.playDing();
-  };
+    },
+    [commitProfile]
+  );
 
-  const handleSignOut = () => {
-    clearMemorySession();
-    setSignedInUser(null);
-    setSyncError(null);
-    setMatchHistory([]);
-    setHistoryLoadedFor(null);
-    setProfile(loadProfile());
-  };
-
-  const handleStartMatch = (mode: GameMode, levelNumber = 1) => {
-    const liveEv = LIVE_EVENTS.find((ev) => ev.id === mode);
-    if (liveEv && !getUtcEventStatus(liveEv.unlockDayUtc).unlocked) {
-      return;
-    }
-    setActiveMatch({ mode, levelNumber });
-  };
-
-  const handleSaveProfileIdentity = async (name: string, avatarId: AvatarId) => {
-    const next: PlayerProfile = {
-      ...profile,
-      playerName: name,
-      avatarId,
-      globalLeaderboard: profile.globalLeaderboard.map((row) =>
-        row.isPlayer ? { ...row, playerName: name, avatarId } : row
-      ),
-      weeklyLeaderboard: profile.weeklyLeaderboard.map((row) =>
-        row.isPlayer ? { ...row, playerName: name, avatarId } : row
-      ),
-    };
-    setProfile(next);
-    saveProfile(next);
-    if (getAuthToken()) {
-      const ok = await saveProfileToDb(next);
-      if (!ok) {
-        setSyncError('No se pudo sincronizar tu perfil con el servidor.');
-        throw new Error('Sync failed');
+  const handleAuthenticated = async (res: {
+    username: string;
+    profile?: Partial<PlayerProfile>;
+    isGuest?: boolean;
+  }) => {
+    const guestMode = !!res.isGuest;
+    setUsername(res.username);
+    setIsGuest(guestMode);
+    if (res.profile) {
+      const merged = evaluateBadges({ ...loadLocalProfile(), ...res.profile });
+      setProfile(merged);
+      saveLocalProfile(merged);
+      if (!guestMode) {
+        syncRemoteProfile(merged).catch(() => {});
       }
-      setSyncError(null);
     }
-    audioEngine.playDing();
+    setAuthenticated(true);
+    refreshCloudData(guestMode);
   };
 
-  const handleMatchComplete = (
-    summary: MatchSummary,
-    dailyDeltas: { trapMice: number; noCookieSec: number; forestScore: number }
-  ) => {
-    setHistoryLoadedFor(null);
-    setProfile((prev) => {
-      const consumedDouble = prev.doubleDamageCharges > 0 ? prev.doubleDamageCharges - 1 : 0;
-      const baseUpdated = { ...prev, doubleDamageCharges: consumedDouble };
-      const next = recordMatchCompletion(baseUpdated, summary, dailyDeltas);
-      persistProfile(next);
-      if (getAuthToken() && summary.score > 0) {
-        const label =
-          summary.mode === 'campaign'
-            ? `Campaña Nv.${summary.levelNumber ?? 1}`
-            : MODE_LABELS[summary.mode];
-        submitScoreToDb(label, summary.score, summary.waveReached)
-          .then((boards) => {
-            if (boards) {
-              setProfile((curr) => ({
-                ...curr,
-                globalLeaderboard: boards.global,
-                weeklyLeaderboard: boards.weekly,
-              }));
-            }
-          })
-          .catch(() => {});
-      }
-      return next;
-    });
+  const handleLogout = () => {
+    setStoredToken(null);
+    setAuthenticated(false);
+    setActiveBattle(null);
+    setUsername('');
   };
 
-  const handleCounterattackReward = (coins: number, unlockedSkin?: ElfSkinId) => {
-    setProfile((prev) => {
-      const next = evaluateBadges({
-        ...prev,
-        chocolateCoins: prev.chocolateCoins + coins,
-        xp: prev.xp + 75,
-        counterattackWins: prev.counterattackWins + 1,
-        unlockedElfSkins:
-          unlockedSkin && !prev.unlockedElfSkins.includes(unlockedSkin)
-            ? [...prev.unlockedElfSkins, unlockedSkin]
-            : prev.unlockedElfSkins,
+  const handleMatchFinished = useCallback(
+    (res: {
+      victory: boolean;
+      score: number;
+      wave: number;
+      livesLeft: number;
+      kills: number;
+      towersPlaced: number;
+    }) => {
+      if (!activeBattle) return;
+      const modeLabel = activeBattle.title;
+      const starsEarned = !res.victory
+        ? 0
+        : res.livesLeft >= 20
+        ? 3
+        : res.livesLeft >= 10
+        ? 2
+        : 1;
+      const rewardCoins = (res.victory ? 75 : 25) + res.wave * 8;
+      const rewardXp = (res.victory ? 55 : 20) + res.wave * 5;
+      const dailyGrinch = getDailyGrinchChallenge();
+
+      commitProfile((prev) => {
+        const nextStars = { ...prev.levelStars };
+        let nextHighest = prev.highestCampaignLevel;
+        if (activeBattle.mode === 'campaign' && res.victory) {
+          nextStars[activeBattle.campaignLevel] = Math.max(
+            nextStars[activeBattle.campaignLevel] || 0,
+            starsEarned
+          );
+          if (activeBattle.campaignLevel >= nextHighest && nextHighest < 50) {
+            nextHighest = activeBattle.campaignLevel + 1;
+          }
+        }
+
+        const totalPts = prev.totalPoints + res.score;
+        let gifts = prev.unopenedGifts;
+        let nextThreshold = prev.nextGiftThreshold;
+        while (totalPts >= nextThreshold) {
+          gifts += 1;
+          nextThreshold += 500;
+        }
+
+        const nextChallenges = prev.dailyChallenges.map((ch) => {
+          if (ch.id === 'daily_enemies') {
+            return { ...ch, progress: Math.min(ch.target, ch.progress + res.kills) };
+          }
+          if (ch.id === 'daily_synergy' && res.towersPlaced >= 3) {
+            return { ...ch, progress: ch.target };
+          }
+          return ch;
+        });
+
+        return {
+          ...prev,
+          chocolateCoins: prev.chocolateCoins + rewardCoins,
+          xp: prev.xp + rewardXp,
+          totalPoints: totalPts,
+          highestCampaignLevel: nextHighest,
+          levelStars: nextStars,
+          unopenedGifts: gifts,
+          nextGiftThreshold: nextThreshold,
+          dailyChallenges: nextChallenges,
+          dailyGrinchCompletedDate:
+            activeBattle.mode === 'daily_grinch' && res.victory
+              ? dailyGrinch.utcDateKey
+              : prev.dailyGrinchCompletedDate,
+          totalMatchesPlayed: prev.totalMatchesPlayed + 1,
+        };
       });
-      persistProfile(next);
-      return next;
-    });
-  };
 
-  const handleSelectLegendary = (cookieId: string) => {
-    setProfile((prev) => {
-      const next = { ...prev, equippedLegendaryId: cookieId };
-      persistProfile(next);
-      return next;
-    });
-  };
-
-  const handleUnlockLegendary = (cookieId: string) => {
-    const cookie = LEGENDARY_COOKIES.find((c) => c.id === cookieId);
-    if (!cookie) return;
-    const cost = cookie.rarity === 'Legendaria' ? 280 : cookie.rarity === 'Épica' ? 190 : 120;
-    setProfile((prev) => {
-      if (prev.chocolateCoins < cost || prev.unlockedCookies.includes(cookieId)) return prev;
-      const next = evaluateBadges({
-        ...prev,
-        chocolateCoins: prev.chocolateCoins - cost,
-        unlockedCookies: [...prev.unlockedCookies, cookieId],
-        equippedLegendaryId: cookieId,
-      });
-      persistProfile(next);
-      audioEngine.playDing();
-      return next;
-    });
-  };
-
-  const handleUpgradeSkill = (branch: SkillBranchId) => {
-    setProfile((prev) => {
-      const next = upgradeSkillBranch(prev, branch);
-      if (next !== prev) {
-        audioEngine.playDing();
-        persistProfile(next);
+      if (!isGuest && res.score > 0) {
+        submitLeaderboardMatch(modeLabel, res.score, res.wave).then(() => {
+          refreshCloudData(false);
+        });
       }
-      return next;
-    });
-  };
+    },
+    [activeBattle, commitProfile, isGuest, refreshCloudData]
+  );
 
-  const handleElfSkin = (skinId: ElfSkinId) => {
-    setProfile((prev) => {
-      const next = buyElfSkin(prev, skinId);
-      if (next !== prev) {
-        audioEngine.playDing();
-        persistProfile(next);
-      }
-      return next;
-    });
-  };
-
-  const handleEnemyCosmetic = (cosmeticId: EnemyCosmeticId) => {
-    setProfile((prev) => {
-      const next = buyOrToggleEnemyCosmetic(prev, cosmeticId);
-      if (next !== prev) {
-        audioEngine.playDing();
-        persistProfile(next);
-      }
-      return next;
-    });
-  };
-
-  const handleOpenGift = () => {
-    const res = openSurpriseGift(profile);
-    if (!res) return null;
-    const next = evaluateBadges(res.profile);
-    audioEngine.playGiftOpen();
-    setProfile(next);
-    persistProfile(next);
-    return res.reward;
-  };
-
-  const handleClaimAdvent = (day: number) => {
-    const res = claimAdventDay(profile, day);
-    if (!res) return null;
-    const next = evaluateBadges(res.profile);
-    audioEngine.playGiftOpen();
-    setProfile(next);
-    persistProfile(next);
-    return res.message;
-  };
-
-  const handleClaimMystery = () => {
-    const res = claimMysteryCookie(profile);
-    if (!res) return null;
-    const next = evaluateBadges(res.profile);
-    audioEngine.playVictory();
-    setProfile(next);
-    persistProfile(next);
-    return res.cookieName;
-  };
-
-  const handleClaimWorldChest = (worldId: number, chestSuffix: string) => {
-    const res = claimWorldChest(profile, worldId, chestSuffix);
-    if (!res) return null;
-    const next = evaluateBadges(res.profile);
-    audioEngine.playGiftOpen();
-    setProfile(next);
-    persistProfile(next);
-    return res.message;
-  };
-
-  const handleClaimDailyStreak = () => {
-    const res = claimDailyStreak(profile);
-    if (!res) return null;
-    audioEngine.playGiftOpen();
-    setProfile(res.profile);
-    persistProfile(res.profile);
-    return res.message;
-  };
-
-  const handleEquipBadge = (badgeId: string) => {
-    setProfile((prev) => {
-      if (!prev.unlockedBadges.includes(badgeId)) return prev;
-      const title = getBadgeTitle(badgeId);
-      const next: PlayerProfile = {
-        ...prev,
-        equippedBadgeId: badgeId,
-        globalLeaderboard: prev.globalLeaderboard.map((row) =>
-          row.isPlayer ? { ...row, badgeTitle: title } : row
-        ),
-        weeklyLeaderboard: prev.weeklyLeaderboard.map((row) =>
-          row.isPlayer ? { ...row, badgeTitle: title } : row
-        ),
-      };
-      persistProfile(next);
-      audioEngine.playDing();
-      return next;
-    });
-  };
-
-  if (!sessionReady) {
-    return <div className="grid min-h-screen place-items-center bg-[#09131c] text-slate-300"><div className="text-center"><div className="mb-3 text-4xl">🍪</div><p className="text-sm font-semibold">Comprobando tu cuenta…</p></div></div>;
-  }
-
-  if (!signedInUser) {
+  if (checkingAuth) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,#193b36_0%,#09131c_58%)] px-4 py-10 text-slate-100">
-        <div className="pointer-events-none absolute -left-24 top-1/4 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl" />
-        <div className="pointer-events-none absolute -right-24 bottom-0 h-72 w-72 rounded-full bg-amber-500/10 blur-3xl" />
-        <div className="relative w-full max-w-md">
-          <div className="mb-6 text-center"><div className="mx-auto mb-4 grid h-20 w-20 place-items-center rounded-3xl border border-amber-400/30 bg-[#10202d] text-4xl shadow-2xl shadow-black/30">🍪</div><p className="text-[10px] font-extrabold tracking-[.28em] text-emerald-300">NERIUM · JUEGOS</p><h1 className="mt-2 font-display text-3xl font-bold text-white">Guardianes del Polo</h1><p className="mt-2 text-sm text-slate-400">Inicia sesión para acceder a tu partida y guardar tu progreso.</p></div>
-          <AuthPanel signedInUser={signedInUser} syncError={syncError} onAuthenticated={handleAuthenticated} onSignOut={handleSignOut} />
-          <p className="mt-4 text-center text-[11px] text-slate-500">Tu progreso y tus recompensas se guardan en tu cuenta.</p>
+      <div className="grid min-h-[100dvh] place-items-center bg-[#06101b] text-slate-300">
+        <div className="text-center">
+          <div className="mb-3 text-4xl animate-bounce">🍪</div>
+          <p className="text-sm font-bold">Comprobando tu cuenta…</p>
         </div>
       </div>
     );
   }
 
+  if (!authenticated) {
+    return <AuthScreen localProfile={profile} onAuthenticated={handleAuthenticated} />;
+  }
+
+  const currentAvatar = AVATAR_DEFS.find((a) => a.id === profile.avatarId) || AVATAR_DEFS[0];
+
+  const navItems: { id: MainTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'play', label: 'Juego', icon: Gamepad2 },
+    { id: 'cookies', label: 'Galletas', icon: Cookie },
+    { id: 'upgrades', label: 'Mejoras', icon: Sparkles },
+    { id: 'rewards', label: 'Premios', icon: Gift },
+    { id: 'ranking', label: 'Ranking', icon: Trophy },
+    { id: 'profile', label: 'Perfil', icon: User },
+  ];
+
   return (
-    <div className="mobile-app-shell min-h-dvh bg-[#09131c] text-slate-100">
-      {!activeMatch && (
-        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09131c]/95 backdrop-blur-md">
-          <div className="mx-auto flex w-full items-center justify-between gap-2 px-3 py-2.5">
-            <button onClick={() => setActiveTab('campaign')} className="flex min-w-0 items-center gap-2.5 text-left sm:gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-amber-400/30 bg-amber-500/10 text-xl">🍪</span>
-              <span className="min-w-0"><span className="block truncate font-display text-base font-bold text-white sm:text-lg">Guardianes del Polo</span><span className="block text-[9px] tracking-[.16em] text-slate-400 sm:text-[10px]">NERIUM · DEFENSA</span></span>
-            </button>
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <span className="hidden text-xs text-slate-300 xl:inline">{profile.playerName}</span>
-              <button onClick={handleSignOut} aria-label="Cerrar sesión" className="rounded-lg border border-white/10 px-2.5 py-2 text-xs font-semibold text-slate-400 hover:border-rose-400/40 hover:text-rose-300 sm:px-3">↪<span className="hidden sm:inline"> Salir</span></button>
-              <button onClick={() => handleStartMatch('campaign', profile.highestCampaignLevel)} className="rounded-lg bg-amber-500 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400 sm:px-4">Jugar</button>
+    <div className="min-h-[100dvh] w-full bg-[#06101b] text-slate-100">
+      {/* Fullscreen Battle Mode vs Hub Shell */}
+      <div
+        className={
+          activeBattle
+            ? 'h-[100dvh] w-full overflow-hidden'
+            : 'mx-auto flex min-h-[100dvh] w-full max-w-[1100px] flex-col bg-gradient-to-b from-[#091827] via-[#081523] to-[#06101b] shadow-[0_0_50px_rgba(0,0,0,0.65)]'
+        }
+      >
+        {/* Top Profile Header & Tabs — hidden completely during battle */}
+        {!activeBattle && (
+          <header className="sticky top-0 z-30 border-b border-cyan-300/15 bg-[#091827]/95 px-3 pt-safe pb-2 backdrop-blur-md">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {profile.avatarDataUrl ? (
+                  <img
+                    src={profile.avatarDataUrl}
+                    alt={profile.playerName}
+                    referrerPolicy="no-referrer"
+                    className="h-9 w-9 shrink-0 rounded-full border-2 border-amber-300/70 object-cover"
+                  />
+                ) : (
+                  <div
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-amber-300/60 text-lg"
+                    style={{ backgroundColor: currentAvatar.bg }}
+                  >
+                    {currentAvatar.emoji}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h1 className="font-display text-base font-bold leading-tight text-white truncate">
+                    Guardianes del Polo
+                  </h1>
+                  <p className="text-[10px] font-bold tracking-wider text-cyan-300/80 uppercase">
+                    NERIUM · Defensa Navideña
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="rounded-xl border border-amber-400/25 bg-amber-500/15 px-2 py-1 text-[11px] font-extrabold text-amber-300 tabular-nums">
+                  {profile.chocolateCoins}🪙
+                </span>
+                <span className="rounded-xl border border-cyan-400/25 bg-cyan-500/15 px-2 py-1 text-[11px] font-extrabold text-cyan-200 tabular-nums">
+                  {profile.xp} XP
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowGuide(true)}
+                  className="grid h-8 w-8 place-items-center rounded-xl border border-white/10 bg-white/5 text-slate-200 hover:border-cyan-400/40"
+                  aria-label="Manual del juego"
+                >
+                  <BookOpen className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-          </div>
-          <nav aria-label="Secciones del juego" className="grid grid-cols-6 gap-1 border-t border-white/10 bg-[#0b1823]/95 px-1.5 py-2">
-            {([
-              ['campaign', '🗺️', 'Juego'],
-              ['cookies', '🍪', 'Galletas'],
-              ['skills', '✨', 'Mejoras'],
-              ['social', '🎁', 'Premios'],
-              ['ranking', '🏆', 'Ranking'],
-              ['profile', '👤', 'Perfil'],
-            ] as const).map(([id, icon, label]) => (
-              <button key={id} onClick={() => setActiveTab(id)} aria-current={activeTab === id ? 'page' : undefined} className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-bold transition-colors ${activeTab === id ? 'bg-amber-500/10 text-amber-300' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}`}>
-                <span className="grid h-7 w-7 place-items-center text-base">{icon}</span>
-                <span className="truncate">{label}</span>
-              </button>
-            ))}
-          </nav>
-        </header>
-      )}
 
-      {activeMatch ? (
-        <TowerDefenseCanvas
-          key={`${activeMatch.mode}_${activeMatch.levelNumber}`}
-          mode={activeMatch.mode}
-          levelNumber={activeMatch.levelNumber}
-          profile={profile}
-          seenTutorials={seenTutorials}
-          onDismissTutorial={handleDismissTutorial}
-          onReopenTutorial={handleReopenTutorial}
-          onOpenManual={() => setManualOpen(true)}
-          onNextLevel={() =>
-            setActiveMatch({
-              mode: 'campaign',
-              levelNumber: Math.min(50, activeMatch.levelNumber + 1),
-            })
-          }
-          onMatchComplete={handleMatchComplete}
-          onCounterattackReward={handleCounterattackReward}
-          onExit={() => setActiveMatch(null)}
+            <nav className="mt-2 flex gap-1 overflow-x-auto no-scrollbar">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                const hasBadge = item.id === 'rewards' && profile.unopenedGifts > 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    className={`relative flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition whitespace-nowrap ${
+                      active
+                        ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow'
+                        : 'bg-white/5 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{item.label}</span>
+                    {hasBadge && (
+                      <span className="ml-0.5 rounded-full bg-rose-500 px-1.5 text-[9px] font-black text-white">
+                        {profile.unopenedGifts}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </header>
+        )}
+
+        {/* Celebration / Reward Toast (outside battle) */}
+        {!activeBattle && bannerToast && (
+          <div className="mx-3 mt-2 rounded-2xl border border-amber-400/40 bg-amber-500/20 px-3.5 py-2.5 text-xs shadow-lg">
+            <p className="font-extrabold text-amber-200">{bannerToast.title}</p>
+            {bannerToast.detail && <p className="mt-0.5 text-slate-200">{bannerToast.detail}</p>}
+          </div>
+        )}
+
+        {/* Main Content */}
+        <main className={activeBattle ? 'h-full w-full' : 'flex-1 px-3 pt-2.5 pb-safe'}>
+          {activeBattle ? (
+            <BattleArena
+              key={`${activeBattle.mode}-${activeBattle.campaignLevel}-${activeBattle.eventId || ''}`}
+              config={activeBattle}
+              profile={profile}
+              onExit={() => setActiveBattle(null)}
+              onOpenGuide={() => setShowGuide(true)}
+              onUpgradeSkill={(skillId: SkillId) => {
+                soundFx.playPlace();
+                commitProfile((prev) => upgradeSkillBranch(prev, skillId));
+                notify('Habilidad mejorada en batalla');
+              }}
+              onCompleteTowerTutorial={handleCompleteTowerTutorial}
+              onNextLevel={
+                activeBattle.mode === 'campaign' && activeBattle.campaignLevel < 50
+                  ? () => {
+                      const nextLv = activeBattle.campaignLevel + 1;
+                      const wIdx = Math.min(4, Math.floor((nextLv - 1) / 10));
+                      const w = WORLDS[wIdx];
+                      setActiveBattle({
+                        mode: 'campaign',
+                        campaignLevel: nextLv,
+                        worldIndex: wIdx,
+                        title: `${w.name} · Nv. ${nextLv}`,
+                        subtitle: w.subtitle,
+                        startCoins: 240 + Math.min(120, nextLv * 4),
+                        totalWaves: 8,
+                        speedMult: 1 + (nextLv - 1) * 0.015,
+                        enemyHpMult: 1 + (nextLv - 1) * 0.05,
+                        bossWaves: nextLv % 5 === 0 ? [4, 8] : [8],
+                      });
+                    }
+                  : undefined
+              }
+              onCounterattackComplete={(res) => {
+                commitProfile((prev) => ({
+                  ...prev,
+                  chocolateCoins: prev.chocolateCoins + res.coinsEarned,
+                  xp: prev.xp + res.xpEarned,
+                  counterattackWins: prev.counterattackWins + (res.won ? 1 : 0),
+                  dailyChallenges: prev.dailyChallenges.map((c) =>
+                    c.id === 'daily_ninja' ? { ...c, progress: c.target } : c
+                  ),
+                }));
+              }}
+              onMatchFinished={handleMatchFinished}
+            />
+          ) : (
+            <>
+              {activeTab === 'play' && (
+                <PlayHubView
+                  profile={profile}
+                  onStartBattle={(cfg) => setActiveBattle(cfg)}
+                  onOpenTutorial={(towerId) => setTutorialModalTowerId(towerId)}
+                  onClaimWorldChest={(chestKey, req) => {
+                    soundFx.playCookie();
+                    commitProfile((prev) => ({
+                      ...prev,
+                      claimedWorldChests: [...prev.claimedWorldChests, chestKey],
+                      chocolateCoins: prev.chocolateCoins + (req === 15 ? 200 : 350),
+                      xp: prev.xp + (req === 15 ? 120 : 180),
+                      unopenedGifts: prev.unopenedGifts + (req === 25 ? 1 : 0),
+                    }));
+                    notify(`¡Cofre ${req} ★ reclamado!`, 'Has recibido recompensas del taller.');
+                  }}
+                />
+              )}
+
+              {activeTab === 'cookies' && (
+                <CookiesHubView
+                  profile={profile}
+                  onEquipLegendary={(id) => {
+                    soundFx.playPlace();
+                    commitProfile((prev) => ({ ...prev, equippedLegendaryId: id }));
+                    notify('Galleta legendaria equipada');
+                  }}
+                />
+              )}
+
+              {activeTab === 'upgrades' && (
+                <UpgradesHubView
+                  profile={profile}
+                  onUpgradeSkill={(skillId: SkillId) => {
+                    soundFx.playPlace();
+                    commitProfile((prev) => upgradeSkillBranch(prev, skillId));
+                    notify('Habilidad mejorada');
+                  }}
+                  onSelectElfSkin={(skinId: ElfSkinId) => {
+                    const skin = ELF_SKINS.find((s) => s.id === skinId);
+                    if (!skin) return;
+                    commitProfile((prev) => {
+                      if (prev.unlockedElfSkins.includes(skinId)) {
+                        return { ...prev, equippedElfSkin: skinId };
+                      }
+                      if (prev.chocolateCoins < skin.costCoins) return prev;
+                      soundFx.playCookie();
+                      return {
+                        ...prev,
+                        chocolateCoins: prev.chocolateCoins - skin.costCoins,
+                        unlockedElfSkins: [...prev.unlockedElfSkins, skinId],
+                        equippedElfSkin: skinId,
+                      };
+                    });
+                  }}
+                  onToggleEnemyCosmetic={(cosId: string) => {
+                    const cos = ENEMY_COSMETICS.find((c) => c.id === cosId);
+                    if (!cos) return;
+                    commitProfile((prev) => {
+                      if (prev.unlockedEnemyCosmetics.includes(cosId)) {
+                        const enabled = prev.enabledEnemyCosmetics.includes(cosId)
+                          ? prev.enabledEnemyCosmetics.filter((x) => x !== cosId)
+                          : [...prev.enabledEnemyCosmetics, cosId];
+                        return { ...prev, enabledEnemyCosmetics: enabled };
+                      }
+                      if (prev.chocolateCoins < cos.costCoins) return prev;
+                      soundFx.playCookie();
+                      return {
+                        ...prev,
+                        chocolateCoins: prev.chocolateCoins - cos.costCoins,
+                        unlockedEnemyCosmetics: [...prev.unlockedEnemyCosmetics, cosId],
+                        enabledEnemyCosmetics: [...prev.enabledEnemyCosmetics, cosId],
+                      };
+                    });
+                  }}
+                />
+              )}
+
+              {activeTab === 'rewards' && (
+                <RewardsHubView
+                  profile={profile}
+                  onClaimStreak={() => {
+                    if (profile.streakClaimedToday) return;
+                    const idx = Math.min(6, Math.max(0, profile.dailyStreak - 1));
+                    const reward = STREAK_REWARDS[idx];
+                    soundFx.playCookie();
+                    commitProfile((prev) => ({
+                      ...prev,
+                      chocolateCoins: prev.chocolateCoins + reward.coins,
+                      xp: prev.xp + reward.xp,
+                      unopenedGifts: prev.unopenedGifts + (reward.bonusCookie ? 1 : 0),
+                      streakClaimedToday: true,
+                    }));
+                    notify(`¡Racha Día ${reward.day}!`, reward.label);
+                  }}
+                  onOpenGift={() => {
+                    const opened = openSurpriseGift(profile);
+                    if (!opened) return;
+                    soundFx.playVictory();
+                    commitProfile(() => opened.nextProfile);
+                    notify(opened.rewardTitle, opened.rewardDetail);
+                  }}
+                  onClaimChallenge={(id) => {
+                    const ch = profile.dailyChallenges.find((c) => c.id === id);
+                    if (!ch || ch.claimed || ch.progress < ch.target) return;
+                    soundFx.playCoin();
+                    commitProfile((prev) => ({
+                      ...prev,
+                      chocolateCoins: prev.chocolateCoins + ch.rewardCoins,
+                      xp: prev.xp + ch.rewardXp,
+                      dailyChallenges: prev.dailyChallenges.map((c) =>
+                        c.id === id ? { ...c, claimed: true } : c
+                      ),
+                    }));
+                    notify('¡Reto completado!', `+${ch.rewardCoins}🪙 · +${ch.rewardXp} XP`);
+                  }}
+                />
+              )}
+
+              {activeTab === 'ranking' && (
+                <RankingHubView
+                  profile={profile}
+                  globalEntries={globalBoard}
+                  weeklyEntries={weeklyBoard}
+                  loading={loadingBoard}
+                  onRefresh={() => refreshCloudData(isGuest)}
+                />
+              )}
+
+              {activeTab === 'profile' && (
+                <ProfileHubView
+                  profile={profile}
+                  username={username}
+                  isGuest={isGuest}
+                  matches={matchHistory}
+                  onUpdateProfile={(partial) => {
+                    commitProfile((prev) => ({ ...prev, ...partial }));
+                    notify('Perfil actualizado');
+                  }}
+                  onLogout={handleLogout}
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {showGuide && (
+        <GuideModal
+          completedTowers={profile.tutorialCompletedTowers}
+          onOpenTutorial={(id) => setTutorialModalTowerId(id)}
+          onClose={() => setShowGuide(false)}
         />
-      ) : (
-        <div className="mx-auto w-full max-w-full px-3 py-4 pb-6">          <main className="min-w-0">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div className="rounded-xl border border-amber-400/20 bg-[#10202d] px-3 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Monedas</p><p className="mt-1 text-lg font-extrabold text-amber-300 font-mono-num">{profile.chocolateCoins.toLocaleString()}</p></div>
-            <div className="rounded-xl border border-sky-400/20 bg-[#10202d] px-3 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Experiencia</p><p className="mt-1 text-lg font-extrabold text-sky-300 font-mono-num">{profile.xp.toLocaleString()} XP</p></div>
-            <div className="rounded-xl border border-emerald-400/20 bg-[#10202d] px-3 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Campaña</p><p className="mt-1 text-lg font-extrabold text-emerald-300 font-mono-num">Nv. {profile.highestCampaignLevel}/50</p></div>
-            <button onClick={() => setManualOpen(true)} className="rounded-xl border border-white/10 bg-[#10202d] px-3 py-3 text-left hover:border-amber-400/40"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Ayuda</p><p className="mt-1 text-sm font-bold text-white">📖 Manual de juego</p></button>
-          </div>
-          <div className="mb-5 flex items-center gap-3 rounded-xl border border-white/10 bg-[#10202d]/70 px-4 py-3">
-            <ChristmasAvatarSvg avatarId={profile.avatarId} size={34} />
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-white">{profile.playerName}</p><p className="text-[11px] text-slate-400">Regalos: {profile.unopenedGifts} · Galletas: {profile.unlockedCookies.length}/20</p></div>
-            <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">Guardado en la nube</span>
-          </div>
-          <SectionTutorialBanner
-            section={activeTab}
-            seenMap={seenTutorials}
-            onDismiss={handleDismissTutorial}
-            onReopen={handleReopenTutorial}
-          />
-
-          {activeTab === 'campaign' && (
-            <CampaignAndModesView
-              profile={profile}
-              onStartMatch={handleStartMatch}
-              onClaimWorldChest={handleClaimWorldChest}
-            />
-          )}
-          {activeTab === 'cookies' && (
-            <CookiesAndSynergiesView
-              profile={profile}
-              onSelectLegendary={handleSelectLegendary}
-              onUnlockLegendary={handleUnlockLegendary}
-            />
-          )}
-          {activeTab === 'skills' && (
-            <SkillTreeAndSkinsView
-              profile={profile}
-              onUpgradeSkill={handleUpgradeSkill}
-              onActionElfSkin={handleElfSkin}
-              onToggleEnemyCosmetic={handleEnemyCosmetic}
-            />
-          )}
-          {activeTab === 'social' && (
-            <SocialAndRewardsView
-              profile={profile}
-              onOpenGift={handleOpenGift}
-              onClaimAdvent={handleClaimAdvent}
-              onClaimMystery={handleClaimMystery}
-              onClaimDailyStreak={handleClaimDailyStreak}
-            />
-          )}
-          {activeTab === 'ranking' && (
-            <RankingView profile={profile} onGoToProfile={() => setActiveTab('profile')} />
-          )}
-          {activeTab === 'profile' && (
-            <ProfileView
-              profile={profile}
-              signedInUser={signedInUser}
-              onSaveIdentity={handleSaveProfileIdentity}
-              onEquipBadge={handleEquipBadge}
-              matchHistory={matchHistory}
-              historyLoading={historyLoading}
-            />
-          )}
-          </main>
-
-        </div>
       )}
 
-      <GameManualModal open={manualOpen} onClose={() => setManualOpen(false)} />
+      {tutorialModalTowerId && (
+        <DefenseTutorialModal
+          initialTowerId={tutorialModalTowerId}
+          completedTowers={profile.tutorialCompletedTowers}
+          onCompleteTutorial={(id) => {
+            handleCompleteTowerTutorial(id);
+            notify('¡Defensa desbloqueada!', 'Has ganado +25 XP por completar su tutorial.');
+          }}
+          onClose={() => setTutorialModalTowerId(null)}
+        />
+      )}
     </div>
   );
 }
+
+export default App;

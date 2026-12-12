@@ -68,6 +68,7 @@ const TUTORIAL_STORAGE_KEY = 'guardianes_tutorials_seen_v1';
 export default function App() {
   const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
   const [signedInUser, setSignedInUser] = useState<string | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<HubTab>('campaign');
   const [activeMatch, setActiveMatch] = useState<{ mode: GameMode; levelNumber: number } | null>(null);
@@ -116,6 +117,9 @@ export default function App() {
       })
       .catch(() => {
         if (!cancelled) setSyncError('No se pudo comprobar la sesión. Puedes iniciar sesión de nuevo.');
+      })
+      .finally(() => {
+        if (!cancelled) setSessionReady(true);
       });
     return () => { cancelled = true; };
   }, []);
@@ -362,112 +366,40 @@ export default function App() {
     });
   };
 
+  if (!sessionReady) {
+    return <div className="grid min-h-screen place-items-center bg-[#09131c] text-slate-300"><div className="text-center"><div className="mb-3 text-4xl">🍪</div><p className="text-sm font-semibold">Comprobando tu cuenta…</p></div></div>;
+  }
+
+  if (!signedInUser) {
+    return (
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,#193b36_0%,#09131c_58%)] px-4 py-10 text-slate-100">
+        <div className="pointer-events-none absolute -left-24 top-1/4 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute -right-24 bottom-0 h-72 w-72 rounded-full bg-amber-500/10 blur-3xl" />
+        <div className="relative w-full max-w-md">
+          <div className="mb-6 text-center"><div className="mx-auto mb-4 grid h-20 w-20 place-items-center rounded-3xl border border-amber-400/30 bg-[#10202d] text-4xl shadow-2xl shadow-black/30">🍪</div><p className="text-[10px] font-extrabold tracking-[.28em] text-emerald-300">NERIUM · JUEGOS</p><h1 className="mt-2 font-display text-3xl font-bold text-white">Guardianes del Polo</h1><p className="mt-2 text-sm text-slate-400">Inicia sesión para acceder a tu partida y guardar tu progreso.</p></div>
+          <AuthPanel signedInUser={signedInUser} syncError={syncError} onAuthenticated={handleAuthenticated} onSignOut={handleSignOut} />
+          <p className="mt-4 text-center text-[11px] text-slate-500">Tu progreso y tus recompensas se guardan en tu cuenta.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#09131c] text-slate-100">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09131c]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-3.5">
-          <button
-            onClick={() => {
-              setActiveMatch(null);
-              setActiveTab('campaign');
-            }}
-            className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-          >
-            Guardianes del Polo
-          </button>
-
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
-            <button
-              onClick={() => {
-                setActiveMatch(null);
-                setActiveTab('campaign');
-              }}
-              className={`transition-colors whitespace-nowrap shrink-0 hover:text-white ${
-                !activeMatch && activeTab === 'campaign' ? 'text-white underline underline-offset-8 decoration-amber-400' : ''
-              }`}
-            >
-              Campaña
-            </button>
-            <button
-              onClick={() => {
-                setActiveMatch(null);
-                setActiveTab('cookies');
-              }}
-              className={`transition-colors whitespace-nowrap shrink-0 hover:text-white ${
-                !activeMatch && activeTab === 'cookies' ? 'text-white underline underline-offset-8 decoration-amber-400' : ''
-              }`}
-            >
-              Galletas
-            </button>
-            <button
-              onClick={() => {
-                setActiveMatch(null);
-                setActiveTab('skills');
-              }}
-              className={`transition-colors whitespace-nowrap shrink-0 hover:text-white ${
-                !activeMatch && activeTab === 'skills' ? 'text-white underline underline-offset-8 decoration-amber-400' : ''
-              }`}
-            >
-              Habilidades
-            </button>
-            <button
-              onClick={() => {
-                setActiveMatch(null);
-                setActiveTab('social');
-              }}
-              className={`transition-colors whitespace-nowrap shrink-0 hover:text-white ${
-                !activeMatch && activeTab === 'social' ? 'text-white underline underline-offset-8 decoration-amber-400' : ''
-              }`}
-            >
-              Regalos
-            </button>
-            <button
-              onClick={() => {
-                setActiveMatch(null);
-                setActiveTab('ranking');
-              }}
-              className={`transition-colors whitespace-nowrap shrink-0 hover:text-white ${
-                !activeMatch && activeTab === 'ranking' ? 'text-white underline underline-offset-8 decoration-amber-400' : ''
-              }`}
-            >
-              Ranking
-            </button>
-          </nav>
-
-          <div className="shrink-0">
-            <button
-              onClick={() => handleStartMatch('campaign', profile.highestCampaignLevel)}
-              className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0"
-            >
-              Jugar Ahora
-            </button>
-          </div>
-        </div>
-      </header>
-
       {!activeMatch && (
-        <div className="flex md:hidden items-center gap-2 overflow-x-auto border-b border-white/10 bg-[#0d1a26] px-4 py-2 text-xs">
-          {(
-            [
-              ['campaign', 'Campaña'],
-              ['cookies', 'Galletas'],
-              ['skills', 'Habilidades'],
-              ['social', 'Regalos'],
-              ['ranking', 'Ranking'],
-              ['profile', 'Perfil'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              onClick={() => setActiveTab(id)}
-              className={`rounded-md px-3 py-1.5 font-medium whitespace-nowrap shrink-0 ${
-                activeTab === id ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
-              }`}
-            >
-              {label}
+        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09131c]/95 backdrop-blur-md">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <button onClick={() => setActiveTab('campaign')} className="flex items-center gap-3 text-left">
+              <span className="grid h-10 w-10 place-items-center rounded-xl border border-amber-400/30 bg-amber-500/10 text-xl">🍪</span>
+              <span><span className="block font-display text-lg font-bold text-white">Guardianes del Polo</span><span className="block text-[10px] tracking-[.18em] text-slate-400">NERIUM · DEFENSA</span></span>
             </button>
-          ))}
-        </div>
+            <div className="flex items-center gap-2">
+              <span className="hidden text-xs text-slate-300 sm:inline">{profile.playerName}</span>
+              <button onClick={() => setActiveTab('profile')} className="rounded-lg border border-white/10 bg-[#10202d] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-amber-400/40">Mi cuenta</button>
+              <button onClick={() => handleStartMatch('campaign', profile.highestCampaignLevel)} className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400">Jugar</button>
+            </div>
+          </div>
+        </header>
       )}
 
       {activeMatch ? (
@@ -491,55 +423,42 @@ export default function App() {
           onExit={() => setActiveMatch(null)}
         />
       ) : (
-        <main className="mx-auto max-w-6xl px-6 py-8">
-          <AuthPanel
-            signedInUser={signedInUser}
-            syncError={syncError}
-            onAuthenticated={handleAuthenticated}
-            onSignOut={handleSignOut}
-          />
-
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4 text-xs text-slate-300">
-            <div className="flex flex-wrap items-center gap-3 font-mono-num">
-              <span className="text-amber-400 font-semibold">
-                {profile.chocolateCoins.toLocaleString()} Monedas de Chocolate
-              </span>
-              <span className="text-slate-600">·</span>
-              <span className="text-sky-400 font-semibold">{profile.xp.toLocaleString()} XP</span>
-              <span className="text-slate-600">·</span>
-              <span className="text-emerald-400 font-semibold">
-                Nivel Campaña {profile.highestCampaignLevel}/50
-              </span>
+        <div className="mx-auto grid max-w-7xl gap-5 px-3 py-5 pb-24 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-7 lg:pb-8">
+          <aside className="hidden lg:block">
+            <div className="sticky top-24 rounded-2xl border border-white/10 bg-[#10202d] p-3">
+              <p className="px-3 pb-3 pt-2 text-[10px] font-bold tracking-[.2em] text-slate-500">CENTRO DE JUEGO</p>
+              <nav className="space-y-1">
+                {([
+                  ['campaign', '🗺️', 'Campaña'],
+                  ['cookies', '🍪', 'Galletas'],
+                  ['skills', '✨', 'Habilidades'],
+                  ['social', '🎁', 'Recompensas'],
+                  ['ranking', '🏆', 'Clasificación'],
+                  ['profile', '👤', 'Perfil'],
+                ] as const).map(([id, icon, label]) => (
+                  <button key={id} onClick={() => setActiveTab(id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition-colors ${activeTab === id ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-950/20' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}>
+                    <span className="text-lg">{icon}</span><span>{label}</span>
+                    {activeTab === id && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-slate-950" />}
+                  </button>
+                ))}
+              </nav>
+              <div className="mt-4 border-t border-white/10 pt-3">
+                <button onClick={handleSignOut} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-400 hover:bg-rose-500/10 hover:text-rose-300">↪ Cerrar sesión</button>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-mono-num text-slate-400">
-                Regalos: {profile.unopenedGifts} · Galletas: {profile.unlockedCookies.length}/20
-              </span>
-              <button
-                onClick={() => setActiveTab('profile')}
-                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'profile'
-                    ? 'border-amber-400 bg-amber-500 text-slate-950'
-                    : 'border-white/15 bg-slate-900 text-white hover:bg-slate-800'
-                }`}
-              >
-                <ChristmasAvatarSvg avatarId={profile.avatarId} size={22} />
-                <span>{profile.playerName}</span>
-                <span className={activeTab === 'profile' ? 'text-slate-800' : 'text-amber-300'}>
-                  · Perfil
-                </span>
-              </button>
-              <button
-                onClick={() => setManualOpen(true)}
-                aria-label="Consultar Manual de Juego"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap"
-              >
-                <BookOpen className="h-3.5 w-3.5" />
-                Manual de Juego
-              </button>
-            </div>
+          </aside>
+          <main className="min-w-0">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-xl border border-amber-400/20 bg-[#10202d] px-3 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Monedas</p><p className="mt-1 text-lg font-extrabold text-amber-300 font-mono-num">{profile.chocolateCoins.toLocaleString()}</p></div>
+            <div className="rounded-xl border border-sky-400/20 bg-[#10202d] px-3 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Experiencia</p><p className="mt-1 text-lg font-extrabold text-sky-300 font-mono-num">{profile.xp.toLocaleString()} XP</p></div>
+            <div className="rounded-xl border border-emerald-400/20 bg-[#10202d] px-3 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Campaña</p><p className="mt-1 text-lg font-extrabold text-emerald-300 font-mono-num">Nv. {profile.highestCampaignLevel}/50</p></div>
+            <button onClick={() => setManualOpen(true)} className="rounded-xl border border-white/10 bg-[#10202d] px-3 py-3 text-left hover:border-amber-400/40"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Ayuda</p><p className="mt-1 text-sm font-bold text-white">📖 Manual de juego</p></button>
           </div>
-
+          <div className="mb-5 flex items-center gap-3 rounded-xl border border-white/10 bg-[#10202d]/70 px-4 py-3">
+            <ChristmasAvatarSvg avatarId={profile.avatarId} size={34} />
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-white">{profile.playerName}</p><p className="text-[11px] text-slate-400">Regalos: {profile.unopenedGifts} · Galletas: {profile.unlockedCookies.length}/20</p></div>
+            <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">Guardado en la nube</span>
+          </div>
           <SectionTutorialBanner
             section={activeTab}
             seenMap={seenTutorials}
@@ -589,7 +508,22 @@ export default function App() {
               onEquipBadge={handleEquipBadge}
             />
           )}
-        </main>
+          </main>
+          <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-[#09131c]/95 px-1 pb-[max(env(safe-area-inset-bottom),6px)] pt-2 backdrop-blur-xl lg:hidden">
+            {([
+              ['campaign', '🗺️', 'Juego'],
+              ['cookies', '🍪', 'Galletas'],
+              ['skills', '✨', 'Mejoras'],
+              ['social', '🎁', 'Premios'],
+              ['ranking', '🏆', 'Ranking'],
+              ['profile', '👤', 'Perfil'],
+            ] as const).map(([id, icon, label]) => (
+              <button key={id} onClick={() => setActiveTab(id)} className={`flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-[9px] font-bold ${activeTab === id ? 'text-amber-300' : 'text-slate-400'}`}>
+                <span className={`grid h-8 w-8 place-items-center rounded-xl text-base ${activeTab === id ? 'bg-amber-500/15' : ''}`}>{icon}</span><span className="truncate">{label}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
       )}
 
       <GameManualModal open={manualOpen} onClose={() => setManualOpen(false)} />

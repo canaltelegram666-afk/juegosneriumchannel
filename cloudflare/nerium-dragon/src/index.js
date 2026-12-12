@@ -1,8 +1,19 @@
-import { neon } from "@neondatabase/serverless";
-const INDEX_HTML = "<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>NERIUM Dragón</title><p>Abriendo el juego NERIUM…</p><script>location.replace(\"https://nerium-juegos-dbed3.web.app/mascota/\");</script><a href=\"https://nerium-juegos-dbed3.web.app/mascota/\">Abrir Dragón</a></html>"
-const RPCS=new Set(["register_telegram_user","do_checkin","do_gift","do_action","do_minigame_score","do_wheel_spin","tg_can_notify","tg_mark_notified"]);
+const RPCS=new Set(["register_telegram_user","do_checkin","do_gift","do_action","do_minigame_score","do_wheel_spin"]);
 const TABLES=new Set(["pet_users","pet_total","pet_minigame_best"]);
-function sql(env){if(!env.DATABASE_URL)throw new Error("DATABASE_URL is not configured");return neon(env.DATABASE_URL)}
+function neonSqlUrl(connectionString){
+ const u=new URL(connectionString);
+ if(!u.hostname.endsWith(".neon.tech"))throw new Error("Invalid Neon host");
+ return "https://api."+u.hostname.slice(u.hostname.indexOf(".")+1)+"/sql";
+}
+function sql(env){
+ if(!env.DATABASE_URL)throw new Error("DATABASE_URL is not configured");
+ return {query:async(query,params=[])=>{
+  const response=await fetch(neonSqlUrl(env.DATABASE_URL),{method:"POST",headers:{"content-type":"application/json","accept":"application/json","Neon-Connection-String":env.DATABASE_URL},body:JSON.stringify({query,params})});
+  const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw new Error("Invalid database response")}
+  if(!response.ok||(data?.message&&!Array.isArray(data?.rows)))throw new Error("Database request failed");
+  return Array.isArray(data)?data:(Array.isArray(data?.rows)?data.rows:[]);
+ }};
+}
 function ident(v){if(!/^[a-z_][a-z0-9_]*$/i.test(String(v)))throw new Error("Invalid SQL identifier");return '"'+v+'"'}
 async function rpc(env,fn,params={}){if(!RPCS.has(fn))throw new Error("RPC not allowed");const e=Object.entries(params),v=e.map(([,x])=>x),m=v.map((_,i)=>"$"+(i+1)).join(",");const r=await sql(env).query("SELECT community."+ident(fn)+"("+m+") AS result",v);return r[0]?.result??null}
 async function get(env,path){const [table,q=""]=String(path).split("?");if(!TABLES.has(table))throw new Error("Table not allowed");const p=new URLSearchParams(q),v=[],where=[];for(const [k,raw] of p){if(["select","order","limit","offset"].includes(k))continue;const c=ident(k);if(raw.startsWith("eq.")){v.push(raw.slice(3));where.push(c+" = $"+v.length)}else if(raw.startsWith("gt.")){v.push(raw.slice(3));where.push(c+" > $"+v.length)}else throw new Error("Unsupported filter")}const sel=p.get("select")||"*",cols=sel==="*"?"*":sel.split(",").map(x=>ident(x.trim())).join(",");const order=p.get("order"),orderSql=order?" ORDER BY "+order.split(",").map(x=>{const [c,d]=x.split(".");return ident(c)+(d?.toLowerCase()==="desc"?" DESC":" ASC")}).join(","):"";const limit=p.get("limit"),limitSql=limit?" LIMIT "+Math.max(0,Math.min(5000,Number(limit)||0)):"",offset=p.get("offset"),offsetSql=offset?" OFFSET "+Math.max(0,Math.min(100000,Number(offset)||0)):"";return sql(env).query("SELECT "+cols+' FROM community."'+table+'"'+(where.length?" WHERE "+where.join(" AND "):"")+orderSql+limitSql+offsetSql,v)}
@@ -10,8 +21,6 @@ async function countPoints(env,points){const r=await sql(env).query("SELECT coun
 async function hmac(k,m){const key=await crypto.subtle.importKey("raw",k,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(m)))}
 const hex=b=>[...b].map(x=>x.toString(16).padStart(2,"0")).join("");
 function equal(a,b){if(!/^[0-9a-f]{64}$/i.test(a)||!/^[0-9a-f]{64}$/i.test(b))return false;let d=0;for(let i=0;i<64;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
-async function verify(data,token){if(!data||!token)return null;try{const p=new URLSearchParams(data),hash=p.get("hash");if(!hash)return null;p.delete("hash");const check=[...p.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");const secret=await hmac(new TextEncoder().encode("WebAppData"),token),expected=hex(await hmac(secret,check));if(!equal(hash,expected))return null;const date=Number(p.get("auth_date")||0),now=Math.floor(Date.now()/1000);if(!date||date>now+60||now-date>86400)return null;return JSON.parse(p.get("user")||"null")}catch{return null}}
-async function member(env,id){if(!env.TG_TOKEN||!env.TG_GROUP)throw new Error("Telegram membership check is not configured");const r=await fetch("https://api.telegram.org/bot"+env.TG_TOKEN+"/getChatMember?chat_id="+encodeURIComponent(env.TG_GROUP)+"&user_id="+encodeURIComponent(id));const d=await r.json();if(!r.ok||!d.ok)throw new Error("Telegram could not verify group membership");return ["member","administrator","creator","restricted"].includes(d.result.status)}
 function base64UrlToBytes(value) {
   const normalized = String(value).replace(/-/g, "+").replace(/_/g, "/");
   const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
@@ -20,36 +29,350 @@ function base64UrlToBytes(value) {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 }
-async function verifyWebSession(token, secret) {
-  if (!token || !secret) return null;
-  try {
-    const parts = String(token).split(".");
-    if (parts.length !== 2) return null;
-    const [encoded, signature] = parts;
-    const expected = hex(await hmac(new TextEncoder().encode(secret), encoded));
-    if (!equal(signature, expected)) return null;
-    const payload = JSON.parse(new TextDecoder().decode(base64UrlToBytes(encoded)));
-    const id = Number(payload?.user?.id);
-    if (payload?.iss !== "nerium-web" || !Number.isSafeInteger(id) || id <= 0 ||
-        Number(payload.exp) <= Math.floor(Date.now() / 1000)) return null;
-    return { ...payload.user, id, is_guest: payload.guest === true };
-  } catch { return null; }
+async function verifyWebSession(token,secret,expectedGame){
+ if(!token||!secret)return null;
+ try{
+  const parts=String(token).split(".");if(parts.length!==2)return null;
+  const [encoded,signature]=parts,expected=hex(await hmac(new TextEncoder().encode(secret),encoded));
+  if(!equal(signature,expected))return null;
+  const payload=JSON.parse(new TextDecoder().decode(base64UrlToBytes(encoded))),id=Number(payload?.user?.id);
+  const valid=payload?.iss==="nerium-account"&&payload?.account===true&&payload?.game===expectedGame&&Number.isSafeInteger(id)&&id<0;
+  if(!valid||Number(payload.exp)<=Math.floor(Date.now()/1000))return null;
+  return {...payload.user,id,is_guest:false,is_account:true,account_game:expectedGame};
+ }catch{return null;}
 }
-async function resolveUser(body, secret) {
-  if (body?.initData) {
-    const telegramUser = await verify(body.initData, secret);
-    return telegramUser?.id ? { user: telegramUser, guest: false } : null;
-  }
-  const webUser = await verifyWebSession(body?.webSession, secret);
-  if (webUser?.id) return { user: webUser, guest: webUser.is_guest === true };
-  return null;
+async function resolveUser(body,secret,expectedGame){
+ const webUser=await verifyWebSession(body?.webSession,secret,expectedGame);
+ if(webUser?.id)return {user:webUser,guest:false,account:true};
+ return null;
 }
 function json(data,status=200){return Response.json(data,{status,headers:{"cache-control":"no-store","access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"Content-Type, Authorization"}})}
 function options(){return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"Content-Type, Authorization"}})}
-function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c])}
-async function send(env,chat,text){if(!env.TG_TOKEN||!chat)throw new Error("Telegram is not configured");const r=await fetch("https://api.telegram.org/bot"+env.TG_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:chat,message_thread_id:8783,text,parse_mode:"HTML",disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:"🐉 Juega tú también",url:"https://nerium-juegos-dbed3.web.app/mascota/"}]]}})});return r.json()}
-async function sendPhoto(env,chat,photo,caption){if(!env.TG_TOKEN||!chat)throw new Error("Telegram is not configured");if(typeof photo==="string"&&photo.startsWith("data:image/")){const m=photo.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);if(!m)throw new Error("Invalid image data");const bytes=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0)),form=new FormData();form.append("chat_id",String(chat));form.append("message_thread_id","8783");form.append("photo",new Blob([bytes],{type:m[1]}),"dragon-capture."+m[1].split("/")[1]);form.append("caption",caption);form.append("parse_mode","HTML");form.append("reply_markup",JSON.stringify({inline_keyboard:[[{text:"🐉 Juega tú también",url:"https://nerium-juegos-dbed3.web.app/mascota/"}]]}));const r=await fetch("https://api.telegram.org/bot"+env.TG_TOKEN+"/sendPhoto",{method:"POST",body:form});return r.json()}const r=await fetch("https://api.telegram.org/bot"+env.TG_TOKEN+"/sendPhoto",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:chat,message_thread_id:8783,photo,caption,parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"🐉 Juega tú también",url:"https://nerium-juegos-dbed3.web.app/mascota/"}]]}})});return r.json()}
-async function topFive(env){const users=await get(env,"pet_users?select=first_name,last_name,username,points,telegram_id&order=points.desc&limit=20");if(!users.length)return "🐣 <i>Nadie ha participado todavía.</i>\n¡Sé el primero!";const medals=["🥇","🥈","🥉","4️⃣","5️⃣"];return users.map((u,i)=>{const name=esc((u.first_name||u.username||"Anónimo").trim()),username=u.username&&u.username!=="invitado"?" (@"+esc(u.username)+")":"";return medals[i]+" <b>"+name+"</b>"+username+" — <b>"+Number(u.points||0)+"</b> pts"}).join("\n")}
-async function game(request,env){if(request.method==="OPTIONS")return options();if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);try{const b=await request.json();if(b.game!=="dragon")return json({ok:false,error:"game_not_supported"},400);if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(100000,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total})}const auth=await resolveUser(b,env.TG_TOKEN);const u=auth?.user;const guest=auth?.guest===true;if(!u?.id)return json({ok:false,error:"telegram_auth_required"},401);const id=Number(u.id);if(!Number.isSafeInteger(id)||id<=0)return json({ok:false,error:"telegram_auth_required"},401);if(!guest&&!(await member(env,id)))return json({ok:false,error:"not_group_member"},403);if(b.action==="profile"){if(!guest)await rpc(env,"register_telegram_user",{p_telegram_id:id,p_username:u.username||"",p_first_name:u.first_name||"Usuario",p_last_name:u.last_name||"",p_photo_url:u.photo_url||""});const [rows,total,leaderboard,leaderboardCount,minigames]=await Promise.all([get(env,"pet_users?telegram_id=eq."+id+"&select=telegram_id,username,first_name,last_name,photo_url,points,feeds,streak,last_checkin,last_gift,last_feed,last_train,last_pet,last_quiz,last_wheel,wheel_extra_spins"),get(env,"pet_total?id=eq.1&select=total_points"),get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset=0"),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0"),get(env,"pet_minigame_best?telegram_id=eq."+id+"&select=game,best_level,current_level,window_started_at,updated_at&order=game.asc")]);return json({ok:true,user:rows[0]||null,total:total[0]?.total_points||0,leaderboard,leaderboardTotal:Number(leaderboardCount[0]?.total||0),minigames})}if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(100000,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total})}if(b.action==="checkin")return json(await rpc(env,"do_checkin",{p_telegram_id:id}));if(b.action==="gift")return json(await rpc(env,"do_gift",{p_telegram_id:id}));if(b.action==="wheel")return json(await rpc(env,"do_wheel_spin",{p_telegram_id:id}));const rules={feed:{points:2,cooldown:24},train:{points:3,cooldown:24},pet:{points:1,cooldown:24},quiz:{points:2,cooldown:24}};if(rules[b.action])return json(await rpc(env,"do_action",{p_telegram_id:id,p_source:b.action,p_points:rules[b.action].points,p_cooldown_hours:rules[b.action].cooldown}));if(b.action==="minigame"){const level=Number(b.level);if(!["quiz","feed","train","pet"].includes(b.minigame)||!Number.isInteger(level)||level<1||level>7)return json({ok:false,error:"invalid_minigame"},400);return json(await rpc(env,"do_minigame_score",{p_telegram_id:id,p_game:b.minigame,p_level:level}))}return json({ok:false,error:"unknown_action"},400)}catch(e){console.error("[NERIUM DRAGON] game request failed",e?.message||"service error");return json({ok:false,error:"database_or_service_unavailable"},503)}}
-async function notifications(request,env){if(request.method==="OPTIONS")return options();if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);try{const b=await request.json(),{accion,initData,webSession,imagen,puntos,clasificacion,accionTexto,puntosAccion}=b;if(accion==="recordatorio"){if(!env.CRON_SECRET||request.headers.get("authorization")!=="Bearer "+env.CRON_SECRET)return json({ok:false,error:"unauthorized"},401);const [top,totalRows]=await Promise.all([topFive(env),get(env,"pet_total?id=eq.1&select=total_points")]);const total=totalRows[0]?.total_points||0;return json(await send(env,env.TG_GROUP,"🐉 <b>Clasificación del Dragón del Grupo</b>\n\n"+top+"\n\n💠 Total del grupo: <b>"+Number(total)+" puntos</b>\n\n👉 Abre NERIUM y sigue sumando puntos."))}const auth=await resolveUser({initData,webSession},env.TG_TOKEN);const u=auth?.user;if(!u?.id||auth.guest)return json({ok:false,error:"telegram_auth_required"},401);const id=Number(u.id);if(!Number.isSafeInteger(id)||id<=0)return json({ok:false,error:"telegram_auth_required"},401);if(!(await member(env,id)))return json({ok:false,error:"no_group_member"},403);const name=esc([u.first_name,u.last_name].filter(Boolean).join(" ")||"Usuario"),username=esc(u.username?"@"+u.username:"sin usuario");if(accion==="verificar")return json({ok:true,enGrupo:true});if(accion==="notificar"){const can=await rpc(env,"tg_can_notify",{p_telegram_id:id,p_tipo:"mascota"});if(can&&!can.ok)return json({ok:false,reason:"cooldown",next_ms:can.next_ms});const users=await get(env,"pet_users?telegram_id=eq."+id+"&select=points");if(!users.length)return json({ok:false,error:"no_registered"});const points=Number(users[0].points||0),rank=await countPoints(env,points)+1,text="👤 <b>"+name+"</b> ("+username+")\n🏆 Puntos totales: <b>"+points+"</b>\n📊 Ranking actual: <b>#"+rank+"</b>\n\n🐉 ¡Mi Dragón del Grupo sigue creciendo!";const result=await send(env,env.TG_GROUP,text);if(result.ok)await rpc(env,"tg_mark_notified",{p_telegram_id:id,p_tipo:"mascota"});return json({ok:!!result.ok,result})}if(accion==="accion"){const emoji=esc(accionTexto?.emoji||"✨"),label=esc(accionTexto?.nombre||"Acción"),text=emoji+" <b>"+label+"</b>\n\n👤 <b>"+name+"</b> ("+username+")\n🏆 Puntos totales: <b>"+Number(puntos||0)+"</b>\n📊 Ranking actual: <b>#"+esc(clasificacion||"?")+"</b>\n"+(puntosAccion?"➕ Ganados ahora: <b>+"+Number(puntosAccion)+"</b>\n":"")+"\n🐉 ¡El Dragón del Grupo sigue creciendo!";return json(await send(env,env.TG_GROUP,text))}if(accion==="captura"){const caption="📸 <b>Captura del Dragón</b>\n\n👤 <b>"+name+"</b> ("+username+")\n🏆 Puntos: <b>"+Number(puntos||0)+"</b> · Ranking <b>#"+esc(clasificacion||"?")+"</b>\n\n🐉 ¡Sigue participando!";return json(typeof imagen==="string"&&imagen.startsWith("data:image/")?await sendPhoto(env,env.TG_GROUP,imagen,caption):await send(env,env.TG_GROUP,caption))}if(accion==="quiz_acierto")return json(await send(env,env.TG_GROUP,"🎯 <b>¡Adivinanza acertada!</b>\n\n👤 <b>"+name+"</b> ("+username+")\n🏆 Puntos: <b>"+Number(puntos||0)+"</b> · Ranking <b>#"+esc(clasificacion||"?")+"</b>\n\n🐉 ¡El Dragón del Grupo ha crecido un poco más!"));return json({ok:false,error:"unknown_action"},400)}catch(e){console.error("[NERIUM DRAGON] notification failed",e?.message||"service error");return json({ok:false,error:"service_unavailable"},503)}}
-export default {async fetch(request,env){const p=new URL(request.url).pathname;if(p==="/health"){const configured=Boolean(env.DATABASE_URL&&env.TG_TOKEN&&env.TG_GROUP);return json({ok:true,service:"NERIUM DRAGON",configured,ready:configured})}if(p==="/api/game")return game(request,env);if(p==="/api/dragon")return notifications(request,env);return new Response(INDEX_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } })}};
+function accountTable(game) {
+  if (game === "flor") return "community.flor_accounts";
+  if (game === "dragon") return "community.dragon_accounts";
+  throw new Error("game_not_supported");
+}
+function accountAvatarValid(value) {
+  if (value === "" || value == null) return true;
+  return typeof value === "string" && value.length <= 200000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+}
+function accountAvatarIdValid(value) { return ["dragon","phoenix","knight","mage","wolf","crown","blade","shield"].includes(value); }
+function accountBase64Url(bytes) { let binary=""; for(const byte of bytes)binary+=String.fromCharCode(byte); return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,""); }
+async function accountPasswordDigest(password,salt,iterations=100000) {
+ if(!Number.isInteger(iterations)||iterations<10000||iterations>100000)throw new Error("Unsupported password hash iteration count");
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:base64UrlToBytes(salt),iterations,hash:"SHA-256"},key,256);
+ return hex(new Uint8Array(bits));
+}
+async function accountMakePasswordHash(password) { const salt=accountBase64Url(crypto.getRandomValues(new Uint8Array(16))); return "pbkdf2$100000$"+salt+"$"+await accountPasswordDigest(password,salt,100000); }
+async function accountVerifyPassword(password,stored) {
+ const parts=String(stored||"").split("$");
+ if(parts.length!==4||parts[0]!=="pbkdf2"||parts[1]!=="100000"||!/^[A-Za-z0-9_-]{20,30}$/.test(parts[2])||!/^[a-f0-9]{64}$/i.test(parts[3]))return false;
+ try{return equal(await accountPasswordDigest(password,parts[2],100000),parts[3]);}catch{return false;}
+}
+async function signGameAccountSession(row,game,env) {
+ const payload={iss:"nerium-account",exp:Math.floor(Date.now()/1000)+7*24*60*60,account:true,game,user:{id:Number(row.game_user_id),username:row.username,first_name:row.display_name,last_name:"",photo_url:"",avatar_id:row.avatar_id}};
+ const encoded=accountBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+ return encoded+"."+hex(await hmac(new TextEncoder().encode(env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL),encoded));
+}
+async function accountRows(env,game,id) { return sql(env).query("SELECT id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url,unlocked_rank_frames,equipped_rank_frame FROM "+accountTable(game)+" WHERE game_user_id=$1 LIMIT 1",[id]); }
+function publicAccount(row) { return {username:row.username,displayName:row.display_name,avatarId:row.avatar_id||"dragon",avatarDataUrl:row.avatar_data_url||"",unlockedRankFrames:Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[],equippedRankFrame:row.equipped_rank_frame||""}; }
+async function accountRegister(env,game,body) {
+ const username=String(body.username||"").trim().toLowerCase(),password=String(body.password||""),displayName=String(body.displayName||username).trim().slice(0,24),avatarId=accountAvatarIdValid(body.avatarId)?body.avatarId:"dragon",avatarDataUrl=body.avatarDataUrl||"";
+ if(!/^[a-z0-9_-]{3,24}$/.test(username))return json({ok:false,error:"invalid_username"},400);
+ if(password.length<8||password.length>128)return json({ok:false,error:"invalid_password"},400);
+ if(displayName.length<2||displayName.length>24)return json({ok:false,error:"invalid_display_name"},400);
+ if(!accountAvatarValid(avatarDataUrl))return json({ok:false,error:"invalid_avatar"},400);
+ const recoveryCode=accountNewRecoveryCode(),recoveryHash=await accountTokenHash(recoveryCode.toLowerCase()),passwordHash=await accountMakePasswordHash(password);
+ const rows=await sql(env).query("WITH created AS (INSERT INTO "+accountTable(game)+" (username,display_name,password_hash,avatar_id,avatar_data_url) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (username) DO NOTHING RETURNING id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url), recovery AS (INSERT INTO "+recoveryTable(game)+" (account_id,code_hash) SELECT id,$6 FROM created RETURNING account_id) SELECT c.* FROM created c JOIN recovery r ON r.account_id=c.id",[username,displayName,passwordHash,avatarId,avatarDataUrl,recoveryHash]);
+ if(!rows.length)return json({ok:false,error:"username_taken"},409);
+ const row=rows[0],id=Number(row.game_user_id);
+ if(!Number.isSafeInteger(id)||id>=0){
+  await sql(env).query("DELETE FROM "+accountTable(game)+" WHERE id=$1",[row.id]);
+  throw new Error("Invalid game_user_id generated for account");
+ }
+ try{if(game==="flor")await rpc(env,"flor_register_user",{p_telegram_id:id,p_username:null,p_first_name:displayName,p_last_name:"",p_photo_url:""});}
+ catch(error){await sql(env).query("DELETE FROM "+accountTable(game)+" WHERE id=$1",[row.id]);throw error;}
+ const session=await signGameAccountSession(row,game,env);
+ return json({ok:true,session,recoveryCode,user:{id,username,first_name:displayName,last_name:"",photo_url:avatarDataUrl,is_account:true,avatar_id:avatarId,avatar_data_url:avatarDataUrl}},201);
+}
+async function accountLogin(env,game,body) {
+ const username=String(body.identifier||body.username||"").trim().toLowerCase(),password=String(body.password||"");
+ if(!username||!password)return json({ok:false,error:"invalid_credentials"},401);
+ const rows=await sql(env).query("SELECT id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url FROM "+accountTable(game)+" WHERE username=$1 LIMIT 1",[username]),row=rows[0];
+ if(!row||!await accountVerifyPassword(password,row.password_hash))return json({ok:false,error:"invalid_credentials"},401);
+ await sql(env).query("UPDATE "+accountTable(game)+" SET last_login_at=now() WHERE id=$1",[row.id]);
+ const session=await signGameAccountSession(row,game,env);
+ return json({ok:true,session,user:{id:Number(row.game_user_id),username:row.username,first_name:row.display_name,last_name:"",photo_url:row.avatar_data_url||"",is_account:true,avatar_id:row.avatar_id,avatar_data_url:row.avatar_data_url||""}});
+}
+function recoveryTable(game) {
+ if(game==="flor")return "community.flor_recovery_codes";
+ if(game==="dragon")return "community.dragon_recovery_codes";
+ throw new Error("game_not_supported");
+}
+function accountNewRecoveryCode(){return hex(crypto.getRandomValues(new Uint8Array(24))).toUpperCase();}
+function accountNormalizeRecoveryCode(value){return String(value||"").replace(/[\s-]/g,"").toLowerCase();}
+async function accountTokenHash(token){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))));}
+async function accountRecoverPassword(env,game,body){
+ const username=String(body.username||"").trim().toLowerCase(),recoveryCode=accountNormalizeRecoveryCode(body.recoveryCode),newPassword=String(body.newPassword||"");
+ const invalid=()=>json({ok:false,error:"invalid_recovery_details"},400);
+ if(!/^[a-z0-9_-]{3,24}$/.test(username)||!/^[a-f0-9]{48}$/.test(recoveryCode)||newPassword.length<8||newPassword.length>128)return invalid();
+ const found=await sql(env).query("SELECT a.id,r.code_hash,r.locked_until FROM "+accountTable(game)+" a JOIN "+recoveryTable(game)+" r ON r.account_id=a.id WHERE a.username=$1 LIMIT 1",[username]),row=found[0];
+ if(!row)return invalid();
+ if(row.locked_until&&Date.parse(row.locked_until)>Date.now())return invalid();
+ const codeHash=await accountTokenHash(recoveryCode);
+ if(!equal(row.code_hash,codeHash)){
+  await sql(env).query("UPDATE "+recoveryTable(game)+" SET failed_attempts=failed_attempts+1,locked_until=CASE WHEN failed_attempts+1>=5 THEN now()+interval '15 minutes' ELSE locked_until END,updated_at=now() WHERE account_id=$1 AND (locked_until IS NULL OR locked_until<=now())",[Number(row.id)]);
+  return invalid();
+ }
+ const nextRecoveryCode=accountNewRecoveryCode(),nextHash=await accountTokenHash(nextRecoveryCode.toLowerCase()),passwordHash=await accountMakePasswordHash(newPassword);
+ const rows=await sql(env).query("WITH consumed AS (UPDATE "+recoveryTable(game)+" SET code_hash=$4,failed_attempts=0,locked_until=NULL,created_at=now(),updated_at=now() WHERE account_id=$1 AND code_hash=$2 AND (locked_until IS NULL OR locked_until<=now()) RETURNING account_id), changed AS (UPDATE "+accountTable(game)+" a SET password_hash=$3,updated_at=now() FROM consumed c WHERE a.id=c.account_id RETURNING a.id) SELECT id FROM changed",[Number(row.id),codeHash,passwordHash,nextHash]);
+ if(!rows.length)return invalid();
+ return json({ok:true,recoveryCode:nextRecoveryCode});
+}
+
+async function accountApi(request,env,game) {
+ if(request.method==="OPTIONS")return options();
+ if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
+ try{
+  const body=await request.json();if(body.game!==game)return json({ok:false,error:"game_not_supported"},400);
+  if(game==="flor"&&!["recoverPassword","register","login","profile","update","password"].includes(body.action))return json({ok:false,error:"maintenance_mode",message:"Flor de la Muerte está en mantenimiento."},503);
+  if(body.action==="recoverPassword")return await accountRecoverPassword(env,game,body);
+  if(body.action==="register")return await accountRegister(env,game,body);
+  if(body.action==="login")return await accountLogin(env,game,body);
+  const auth=await resolveUser(body,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,game);
+  if(!auth||auth.account!==true)return json({ok:false,error:"account_session_required"},401);
+  const id=Number(auth.user.id),rows=await accountRows(env,game,id),row=rows[0];if(!row)return json({ok:false,error:"account_not_found"},404);
+  if(body.action==="profile")return json({ok:true,user:publicAccount(row)});
+  if(body.action==="update"){
+   const displayName=String(body.displayName===undefined?row.display_name:body.displayName).trim().slice(0,24),avatarId=body.avatarId===undefined?row.avatar_id:body.avatarId,avatarDataUrl=body.avatarDataUrl===undefined?(row.avatar_data_url||""):body.avatarDataUrl;
+   const unlockedFrames=Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[];
+   const equippedRankFrame=body.equippedRankFrame===undefined?(row.equipped_rank_frame||""):String(body.equippedRankFrame);
+   if(displayName.length<2||displayName.length>24)return json({ok:false,error:"invalid_display_name"},400);
+   if(!accountAvatarIdValid(avatarId))return json({ok:false,error:"invalid_avatar_id"},400);
+   if(!accountAvatarValid(avatarDataUrl))return json({ok:false,error:"invalid_avatar"},400);
+   if(!["","gold","silver","bronze"].includes(equippedRankFrame)|| (equippedRankFrame&&!unlockedFrames.includes(equippedRankFrame)))return json({ok:false,error:"rank_frame_locked"},403);
+   const updated=await sql(env).query("UPDATE "+accountTable(game)+" SET display_name=$2,avatar_id=$3,avatar_data_url=$4,equipped_rank_frame=$5,updated_at=now() WHERE game_user_id=$1 RETURNING username,display_name,avatar_id,avatar_data_url,unlocked_rank_frames,equipped_rank_frame",[id,displayName,avatarId,avatarDataUrl,equippedRankFrame]);
+   const gameTable=game==="flor"?"flor_users":"pet_users";
+   await sql(env).query('UPDATE community."'+gameTable+'" SET first_name=$2 WHERE telegram_id=$1',[id,displayName]);
+   return json({ok:true,user:publicAccount(updated[0])});
+  }
+  if(body.action==="password"){
+   const currentPassword=String(body.currentPassword||""),newPassword=String(body.newPassword||"");
+   if(newPassword.length<8||newPassword.length>128)return json({ok:false,error:"invalid_password"},400);
+   if(!await accountVerifyPassword(currentPassword,row.password_hash))return json({ok:false,error:"current_password_incorrect"},401);
+   const nextHash=await accountMakePasswordHash(newPassword);
+   await sql(env).query("UPDATE "+accountTable(game)+" SET password_hash=$2,updated_at=now() WHERE game_user_id=$1",[id,nextHash]);
+   return json({ok:true});
+  }
+  return json({ok:false,error:"unknown_action"},400);
+ }catch(error){console.error("[NERIUM ACCOUNT] "+game+" request failed",error?.message||"service error");return json({ok:false,error:"account_service_unavailable"},503);}
+}
+async function awardDragonRankFrames(env) {
+ const top=await sql(env).query("WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),ranked AS (SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY points DESC,created_at ASC,id ASC) AS place FROM deduplicated WHERE duplicate_rank=1) SELECT game_user_id,place FROM ranked WHERE place<=3 ORDER BY place");
+ const frames=["gold","silver","bronze"];
+ for(const row of top){
+  const frame=frames[Number(row.place)-1];
+  await sql(env).query("UPDATE community.dragon_accounts SET unlocked_rank_frames=CASE WHEN unlocked_rank_frames ? $2 THEN unlocked_rank_frames ELSE unlocked_rank_frames || to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=now() WHERE game_user_id=$1",[Number(row.game_user_id),frame]);
+ }
+}
+function utcWeekStartKey(date=new Date()) {
+ const daysSinceMonday=(date.getUTCDay()+6)%7;
+ return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()-daysSinceMonday)).toISOString().slice(0,10);
+}
+async function resetDragonWeeklyPoints(env,weekStartUtc) {
+ await Promise.all([
+  sql(env).query("UPDATE community.dragon_game_states SET state=jsonb_set(jsonb_set(state,'{weeklyPoints}','0'::jsonb,true),'{weeklyWindowUtcStart}',to_jsonb($1::text),true),updated_at=now() WHERE COALESCE(state->>'weeklyWindowUtcStart','') <> $1",[weekStartUtc]),
+  sql(env).query("DELETE FROM community.dragon_duel_history WHERE week_start_utc < $1",[weekStartUtc])
+ ]);
+}
+function dragonRankedCte(weekStartUtc) {
+ return "WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,CASE WHEN COALESCE(NULLIF(s.state->>'weeklyWindowUtcStart',''),'"+weekStartUtc+"')='"+weekStartUtc+"' THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
+}
+async function dragonLeaderboard(env,offset) {
+ await awardDragonRankFrames(env);
+ const weekStartUtc=utcWeekStartKey();
+ const rankedCte=dragonRankedCte(weekStartUtc);
+ const [leaderboard,totalRows,aggregateRows]=await Promise.all([
+  sql(env).query(rankedCte+"SELECT username,display_name,points,weekly_points,streak,duels_won,best_combo,aura,avatar_id,avatar_frame,avatar_data_url,rank_frame FROM unique_accounts ORDER BY points DESC,created_at ASC,id ASC LIMIT 100 OFFSET $1",[offset]),
+  sql(env).query(rankedCte+"SELECT count(*)::int AS total FROM unique_accounts"),
+  sql(env).query(rankedCte+"SELECT COALESCE(SUM(points),0)::bigint AS total_points,COALESCE(SUM(weekly_points),0)::bigint AS total_weekly_points FROM unique_accounts")
+ ]);
+ const total=Number(totalRows[0]?.total||0);
+ const totalPoints=Number(aggregateRows[0]?.total_points||0);
+ const totalWeeklyPoints=Number(aggregateRows[0]?.total_weekly_points||0);
+ return json({ok:true,leaderboard,offset,total,total_points:totalPoints,total_weekly_points:totalWeeklyPoints,week_start_utc:weekStartUtc,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});
+}
+async function game(request,env){
+ if(request.method==="OPTIONS")return options();
+ if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
+ try{
+  const b=await request.json();if(b.game!=="dragon")return json({ok:false,error:"game_not_supported"},400);
+  if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));return await dragonLeaderboard(env,offset);}
+  const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,"dragon"),u=auth?.user,isAccount=auth?.account===true;
+  if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
+  const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
+  if(b.action==="duel_history"){
+   const weekStartUtc=utcWeekStartKey();
+   const duels=await sql(env).query(
+    "SELECT id,challenger_username,challenger_display_name,opponent_username,opponent_display_name,challenger_won,CASE WHEN challenger_won THEN challenger_username ELSE opponent_username END AS winner_username,CASE WHEN challenger_won THEN challenger_display_name ELSE opponent_display_name END AS winner_display_name,CASE WHEN challenger_won THEN opponent_username ELSE challenger_username END AS loser_username,CASE WHEN challenger_won THEN opponent_display_name ELSE challenger_display_name END AS loser_display_name,winner_xp_awarded,loser_xp_lost,created_at FROM community.dragon_duel_history WHERE week_start_utc=$1 ORDER BY created_at DESC,id DESC LIMIT 100",
+    [weekStartUtc]
+   );
+   return json({ok:true,weekStartUtc,duels});
+  }
+  if(b.action==="record_duel"){
+   const rivalUsername=String(b.rivalUsername||"").trim();
+   const duelId=String(b.duelId||"");
+   if(typeof b.playerWon!=="boolean"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(duelId))
+    return json({ok:false,error:"invalid_duel"},400);
+   const resultRows=await sql(env).query("SELECT community.record_dragon_duel($1,$2,$3,$4::uuid) AS result",[id,rivalUsername,b.playerWon,duelId]);
+   const settlement=resultRows[0]?.result;
+   if(!settlement?.ok){
+    const status=settlement?.error==="rival_not_found"?404:400;
+    return json(settlement||{ok:false,error:"duel_record_failed"},status);
+   }
+   return json(settlement);
+  }
+  if(b.action==="shareAchievements"){
+   if(!env.DRAGON_ACHIEVEMENT_SECRET)return json({ok:false,error:"share_service_not_configured"},503);
+   const rows=await sql(env).query("SELECT a.display_name,a.username,s.state FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE a.game_user_id=$1 LIMIT 1",[id]);
+   const saved=rows[0];if(!saved)return json({ok:false,error:"account_state_not_found"},404);
+   const state=saved.state||{},points=Math.max(0,Math.floor(Number(state.points)||0));
+   const title=String(state.selectedTitle||"Sin título").trim().slice(0,60)||"Sin título";
+   const leagueRows=[
+    {minXp:0,name:"Bronce Ígneo"},
+    {minXp:5000,name:"Plata Templada"},
+    {minXp:13000,name:"Oro Solar"},
+    {minXp:26000,name:"Rubí Carmesí"},
+    {minXp:46000,name:"Obsidiana Abisal"},
+    {minXp:76000,name:"Leyenda NERIUM"}
+   ];
+   let league=leagueRows[0].name;
+   for(const entry of leagueRows){if(points>=entry.minXp)league=entry.name;}
+   const weekStartUtc=utcWeekStartKey();
+   const weeklyRankRows=await sql(env).query(
+    dragonRankedCte(weekStartUtc)+
+    "SELECT weekly_position FROM (SELECT username,game_user_id,weekly_points,points,created_at,id,ROW_NUMBER() OVER (ORDER BY weekly_points DESC,points DESC,created_at ASC,id ASC) AS weekly_position FROM unique_accounts WHERE weekly_points>0) weekly_ranks WHERE (NULLIF(trim($2),'') IS NOT NULL AND lower(regexp_replace(trim(username),'^@',''))=lower(regexp_replace(trim($2),'^@',''))) OR (NULLIF(trim($2),'') IS NULL AND game_user_id=$1) LIMIT 1",
+    [id,saved.username||""]
+   );
+   const weeklyPosition=weeklyRankRows[0]?Number(weeklyRankRows[0].weekly_position):null;
+   const communityUrl="https://nerium-community/api/internal/dragon-achievement";
+   const communityInit={
+    method:"POST",
+    headers:{"content-type":"application/json","authorization":"Bearer "+env.DRAGON_ACHIEVEMENT_SECRET},
+    body:JSON.stringify({playerName:saved.display_name||u.first_name||u.username||"Jugador",xpEarned:points,title,league,weeklyPosition})
+   };
+   let response;
+   try {
+    response=env.COMMUNITY?.fetch
+     ? await env.COMMUNITY.fetch(new Request(communityUrl,communityInit))
+     : await fetch("https://nerium-community.canaltelegram666.workers.dev/api/internal/dragon-achievement",communityInit);
+   } catch(error) {
+    console.error("[DRAGON ACHIEVEMENT SHARE] Community connection failed",error?.message||"network error");
+    return json({ok:false,error:"community_connection_failed"},502);
+   }
+   const responseText=await response.text();
+   let result;
+   try { result=JSON.parse(responseText); }
+   catch {
+    const contentType=response.headers.get("content-type")||"unknown";
+    console.error("[DRAGON ACHIEVEMENT SHARE] Community returned non-JSON",response.status,contentType,responseText.slice(0,240));
+    return json({ok:false,error:"invalid_community_response",upstreamStatus:response.status},502);
+   }
+   if(!response.ok||!result.ok){
+    const upstreamError=String(result.error||"community_share_failed");
+    const safeError=upstreamError==="unauthorized"?"community_auth_failed":upstreamError;
+    console.error("[DRAGON ACHIEVEMENT SHARE] Community rejected share",response.status,safeError);
+    return json({ok:false,error:safeError},502);
+   }
+   return json({ok:true,messageId:result.message_id||null});
+  }
+  if(b.action==="profile"||b.action==="load_state"){
+   const accountRowsResult=await accountRows(env,"dragon",id),account=accountRowsResult[0];
+   if(!account)return json({ok:false,error:"account_not_found"},401);
+   const saved=await sql(env).query("SELECT state,updated_at FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+   let state=saved[0]?.state||null;
+   if(state){
+    const weekStartUtc=utcWeekStartKey();
+    const storedWeek=String(state.weeklyWindowUtcStart||"");
+    if(storedWeek!==weekStartUtc){
+     state={...state,weeklyPoints:storedWeek?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
+     await sql(env).query("UPDATE community.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1",[id,JSON.stringify(state)]);
+    }
+   }
+   const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
+   return json({ok:true,user,account:publicAccount(account),state,updatedAt:saved[0]?.updated_at||null});
+  }
+  if(b.action==="save_state"){
+   const input=b.state;
+   if(!input||typeof input!=="object"||Array.isArray(input))return json({ok:false,error:"invalid_state"},400);
+   const clean={...input};
+   const previousRows=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+   const previousState=previousRows[0]?.state||{};
+   const previousMinigames=previousState.minigames&&typeof previousState.minigames==="object"&&!Array.isArray(previousState.minigames)?previousState.minigames:{};
+   const incomingMinigames=clean.minigames&&typeof clean.minigames==="object"&&!Array.isArray(clean.minigames)?clean.minigames:{};
+   for(const key of ["quiz","food","memory","reflex"]){
+    const before=previousMinigames[key]||{};
+    const after=incomingMinigames[key]||{};
+    if(Number(after.arcadeWins||0)>Number(before.arcadeWins||0)||Number(after.arcadeBestScore||0)>Number(before.arcadeBestScore||0)){
+     return json({ok:false,error:"mode_removed",message:"El modo Contrarreloj ya no está disponible. Recarga el juego."},410);
+    }
+   }
+   if(clean.minigames&&typeof clean.minigames==="object"&&!Array.isArray(clean.minigames)){
+    const cleanedMinigames={...clean.minigames};
+    for(const [key,value] of Object.entries(cleanedMinigames)){
+     if(value&&typeof value==="object"&&!Array.isArray(value)){
+      const progress={...value};
+      delete progress.arcadeWins;
+      delete progress.arcadeBestScore;
+      cleanedMinigames[key]=progress;
+     }
+    }
+    clean.minigames=cleanedMinigames;
+   }
+   const weekStartUtc=utcWeekStartKey();
+   const storedWeek=String(clean.weeklyWindowUtcStart||"");
+   if(storedWeek&&storedWeek!==weekStartUtc)clean.weeklyPoints=0;
+   clean.weeklyWindowUtcStart=weekStartUtc;
+   for(const key of ["passwordHash","rivals","playerName","username","avatarIcon","avatarPhotoDataUrl","avatarPhotoSizeKb","neriumUsername","neriumConnected","accountCreated"])delete clean[key];
+   const points=Number(clean.points),weekly=Number(clean.weeklyPoints);
+   if(!Number.isFinite(points)||points<0||points>1000000000||!Number.isFinite(weekly)||weekly<0||weekly>1000000000)return json({ok:false,error:"invalid_score"},400);
+   const serialized=JSON.stringify(clean);
+   if(serialized.length>60000)return json({ok:false,error:"state_too_large"},413);
+   await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state,updated_at=now()",[id,serialized]);
+   return json({ok:true,updatedAt:new Date().toISOString()});
+  }
+  if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});}
+  if(b.action==="checkin")return json(await rpc(env,"do_checkin",{p_telegram_id:id}));
+  if(b.action==="gift")return json(await rpc(env,"do_gift",{p_telegram_id:id}));
+  if(b.action==="wheel")return json(await rpc(env,"do_wheel_spin",{p_telegram_id:id}));
+  const rules={feed:{points:2,cooldown:24},train:{points:3,cooldown:24},pet:{points:1,cooldown:24},quiz:{points:2,cooldown:24}};
+  if(rules[b.action])return json(await rpc(env,"do_action",{p_telegram_id:id,p_source:b.action,p_points:rules[b.action].points,p_cooldown_hours:rules[b.action].cooldown}));
+  if(b.action==="minigame"){const level=Number(b.level);if(!["quiz","feed","train","pet"].includes(b.minigame)||!Number.isInteger(level)||level<1||level>7)return json({ok:false,error:"invalid_minigame"},400);return json(await rpc(env,"do_minigame_score",{p_telegram_id:id,p_game:b.minigame,p_level:level}));}
+  return json({ok:false,error:"unknown_action"},400);
+ }catch(e){console.error("[NERIUM DRAGON] game request failed",e?.message||"service error");return json({ok:false,error:"database_or_service_unavailable"},503);}
+}
+export default {async fetch(request,env){
+ const p=new URL(request.url).pathname;
+ if(p==="/health"){
+  const configured=Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET);
+  if(!configured)return json({ok:false,service:"NERIUM DRAGON",configured:false,ready:false,database:false,accountSchema:false},503);
+  try{
+   await sql(env).query("SELECT 1 FROM community.dragon_accounts LIMIT 0");
+   await sql(env).query("SELECT 1 FROM community.dragon_recovery_codes LIMIT 0");
+   await sql(env).query("SELECT 1 FROM community.dragon_game_states LIMIT 0");
+   await sql(env).query("SELECT 1 FROM community.dragon_duel_history LIMIT 0");
+   return json({ok:true,service:"NERIUM DRAGON",configured:true,ready:true,database:true,accountSchema:true,duelHistory:true});
+  }catch(error){
+   console.error("[NERIUM HEALTH] database schema check failed",error?.message||"service error");
+   return json({ok:false,service:"NERIUM DRAGON",configured:true,ready:false,database:false,accountSchema:false},503);
+  }
+ }
+ if(p==="/api/account")return accountApi(request,env,"dragon");
+ if(p==="/api/game")return game(request,env);
+ return Response.redirect("https://canaltelegram666-afk.github.io/nerium-games-public/mascota/",302);
+}, async scheduled(controller,env,ctx){
+ const weekStartUtc=utcWeekStartKey(new Date(controller.scheduledTime));
+ ctx.waitUntil(resetDragonWeeklyPoints(env,weekStartUtc));
+}};

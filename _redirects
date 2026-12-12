@@ -1,7 +1,0 @@
-/ https://nerium-juegos-dbed3.web.app/ 301!
-/flor https://nerium-juegos-dbed3.web.app/flor/ 301!
-/flor/ https://nerium-juegos-dbed3.web.app/flor/ 301!
-/flor/* https://nerium-juegos-dbed3.web.app/flor/:splat 301!
-/mascota https://nerium-juegos-dbed3.web.app/mascota/ 301!
-/mascota/ https://nerium-juegos-dbed3.web.app/mascota/ 301!
-/mascota/* https://nerium-juegos-dbed3.web.app/mascota/:splat 301!

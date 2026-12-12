@@ -1,48 +1,49 @@
 # NERIUM Community + Juegos — Cloudflare Workers
 
-El repositorio queda organizado en **tres Workers independientes**:
+El runtime de NERIUM está organizado en tres Workers independientes:
 
 | Worker | Carpeta | Responsabilidad |
 |---|---|---|
 | `nerium-community` | `cloudflare/nerium-community` | Bot de Telegram, comandos comunitarios, búsquedas, GamsGo, reenvío de publicaciones y cron de álbumes |
-| `nerium-flor` | `cloudflare/nerium-flor` | Flor de la Muerte: interfaz, autenticación Telegram, riego, perfil y notificaciones |
-| `nerium-dragon` | `cloudflare/nerium-dragon` | Dragón del Grupo: interfaz, membresía, acciones, puntos, minijuegos, ranking y notificaciones |
+| `nerium-flor` | `cloudflare/nerium-flor` | Flor de la Muerte: interfaz, autenticación, riego, perfil y notificaciones |
+| `nerium-dragon` | `cloudflare/nerium-dragon` | Dragón del Grupo: interfaz, cuentas, puntos, minijuegos, ranking, duelos y notificaciones |
 
-## Separación aplicada
+## Separación
 
-- Community ya no tiene acceso a las tablas ni funciones de los juegos.
-- Flor solo permite las funciones `flor_*` necesarias y la tabla `flor_users`.
-- Dragón solo permite las funciones de puntos/acciones y las tablas `pet_users`, `pet_total` y `pet_minigame_best`.
-- Flor y Dragón no llaman a un Worker API compartido ni usan Service Bindings entre sí.
-- Cada juego sirve su propia página y API.
-- El bot Community muestra botones independientes para abrir Flor de la Muerte y Dragón del Grupo. Cada juego tiene su propio Worker.
-
-Los nombres históricos de tablas y funciones de Neon (`flor_users`, `pet_users`, `do_action`, etc.) se mantienen deliberadamente para conservar los datos existentes. No se ha ejecutado ninguna migración ni se han modificado registros de Neon.
+- Community no accede a las tablas ni funciones privadas de los juegos.
+- Flor y Dragón utilizan sus propios Workers y sus permisos mínimos en Neon.
+- Cada Worker sirve su propia API; los secretos no se almacenan en GitHub.
+- Los nombres históricos de tablas y funciones de Neon se mantienen para conservar los datos existentes.
 
 ## Secretos de Cloudflare
 
 ### Community
-Secreto `DATABASE_URL`; secreto ya existente `TG_TOKEN`; `CRON_SECRET` para el endpoint del cron. Las variables `TG_GROUP`, `TG_SOURCE_CHANNEL` y `TG_FORWARD_ENABLED` están definidas en Wrangler. Para el comando GamsGo `/codigo` también hacen falta `GAMSGO_VIEW_ID` y `GAMSGO_SUBSCRIPTION_ID`.
+Secreto `DATABASE_URL`; secreto existente `TG_TOKEN`; `CRON_SECRET` para el endpoint del cron. Las variables `TG_GROUP`, `TG_SOURCE_CHANNEL` y `TG_FORWARD_ENABLED` están definidas en Wrangler. Para GamsGo también se necesitan `GAMSGO_VIEW_ID` y `GAMSGO_SUBSCRIPTION_ID`.
 
 ### Flor de la Muerte
-Secreto `DATABASE_URL`; secreto ya existente `TG_TOKEN` y `CRON_SECRET`. `TG_CANAL` está definido en Wrangler.
+Secretos `DATABASE_URL` y `TG_TOKEN`; `CRON_SECRET` si se activa el endpoint de recordatorios. `TG_CANAL` se configura en Wrangler.
 
 ### Dragón del Grupo
-Añadir los secretos `DATABASE_URL` y `TG_TOKEN` al nuevo Worker `nerium-dragon`. `TG_GROUP` está definido en Wrangler. `CRON_SECRET` solo hace falta si se activa el endpoint de recordatorios.
+Secretos `DATABASE_URL` y `TG_TOKEN`; `TG_GROUP` se configura en Wrangler. `CRON_SECRET` solo es necesario si se activa el endpoint de recordatorios.
 
-Usar el rol de Neon `community_app` con privilegios mínimos sobre el esquema `community`. El secreto `DATABASE_URL` debe añadirse en Cloudflare para cada Worker; no se almacena en GitHub. Los allowlists de tablas y funciones del código limitan el acceso de cada Worker a su propio juego o a las funciones comunitarias.
+Usar el rol de Neon `community_app` con privilegios mínimos sobre el esquema `community`. Cada Worker tiene sus propias listas permitidas de tablas y funciones.
 
-## Construcción y validación
+## Construcción y publicación
 
-Cada carpeta dispone de su propio `package.json` y `wrangler.jsonc`. El workflow ejecuta por separado instalación de dependencias, comprobación de sintaxis y `wrangler deploy --dry-run`. El dry-run valida el empaquetado, no sustituye una prueba de runtime con secretos configurados.
+- La rama única de trabajo es `main`.
+- El repositorio público `nerium-games-public` publica el portal mediante GitHub Pages.
+- GitHub Actions obtiene la fuente desde `main`, compila GameBoost Dragon y Cookie Defense y publica el portal.
+- La carpeta raíz `flor/` se conserva porque el workflow actual la copia a la publicación.
+- GameBoost Dragon se construye desde `dragon-gameboost/`; la antigua página raíz `mascota/` ya no forma parte del proyecto.
 
-## Código Vercel histórico\n\nLas rutas raíz `api/`, `flor/` y `mascota/` se conservan como respaldo histórico de Vercel. No son importadas ni utilizadas por los tres Workers Cloudflare; la separación activa está exclusivamente en `cloudflare/nerium-community`, `cloudflare/nerium-flor` y `cloudflare/nerium-dragon`.\n\n## Workers antiguos
+## Limpieza de proveedores antiguos
 
-Los scripts Cloudflare `nerium-game` y `nerium-mascota` se consideran **legacy**. Se conservan en la cuenta como rollback, pero ya no forman parte del código fuente ni del workflow. El nuevo Dragón se despliega como `nerium-dragon`; los scripts antiguos no deben eliminarse hasta verificar los tres Workers nuevos.
+Se han eliminado del código fuente las rutas y configuraciones obsoletas de Vercel y Firebase: `vercel.json`, la antigua carpeta `api/`, la copia antigua `mascota/`, `firebase-hosting/`, su documentación y las redirecciones al antiguo dominio Firebase. No forman parte del despliegue actual de GitHub Pages ni de los Workers Cloudflare.
 
-## Migración y seguridad
+## Workers antiguos
 
-- No se cambia el webhook de Telegram ni se realiza un cambio de dominio en esta fase.
-- No se modifica la rama `main` ni el despliegue de producción de Vercel.
-- La validación se realiza en la rama `cloudflare/preview-verify-2026-11-27`.
-- No se guardan tokens ni contraseñas en GitHub.
+Los scripts Cloudflare `nerium-game` y `nerium-mascota` son servicios legacy de la cuenta y no forman parte del código fuente ni del workflow actual. El Worker vigente del Dragón es `nerium-dragon`. No se han eliminado Workers ni datos de Neon en esta limpieza.
+
+## Seguridad
+
+No se guardan tokens, contraseñas ni claves de base de datos en GitHub. Las credenciales de producción permanecen en los secretos de Cloudflare.

@@ -136,9 +136,9 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Mínimo 6 caracteres"
+            placeholder="Mínimo 8 caracteres"
             required
-            minLength={6}
+            minLength={8}
             autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
             className="w-full rounded-lg border border-white/15 bg-slate-950/80 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
           />

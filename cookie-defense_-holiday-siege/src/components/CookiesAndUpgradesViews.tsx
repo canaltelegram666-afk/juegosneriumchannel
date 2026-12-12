@@ -182,7 +182,7 @@ export const UpgradesHubView: React.FC<UpgradesProps> = ({
             tab === 'skins' ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
           }`}
         >
-          Aspectos ({profile.chocolateCoins}🪙)
+          Aspectos ({profile.chocolateCoins} monedas)
         </button>
       </div>
 
@@ -268,7 +268,7 @@ export const UpgradesHubView: React.FC<UpgradesProps> = ({
                         : 'border border-white/10 bg-slate-950/60 text-slate-500'
                     }`}
                   >
-                    {equipped ? 'Equipada' : unlocked ? 'Equipar' : `${skin.costCoins}🪙`}
+                    {equipped ? 'Equipada' : unlocked ? 'Equipar' : `${skin.costCoins} monedas`}
                   </button>
                 </div>
               );
@@ -313,7 +313,7 @@ export const UpgradesHubView: React.FC<UpgradesProps> = ({
                     ) : unlocked ? (
                       'Activar'
                     ) : (
-                      `${cos.costCoins}🪙`
+                      `${cos.costCoins} monedas`
                     )}
                   </button>
                 </div>

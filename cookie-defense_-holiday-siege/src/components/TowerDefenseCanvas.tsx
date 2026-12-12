@@ -1934,16 +1934,16 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-5">
+    <div className="mx-auto max-w-6xl px-2 py-3 sm:px-4 sm:py-5 pb-5">
       {/* Top Arena HUD */}
       <div
-        className={`mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-[#10202d] px-5 py-3 transition-shadow ${
+        className={`sticky top-0 z-30 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-[#10202d]/95 px-3 py-2 shadow-xl backdrop-blur-md transition-shadow sm:mb-4 sm:gap-4 sm:px-5 sm:py-3 ${
           currentCoachStep?.spotlight === 'hud_wave'
             ? 'border-amber-400 ring-2 ring-amber-400/60'
             : 'border-white/10'
         }`}
       >
-        <div className="flex flex-wrap items-center gap-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-5">
           <div>
             <div className="text-xs text-slate-400">
               {mode === 'campaign'
@@ -1958,7 +1958,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
                         ? 'Modo Infinito'
                         : `Evento · ${world.name}`}
             </div>
-            <div className="font-mono-num flex flex-wrap items-center gap-4 text-sm font-semibold">
+            <div className="font-mono-num flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold sm:gap-4 sm:text-sm">
               <span className="text-amber-400">{hud.coins} Monedas</span>
               <span className="text-slate-600">·</span>
               <span className="text-rose-400">Taller: {hud.lives}/20</span>
@@ -1982,11 +1982,11 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {hud.counterattackReady && (
             <button
               onClick={() => setShowCounterattack(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-lime-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-lime-400 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-lg bg-lime-500 px-2.5 py-2 text-[10px] font-bold text-slate-950 hover:bg-lime-400 transition-colors whitespace-nowrap sm:gap-1.5 sm:px-3.5 sm:text-xs"
             >
               <Swords className="h-4 w-4" />
               Contraataque Ninja
@@ -1995,7 +1995,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           {!hud.waveActive && !endSummary && (
             <button
               onClick={startNextWave}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors whitespace-nowrap font-mono-num"
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-2 text-[10px] font-semibold text-white hover:bg-emerald-500 transition-colors whitespace-nowrap font-mono-num sm:gap-1.5 sm:px-3.5 sm:text-xs"
             >
               <Clock className="h-3.5 w-3.5" />
               {currentCoachStep
@@ -2006,7 +2006,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           {levelTutorial && (
             <button
               onClick={() => setCoachStepIndex(0)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 whitespace-nowrap"
             >
               <HelpCircle className="h-4 w-4" />
               Guía Nv.{levelNumber}
@@ -2016,7 +2016,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
             onClick={onOpenManual}
             aria-label="Abrir Manual de Juego"
             title="Manual de Juego"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 whitespace-nowrap"
           >
             <BookOpen className="h-4 w-4" />
             Manual
@@ -2044,7 +2044,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           <button
             onClick={() => setPaused((p) => !p)}
             aria-label={paused ? 'Reanudar' : 'Pausar'}
-            className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-200 hover:bg-slate-800"
+            className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-200 hover:bg-slate-800 sm:p-2.5"
           >
             {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
           </button>
@@ -2064,7 +2064,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           </button>
           <button
             onClick={onExit}
-            className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap"
+            className="rounded-lg border border-slate-700 px-2.5 py-2 text-[10px] font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap sm:px-3 sm:text-xs"
           >
             Salir
           </button>
@@ -2078,12 +2078,12 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
             ref={canvasRef}
             width={880}
             height={500}
-            className="w-full rounded-xl border border-white/10 shadow-2xl cursor-crosshair touch-none"
+            className="w-full rounded-2xl border border-cyan-300/15 shadow-[0_12px_42px_rgba(0,0,0,.38)] cursor-crosshair touch-none"
           />
 
           {/* Auto-Wave Preparation Countdown Overlay on Canvas */}
           {!hud.waveActive && !endSummary && !currentCoachStep && (
-            <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-2.5 rounded-lg border border-emerald-400/40 bg-slate-950/85 px-4 py-2 text-xs font-semibold text-emerald-200 shadow-lg font-mono-num">
+            <div className="pointer-events-none absolute left-1/2 top-2 z-20 flex max-w-[88%] -translate-x-1/2 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-slate-950/75 px-3 py-1.5 text-[10px] font-semibold text-emerald-100 shadow-lg backdrop-blur-md font-mono-num sm:top-4 sm:gap-2.5 sm:px-4 sm:py-2 sm:text-xs">
               <Clock className="h-3.5 w-3.5 text-emerald-400" />
               <span>
                 ¡Prepárate! La Oleada {hud.wave} comienza sola en{' '}
@@ -2093,7 +2093,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           )}
 
           {activeNotice && (
-            <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 rounded-lg border border-amber-400/40 bg-slate-950/90 px-4 py-2 text-xs font-semibold text-amber-200 shadow-lg">
+            <div className="pointer-events-none absolute left-1/2 top-11 z-20 max-w-[86%] -translate-x-1/2 rounded-full border border-amber-400/35 bg-slate-950/80 px-3 py-1.5 text-center text-[10px] font-semibold text-amber-100 shadow-lg backdrop-blur-md sm:top-14 sm:rounded-lg sm:px-4 sm:py-2 sm:text-xs">
               {activeNotice}
             </div>
           )}
@@ -2157,6 +2157,66 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           )}
 
           {/* Active Cookies Hotbar */}
+                    {/* Mobile defense dock: compact, touch-friendly and kept below the battlefield */}
+          <section className="mt-3 space-y-2.5 rounded-2xl border border-cyan-300/20 bg-gradient-to-b from-[#102b3b] to-[#091722] p-3 shadow-[0_10px_30px_rgba(0,0,0,.3)] lg:hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-extrabold tracking-wide text-white">🍪 Defensas del Taller</h3>
+                <p className="mt-0.5 text-[10px] text-slate-400">Elige una y toca un espacio libre del mapa.</p>
+              </div>
+              <span className="rounded-full border border-amber-400/25 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-200">{hud.coins} monedas</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {TOWERS.map((tower) => {
+                const isUnlocked = unlockedTowers.includes(tower.id);
+                const active = selectedTool === tower.id && isUnlocked;
+                return (
+                  <button
+                    key={tower.id}
+                    type="button"
+                    disabled={!isUnlocked || paused || !!endSummary}
+                    onClick={() => isUnlocked && setSelectedTool(tower.id)}
+                    className={`flex min-w-0 items-center gap-2 rounded-xl border p-2 text-left transition-all ${!isUnlocked ? 'border-white/5 bg-slate-950/50 opacity-50' : active ? 'border-amber-300 bg-amber-500/15 ring-1 ring-amber-300/50 shadow-[0_0_16px_rgba(251,191,36,.12)]' : 'border-cyan-200/10 bg-[#142c3c] hover:border-cyan-200/30'}`}
+                  >
+                    <TowerBadgeSvg type={tower.id} size={38} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[11px] font-bold text-white">{tower.name}</span>
+                      <span className="mt-0.5 block truncate text-[10px] text-amber-300">{isUnlocked ? `🪙 ${tower.cost}` : `Nivel ${TOWER_UNLOCK_LEVEL[tower.id]}`}</span>
+                    </span>
+                    {active && <span className="text-[10px] text-emerald-300">✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+            {selectedTowerObj && (
+              <div className="flex items-center gap-2 rounded-xl border border-amber-300/25 bg-slate-950/60 p-2.5">
+                <TowerBadgeSvg type={selectedTowerObj.type} size={36} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[11px] font-bold text-white">{TOWERS.find((tower) => tower.id === selectedTowerObj.type)?.name} · Nv.{selectedTowerObj.level}</p>
+                  <p className="truncate text-[10px] text-amber-200">{selectedTowerObj.synergies.length ? selectedTowerObj.synergies.join(' · ') : 'Defensa seleccionada'}</p>
+                </div>
+                {selectedTowerObj.level < 3 && <button onClick={upgradeSelectedTower} className="rounded-lg bg-emerald-600 px-2.5 py-2 text-[10px] font-bold text-white">Mejorar</button>}
+                <button onClick={sellSelectedTower} className="rounded-lg border border-rose-400/40 px-2.5 py-2 text-[10px] font-bold text-rose-200">Vender</button>
+                <button onClick={() => setSelectedTowerId(null)} aria-label="Cerrar selección" className="px-1 text-slate-400">×</button>
+              </div>
+            )}
+            <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
+              {hud.counterattackReady ? (
+                <button onClick={() => setShowCounterattack(true)} className="rounded-xl border border-lime-300/30 bg-lime-500/15 px-3 py-3 text-[10px] font-extrabold text-lime-200">🥷 Ninja</button>
+              ) : (
+                <button onClick={toggleMute} aria-label={muted ? 'Activar sonido' : 'Silenciar'} className="rounded-xl border border-white/10 bg-slate-900/70 px-3 py-3 text-slate-200">{muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
+              )}
+              <div className="flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-slate-950/70 p-1">
+                <button onClick={() => setGameSpeed(1)} className={`flex-1 rounded-lg px-3 py-2 text-xs font-extrabold ${gameSpeed === 1 ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}>×1</button>
+                <button onClick={() => setGameSpeed(2)} className={`flex-1 rounded-lg px-3 py-2 text-xs font-extrabold ${gameSpeed === 2 ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}>×2</button>
+              </div>
+              <button onClick={() => setPaused((value) => !value)} aria-label={paused ? 'Reanudar' : 'Pausar'} className="rounded-xl border border-cyan-300/20 bg-slate-900/80 px-3 py-3 text-cyan-100">{paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}</button>
+            </div>
+            {!hud.waveActive && !endSummary && (
+              <button onClick={startNextWave} className="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg">⚔️ Adelantar oleada {hud.wave} · {Math.max(1, Math.ceil(hud.prepCountdown))}s</button>
+            )}
+          </section>
+
           <div
             className={`mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 rounded-xl transition-all ${
               currentCoachStep?.spotlight === 'cookies'
@@ -2193,7 +2253,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
         </div>
 
         {/* Right Defense Dock */}
-        <aside className="flex flex-col gap-4 rounded-xl border border-white/10 bg-[#10202d] p-4">
+        <aside className="hidden lg:flex flex-col gap-4 rounded-xl border border-white/10 bg-[#10202d] p-4">
           <div>
             <h3 className="text-sm font-semibold text-white">Defensas del Taller</h3>
             <p className="mt-0.5 text-xs text-slate-400">

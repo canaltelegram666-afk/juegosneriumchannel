@@ -16,10 +16,10 @@ import type {
   WeeklyEventDef,
   WorldDef,
 } from '../types/game';
-import gingerbreadCookieImage from '../assets/images/cookie_gingerbread_icon_1797085916097.jpg';
-import mintCookieImage from '../assets/images/cookie_mint_icon_1797085915459.jpg';
-import chocolateCookieImage from '../assets/images/cookie_chocolate_icon_1797085916688.jpg';
-import goldenCookieImage from '../assets/images/cookie_golden_icon_1797085917625.jpg';
+const gingerbreadCookieImage = new URL('../assets/images/cookie_gingerbread_icon_1797085916097.jpg', import.meta.url).href;
+const mintCookieImage = new URL('../assets/images/cookie_mint_icon_1797085915459.jpg', import.meta.url).href;
+const chocolateCookieImage = new URL('../assets/images/cookie_chocolate_icon_1797085916688.jpg', import.meta.url).href;
+const goldenCookieImage = new URL('../assets/images/cookie_golden_icon_1797085917625.jpg', import.meta.url).href;
 
 export const LOGICAL_WIDTH = 800;
 export const LOGICAL_HEIGHT = 450;

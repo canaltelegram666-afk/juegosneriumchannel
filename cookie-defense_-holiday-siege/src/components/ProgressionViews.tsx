@@ -63,6 +63,7 @@ export const CampaignAndModesView: React.FC<ModesViewProps> = ({
   );
   const [utcNow, setUtcNow] = useState<Date>(() => new Date());
   const [chestNotice, setChestNotice] = useState<string | null>(null);
+  const [campaignPanel, setCampaignPanel] = useState<'campaign' | 'modes' | 'events'>('campaign');
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -84,9 +85,21 @@ export const CampaignAndModesView: React.FC<ModesViewProps> = ({
   const worldStarsTotal = worldLevels.reduce((acc, item) => acc + item.stars, 0);
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
+      <div className="flex flex-wrap gap-2 rounded-2xl border border-white/10 bg-[#10202d] p-2">
+        {([
+          ['campaign', '🗺️', 'Mi campaña'],
+          ['modes', '⚔️', 'Modos de juego'],
+          ['events', '🎄', 'Eventos'],
+        ] as const).map(([id, icon, label]) => (
+          <button key={id} onClick={() => setCampaignPanel(id)} className={`flex-1 rounded-xl px-3 py-3 text-xs font-bold transition-colors sm:text-sm ${campaignPanel === id ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'}`}>
+            <span className="mr-2">{icon}</span>{label}
+          </button>
+        ))}
+      </div>
+      <div className="space-y-10">
       {/* Hero Banner Split */}
-      <section className="grid items-stretch gap-6 rounded-2xl border border-white/10 bg-[#10202d] overflow-hidden lg:grid-cols-[1.15fr_1fr]">
+      <section className={campaignPanel === 'modes' ? "grid items-stretch gap-6 rounded-2xl border border-white/10 bg-[#10202d] overflow-hidden lg:grid-cols-[1.15fr_1fr]" : "hidden"}>
         <div className="flex flex-col justify-between p-7 lg:p-9">
           <div>
             <div className="text-xs font-medium text-amber-300">
@@ -130,7 +143,7 @@ export const CampaignAndModesView: React.FC<ModesViewProps> = ({
       </section>
 
       {/* Special Game Modes & Daily Grinch Challenge */}
-      <section>
+      <section className={campaignPanel === 'modes' ? "" : "hidden"}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-2xl font-bold text-white">Modos de Juego Especiales</h2>
           <span className="text-xs text-slate-400">
@@ -224,7 +237,7 @@ export const CampaignAndModesView: React.FC<ModesViewProps> = ({
       </section>
 
       {/* 50-Level Campaign World Map */}
-      <section className="rounded-2xl border border-white/10 bg-[#10202d] p-6">
+      <section className={campaignPanel === 'campaign' ? "rounded-2xl border border-white/10 bg-[#10202d] p-6" : "hidden"}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl font-bold text-white">
@@ -376,7 +389,7 @@ export const CampaignAndModesView: React.FC<ModesViewProps> = ({
       </section>
 
       {/* December Weekend Live Events (UTC Weekly Unlock) */}
-      <section>
+      <section className={campaignPanel === 'events' ? "" : "hidden"}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl font-bold text-white">Eventos Semanales (Horario UTC)</h2>
@@ -443,6 +456,7 @@ export const CampaignAndModesView: React.FC<ModesViewProps> = ({
           })}
         </div>
       </section>
+      </div>
     </div>
   );
 };

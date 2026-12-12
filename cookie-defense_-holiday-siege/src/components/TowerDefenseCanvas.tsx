@@ -1986,7 +1986,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           {hud.counterattackReady && (
             <button
               onClick={() => setShowCounterattack(true)}
-              className="inline-flex items-center gap-1 rounded-lg bg-lime-500 px-2.5 py-2 text-[10px] font-bold text-slate-950 hover:bg-lime-400 transition-colors whitespace-nowrap sm:gap-1.5 sm:px-3.5 sm:text-xs"
+              className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-lime-500 px-2.5 py-2 text-[10px] font-bold text-slate-950 hover:bg-lime-400 transition-colors whitespace-nowrap sm:gap-1.5 sm:px-3.5 sm:text-xs"
             >
               <Swords className="h-4 w-4" />
               Contraataque Ninja
@@ -1995,7 +1995,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           {!hud.waveActive && !endSummary && (
             <button
               onClick={startNextWave}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-2 text-[10px] font-semibold text-white hover:bg-emerald-500 transition-colors whitespace-nowrap font-mono-num sm:gap-1.5 sm:px-3.5 sm:text-xs"
+              className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-2 text-[10px] font-semibold text-white hover:bg-emerald-500 transition-colors whitespace-nowrap font-mono-num sm:gap-1.5 sm:px-3.5 sm:text-xs"
             >
               <Clock className="h-3.5 w-3.5" />
               {currentCoachStep
@@ -2021,7 +2021,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
             <BookOpen className="h-4 w-4" />
             Manual
           </button>
-          <div className="flex items-center rounded-lg border border-slate-700 bg-slate-900 p-0.5 font-mono-num text-xs">
+          <div className="hidden sm:flex items-center rounded-lg border border-slate-700 bg-slate-900 p-0.5 font-mono-num text-xs">
             <button
               type="button"
               onClick={() => setGameSpeed(1)}
@@ -2044,7 +2044,7 @@ export const TowerDefenseCanvas: React.FC<TowerDefenseCanvasProps> = ({
           <button
             onClick={() => setPaused((p) => !p)}
             aria-label={paused ? 'Reanudar' : 'Pausar'}
-            className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-200 hover:bg-slate-800 sm:p-2.5"
+            className="hidden sm:inline-flex rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-200 hover:bg-slate-800 sm:p-2.5"
           >
             {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
           </button>

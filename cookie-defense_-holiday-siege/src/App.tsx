@@ -16,8 +16,8 @@ import {
   submitScoreToDb,
   restoreUserSession,
   loadMatchHistoryFromDb,
-  MatchHistoryEntry,
 } from './utils/apiClient';
+import type { MatchHistoryEntry } from './utils/apiClient';
 import {
   buyElfSkin,
   buyOrToggleEnemyCosmetic,

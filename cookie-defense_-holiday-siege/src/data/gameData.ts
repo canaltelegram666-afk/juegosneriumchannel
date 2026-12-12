@@ -16,6 +16,10 @@ import type {
   WeeklyEventDef,
   WorldDef,
 } from '../types/game';
+import gingerbreadCookieImage from '../assets/images/cookie_gingerbread_icon_1797085916097.jpg';
+import mintCookieImage from '../assets/images/cookie_mint_icon_1797085915459.jpg';
+import chocolateCookieImage from '../assets/images/cookie_chocolate_icon_1797085916688.jpg';
+import goldenCookieImage from '../assets/images/cookie_golden_icon_1797085917625.jpg';
 
 export const LOGICAL_WIDTH = 800;
 export const LOGICAL_HEIGHT = 450;
@@ -157,7 +161,7 @@ export const ACTIVE_COOKIES: ActiveCookieDef[] = [
     color: '#d97706',
     glowColor: 'rgba(245, 158, 11, 0.35)',
     borderColor: '#fbbf24',
-    imagePath: '/src/assets/images/cookie_gingerbread_icon_1797085916097.jpg',
+    imagePath: gingerbreadCookieImage,
     hotkey: '1',
   },
   {
@@ -170,7 +174,7 @@ export const ACTIVE_COOKIES: ActiveCookieDef[] = [
     color: '#06b6d4',
     glowColor: 'rgba(34, 211, 238, 0.35)',
     borderColor: '#38bdf8',
-    imagePath: '/src/assets/images/cookie_mint_icon_1797085915459.jpg',
+    imagePath: mintCookieImage,
     hotkey: '2',
   },
   {
@@ -183,7 +187,7 @@ export const ACTIVE_COOKIES: ActiveCookieDef[] = [
     color: '#7c3aed',
     glowColor: 'rgba(168, 85, 247, 0.35)',
     borderColor: '#c084fc',
-    imagePath: '/src/assets/images/cookie_chocolate_icon_1797085916688.jpg',
+    imagePath: chocolateCookieImage,
     hotkey: '3',
   },
   {
@@ -196,7 +200,7 @@ export const ACTIVE_COOKIES: ActiveCookieDef[] = [
     color: '#eab308',
     glowColor: 'rgba(250, 204, 21, 0.42)',
     borderColor: '#fde047',
-    imagePath: '/src/assets/images/cookie_golden_icon_1797085917625.jpg',
+    imagePath: goldenCookieImage,
     hotkey: '4',
   },
 ];

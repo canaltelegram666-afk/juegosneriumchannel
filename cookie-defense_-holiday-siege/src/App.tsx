@@ -15,6 +15,8 @@ import {
   saveProfileToDb,
   submitScoreToDb,
   restoreUserSession,
+  loadMatchHistoryFromDb,
+  MatchHistoryEntry,
 } from './utils/apiClient';
 import {
   buyElfSkin,
@@ -68,6 +70,9 @@ export default function App() {
   const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
   const [signedInUser, setSignedInUser] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [matchHistory, setMatchHistory] = useState<MatchHistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoadedFor, setHistoryLoadedFor] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<HubTab>('campaign');
   const [activeMatch, setActiveMatch] = useState<{ mode: GameMode; levelNumber: number } | null>(null);
@@ -123,6 +128,23 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    if (activeTab !== 'profile' || !signedInUser || historyLoadedFor === signedInUser) return;
+    let cancelled = false;
+    setHistoryLoading(true);
+    loadMatchHistoryFromDb()
+      .then((matches) => {
+        if (!cancelled) {
+          setMatchHistory(matches);
+          setHistoryLoadedFor(signedInUser);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [activeTab, signedInUser, historyLoadedFor]);
+
   const persistProfile = useCallback(
     (next: PlayerProfile) => {
       saveProfile(next);
@@ -162,6 +184,8 @@ export default function App() {
     clearMemorySession();
     setSignedInUser(null);
     setSyncError(null);
+    setMatchHistory([]);
+    setHistoryLoadedFor(null);
     setProfile(loadProfile());
   };
 
@@ -514,6 +538,8 @@ export default function App() {
               signedInUser={signedInUser}
               onSaveIdentity={handleSaveProfileIdentity}
               onEquipBadge={handleEquipBadge}
+              matchHistory={matchHistory}
+              historyLoading={historyLoading}
             />
           )}
           </main>

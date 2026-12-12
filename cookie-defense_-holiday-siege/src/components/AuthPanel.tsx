@@ -9,7 +9,7 @@ import {
 interface AuthPanelProps {
   signedInUser: string | null;
   syncError: string | null;
-  onAuthenticated: (profile: PlayerProfile, username: string) => void;
+  onAuthenticated: (profile: PlayerProfile, username: string, created?: boolean) => void;
   onSignOut: () => void;
 }
 
@@ -35,7 +35,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           ? await loginWithPasswordApi(username, password)
           : await registerWithPasswordApi(username, password);
       setPassword('');
-      onAuthenticated(res.profile, res.username);
+      onAuthenticated(res.profile, res.username, authMode === 'register');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error de autenticación.');
     } finally {

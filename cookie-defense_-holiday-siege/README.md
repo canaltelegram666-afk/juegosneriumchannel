@@ -1,60 +1,46 @@
-# Cookie Defense: Holiday Siege — NERIUM
+# Cookie Defense — NERIUM
 
-Versión web con alojamiento y API en **Netlify** y cuentas/progreso en **Neon PostgreSQL**. Firebase y Cloudflare no forman parte del despliegue.
+## Arquitectura vigente
 
-## Arquitectura
+- **Frontend:** React + Vite, compilado y publicado en GitHub Pages.
+- **Dirección pública:** `https://canaltelegram666-afk.github.io/nerium-games-public/cookie-defense/`
+- **API:** Cloudflare Worker `cookie-defense-api` en `https://cookie-defense-api.canaltelegram666.workers.dev`.
+- **Base de datos:** Neon PostgreSQL.
+- **Autenticación:** nombre de usuario y contraseña; la API emite sesiones Bearer firmadas. El navegador no recibe la cadena de conexión de Neon.
 
-- **GitHub:** repositorio y origen de los despliegues automáticos.
-- **Netlify Free:** sirve los archivos estáticos de Vite y ejecuta la función segura de API bajo el mismo dominio.
-- **Neon PostgreSQL:** almacena usuarios, hashes de contraseñas, perfiles, progreso y clasificaciones.
-- **Autenticación del juego:** nombre de usuario y contraseña, sin exigir correo electrónico. Las contraseñas se derivan con scrypt y nunca se guardan en texto legible.
-- **Sesión:** cookie HttpOnly, Secure y SameSite=Lax, firmada con SESSION_SECRET.
+El frontend llama a la API mediante `src/utils/apiClient.ts`. El Worker activo se mantiene en `cloudflare/cookie-defense-api/src/index.js`, con su configuración en `cloudflare/cookie-defense-api/wrangler.jsonc`.
 
-No se envía DATABASE_URL al navegador. Solo la función de Netlify puede conectarse a Neon. El rol cookie_defense_app tiene permisos de lectura, alta y actualización limitados a las tablas del juego; las políticas RLS no permiten acceso anónimo.
+## Secretos del Worker
 
-## Despliegue inicial
+Configurados directamente en Cloudflare:
+- `DATABASE_URL`
+- `SESSION_SECRET`
+- `SESSION_SECRET_V2`
 
-1. En Netlify, importa el repositorio canaltelegram666-afk/juegosneriumchannel.
-2. Configura el directorio base como cookie-defense_-holiday-siege.
-3. Netlify leerá netlify.toml, ejecutará npm run build y publicará dist/ junto con netlify/functions/api.mts.
-4. En la configuración del sitio → Environment variables, añade:
-   - DATABASE_URL: cadena de conexión de Neon para la base cookie_defense. Usa el endpoint pooled y el rol cookie_defense_app. No la añadas al repositorio ni a variables VITE_.
-   - SESSION_SECRET: secreto aleatorio de al menos 32 caracteres. No lo compartas ni lo guardes en el código.
-5. Activa los despliegues automáticos desde la rama main.
+No se deben guardar estos valores en GitHub, en archivos `.env` ni en variables `VITE_*`.
 
-La función expone /api/auth/register, /api/auth/login, /api/auth/logout, /api/profile, /api/leaderboard y /api/health.
+## Desarrollo y validación
 
-## Neon
+Frontend:
 
-Proyecto: COOKIE-DEFENSE-HOLIDAY-SIEGE (divine-waterfall-23656605)
+```bash
+npm install
+npm run lint
+npm run build
+```
 
-- Región: aws-eu-west-2
-- Rama: main (br-rough-lab-bj9ai98q)
-- Base de datos: cookie_defense
-- Tablas principales: users, game_profiles, leaderboard_scores
-- Los usuarios nuevos se guardan con uid = local:<username> y un hash scrypt en users.password_hash.
+API:
 
-La base actual no contiene cuentas de jugadores; por eso esta transición no necesita migrar usuarios existentes. El juego conserva sus perfiles, monedas, niveles, mejoras y clasificaciones.
+```bash
+cd cloudflare/cookie-defense-api
+npm install
+npm run build
+```
 
-## Cuenta y recuperación
+`npm run build` valida el empaquetado del Worker con Wrangler sin publicarlo. Para un despliegue intencionado, utilizar `npm run deploy` desde esa misma carpeta, con Wrangler autenticado en la cuenta de producción.
 
-El registro no solicita correo electrónico. Por tanto, no hay recuperación automática por email; si alguien pierde su contraseña, será necesario establecer un proceso de recuperación administrativo antes de producción.
+## Publicación
 
-El inicio con Google se retira junto con Firebase. El acceso disponible en esta versión es usuario y contraseña.
+El workflow del repositorio público `nerium-games-public` obtiene esta fuente desde `main`, compila Cookie Defense y publica el resultado en GitHub Pages. El Worker API se despliega de forma independiente en Cloudflare. Neon conserva cuentas, perfiles, puntuaciones e historial.
 
-## Desarrollo
-
-- Instala dependencias con npm install.
-- Inicia el servidor de desarrollo de Vite con npm run dev.
-
-Variables locales en .env:
-- DATABASE_URL
-- SESSION_SECRET
-
-No uses credenciales reales en archivos versionados.
-
-## Actualizaciones
-
-Netlify publica automáticamente los cambios integrados en main. GitHub Actions ejecuta además la comprobación de TypeScript y la compilación en cada Pull Request y actualización de la rama principal.
-
-El resto de los juegos se migrará por separado, conservando su propio proyecto/base de datos Neon y comprobando cada juego antes de pasar al siguiente.
+No hay un segundo backend local para este juego: la API vigente es el Worker de Cloudflare.

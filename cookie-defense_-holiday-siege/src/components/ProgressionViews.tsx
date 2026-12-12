@@ -1367,7 +1367,7 @@ export const ProfileView: React.FC<{
       </section>
 
       {/* Unlockable Badges & Titles */}
-      <section className="rounded-2xl border border-white/10 bg-[#10202d] p-6">
+      <section className={profilePanel === 'achievements' ? "rounded-2xl border border-white/10 bg-[#10202d] p-6" : "hidden"}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
@@ -1457,6 +1457,33 @@ export const ProfileView: React.FC<{
           <div className="mt-1 font-mono-num text-2xl font-bold text-emerald-400">
             {Object.values(profile.levelStars || {}).reduce((acc, s) => acc + s, 0)}/150 ★
           </div>
+        </div>
+      </section>
+      </section>
+      <section className={profilePanel === 'history' ? "space-y-5" : "hidden"}>
+        <div className="grid gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-amber-400/20 bg-[#10202d] p-4"><p className="text-xs text-slate-400">Mejor puntuación</p><p className="mt-1 text-2xl font-bold text-amber-300 font-mono-num">{bestScore.toLocaleString()}</p></div>
+          <div className="rounded-xl border border-sky-400/20 bg-[#10202d] p-4"><p className="text-xs text-slate-400">Media reciente</p><p className="mt-1 text-2xl font-bold text-sky-300 font-mono-num">{averageScore.toLocaleString()}</p></div>
+          <div className="rounded-xl border border-emerald-400/20 bg-[#10202d] p-4"><p className="text-xs text-slate-400">Mejor oleada</p><p className="mt-1 text-2xl font-bold text-emerald-300 font-mono-num">{bestWave}</p></div>
+          <div className="rounded-xl border border-white/10 bg-[#10202d] p-4"><p className="text-xs text-slate-400">Registros guardados</p><p className="mt-1 text-2xl font-bold text-white font-mono-num">{matchHistory.length}</p></div>
+        </div>
+        <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#10202d]">
+          <div className="border-b border-white/10 px-4 py-4"><h3 className="font-display text-lg font-bold text-white">Partidas recientes</h3><p className="mt-1 text-xs text-slate-400">Últimas puntuaciones registradas en tu cuenta.</p></div>
+          {historyLoading ? (
+            <div className="p-8 text-center text-sm text-slate-400">Cargando tu historial…</div>
+          ) : matchHistory.length ? (
+            <div className="divide-y divide-white/5">
+              {matchHistory.map((match) => (
+                <div key={match.id} className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[1.2fr_1fr_auto]">
+                  <div className="min-w-0"><p className="truncate text-sm font-semibold text-white">{match.modeLabel}</p><p className="mt-1 text-[11px] text-slate-400">{new Date(match.playedAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}</p></div>
+                  <span className="text-xs text-slate-300">Oleada {match.wave}</span>
+                  <span className="font-mono-num text-sm font-bold text-amber-300">{match.score.toLocaleString()} pts</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-8 text-center"><div className="text-3xl">🎮</div><p className="mt-2 text-sm font-semibold text-white">Todavía no hay puntuaciones</p><p className="mt-1 text-xs text-slate-400">Cuando completes partidas y consigas puntos, aparecerán aquí.</p></div>
+          )}
         </div>
       </section>
     </div>

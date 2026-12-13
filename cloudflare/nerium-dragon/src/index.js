@@ -181,6 +181,37 @@ function utcWeekStartKey(date=new Date()) {
  const daysSinceMonday=(date.getUTCDay()+6)%7;
  return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()-daysSinceMonday)).toISOString().slice(0,10);
 }
+function isUtcDateKey(value) {
+ return typeof value==="string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value);
+}
+function advanceDragonStreak(state,todayUtc) {
+ const lastDate=String(state?.lastActiveDate||"");
+ const baseStreak=Math.max(1,Math.floor(Number(state?.streak)||1));
+ const baseCycle=Math.max(1,Math.min(7,Math.floor(Number(state?.streakCycleDay)||1)));
+ if(!isUtcDateKey(lastDate))return {...state,streak:baseStreak,streakCycleDay:baseCycle,lastActiveDate:todayUtc};
+ if(lastDate===todayUtc)return state;
+ const previousTime=Date.parse(lastDate+"T00:00:00.000Z");
+ const todayTime=Date.parse(todayUtc+"T00:00:00.000Z");
+ const diffDays=Math.round((todayTime-previousTime)/86400000);
+ if(!Number.isFinite(diffDays)||diffDays<=0)return state;
+ let nextStreak=baseStreak,nextCycle=baseCycle;
+ if(diffDays===1){
+  nextStreak+=1;
+  nextCycle=baseCycle>=7?1:baseCycle+1;
+ }else{
+  const dailyActions=state.dailyActions&&typeof state.dailyActions==="object"&&!Array.isArray(state.dailyActions)?Object.values(state.dailyActions):[];
+  const activityDates=[state.streakRewardClaimedDate,state.dailyMissions?.date,...dailyActions].filter(isUtcDateKey).filter(date=>date>lastDate&&date<=todayUtc).sort();
+  if(diffDays===2&&activityDates.length){
+   // Recover the two-day gap left by the remote-profile merge bug when saved activity proves a later play date.
+   nextStreak+=2;
+   nextCycle=((baseCycle-1+2)%7)+1;
+  }else{
+   nextStreak=1;
+   nextCycle=1;
+  }
+ }
+ return {...state,streak:nextStreak,streakCycleDay:nextCycle,lastActiveDate:todayUtc};
+}
 async function resetDragonWeeklyPoints(env,weekStartUtc) {
  await Promise.all([
   sql(env).query("UPDATE community.dragon_game_states SET state=jsonb_set(jsonb_set(state,'{weeklyPoints}','0'::jsonb,true),'{weeklyWindowUtcStart}',to_jsonb($1::text),true),updated_at=now() WHERE COALESCE(state->>'weeklyWindowUtcStart','') <> $1",[weekStartUtc]),
@@ -298,8 +329,10 @@ async function game(request,env){
     const storedWeek=String(state.weeklyWindowUtcStart||"");
     if(storedWeek!==weekStartUtc){
      state={...state,weeklyPoints:storedWeek?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
-     await sql(env).query("UPDATE community.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1",[id,JSON.stringify(state)]);
     }
+    const todayUtc=new Date().toISOString().slice(0,10);
+    state=advanceDragonStreak(state,todayUtc);
+    await sql(env).query("UPDATE community.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1",[id,JSON.stringify(state)]);
    }
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
    return json({ok:true,user,account:publicAccount(account),state,updatedAt:saved[0]?.updated_at||null});
@@ -310,6 +343,21 @@ async function game(request,env){
    const clean={...input};
    const previousRows=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    const previousState=previousRows[0]?.state||{};
+   const previousLastActiveDate=String(previousState.lastActiveDate||"");
+   const incomingLastActiveDate=String(clean.lastActiveDate||"");
+   if(isUtcDateKey(previousLastActiveDate)){
+    if(!isUtcDateKey(incomingLastActiveDate)||incomingLastActiveDate<previousLastActiveDate){
+     for(const key of ["streak","streakCycleDay","lastActiveDate","streakRewardClaimedDate"]){
+      if(previousState[key]!==undefined)clean[key]=previousState[key];
+     }
+    }else if(incomingLastActiveDate===previousLastActiveDate){
+     clean.streak=previousState.streak??clean.streak;
+     clean.streakCycleDay=previousState.streakCycleDay??clean.streakCycleDay;
+     if(previousState.streakRewardClaimedDate&&(!clean.streakRewardClaimedDate||clean.streakRewardClaimedDate<previousState.streakRewardClaimedDate)){
+      clean.streakRewardClaimedDate=previousState.streakRewardClaimedDate;
+     }
+    }
+   }
    const previousMinigames=previousState.minigames&&typeof previousState.minigames==="object"&&!Array.isArray(previousState.minigames)?previousState.minigames:{};
    const incomingMinigames=clean.minigames&&typeof clean.minigames==="object"&&!Array.isArray(clean.minigames)?clean.minigames:{};
    for(const key of ["quiz","food","memory","reflex"]){

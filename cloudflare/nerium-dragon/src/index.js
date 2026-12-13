@@ -182,7 +182,7 @@ function utcWeekStartKey(date=new Date()) {
  return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()-daysSinceMonday)).toISOString().slice(0,10);
 }
 function isUtcDateKey(value) {
- return typeof value==="string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value);
+ return typeof value==="string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 function advanceDragonStreak(state,todayUtc) {
  const lastDate=String(state?.lastActiveDate||"");

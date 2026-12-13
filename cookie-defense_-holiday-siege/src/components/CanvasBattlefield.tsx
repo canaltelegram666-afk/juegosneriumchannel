@@ -490,7 +490,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
       uid: `l_${sim.uidSeq++}`,
       x: removed.x,
       y: removed.y - 12,
-      text: `+${refund}🪙`,
+      text: `+${refund.toLocaleString('es-ES')}`,
       color: '#fbbf24',
       life: 0,
       maxLife: 0.85,
@@ -624,7 +624,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
               sim.wave += 1;
               sim.waveState = 'prep';
               sim.prepTimer = 4.5;
-              sim.waveBanner = `✅ Oleada superada · Próxima en 5s (+${waveBonus}🪙)`;
+              sim.waveBanner = `✅ Oleada superada · Próxima en 5s (+${waveBonus.toLocaleString('es-ES')} monedas)`;
             }
           }
         }
@@ -722,7 +722,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
               uid: `l_${sim.uidSeq++}`,
               x: c.x,
               y: c.y - 8,
-              text: `+${c.value}🪙`,
+              text: `+${c.value.toLocaleString('es-ES')}`,
               color: '#fbbf24',
               life: 0,
               maxLife: 0.75,
@@ -1322,7 +1322,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
           uid: `l_${sim.uidSeq++}`,
           x: c.x,
           y: c.y - 8,
-          text: `+${c.value}🪙`,
+          text: `+${c.value.toLocaleString('es-ES')}`,
           color: '#fbbf24',
           life: 0,
           maxLife: 0.75,

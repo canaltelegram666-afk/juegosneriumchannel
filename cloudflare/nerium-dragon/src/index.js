@@ -325,14 +325,20 @@ async function game(request,env){
    const saved=await sql(env).query("SELECT state,updated_at FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    let state=saved[0]?.state||null;
    if(state){
+    let stateChanged=false;
     const weekStartUtc=utcWeekStartKey();
     const storedWeek=String(state.weeklyWindowUtcStart||"");
     if(storedWeek!==weekStartUtc){
      state={...state,weeklyPoints:storedWeek?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
+     stateChanged=true;
     }
     const todayUtc=new Date().toISOString().slice(0,10);
-    state=advanceDragonStreak(state,todayUtc);
-    await sql(env).query("UPDATE community.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1",[id,JSON.stringify(state)]);
+    const advancedState=advanceDragonStreak(state,todayUtc);
+    if(advancedState!==state){
+     state=advancedState;
+     stateChanged=true;
+    }
+    if(stateChanged)await sql(env).query("UPDATE community.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1",[id,JSON.stringify(state)]);
    }
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
    return json({ok:true,user,account:publicAccount(account),state,updatedAt:saved[0]?.updated_at||null});

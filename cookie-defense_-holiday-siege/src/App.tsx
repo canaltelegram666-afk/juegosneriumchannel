@@ -394,7 +394,7 @@ export function App() {
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="flex items-center gap-1 rounded-xl border border-amber-400/25 bg-amber-500/15 px-2 py-1 text-[11px] font-extrabold text-amber-300 tabular-nums" aria-label={`${profile.chocolateCoins} monedas`}>
-                  {profile.chocolateCoins}
+                  {profile.chocolateCoins.toLocaleString('es-ES')}
                   <Coins className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </span>
                 <span className="rounded-xl border border-cyan-400/25 bg-cyan-500/15 px-2 py-1 text-[11px] font-extrabold text-cyan-200 tabular-nums">

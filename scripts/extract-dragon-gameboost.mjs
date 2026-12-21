@@ -159,7 +159,7 @@ arenaSource = replaceExact(
 arenaSource = replaceExact(
   arenaSource,
   'const count = Math.min(20, 12 + Math.floor((level - 1) / 2) * 4);',
-  'const count = Math.min(16, 12 + Math.floor((level - 1) / 3) * 2);',
+  'const count = 9;',
   1,
   'rune panel size'
 );
@@ -236,7 +236,7 @@ arenaSource = replaceExact(
 arenaSource = replaceExact(
   arenaSource,
   'className="flex min-h-[54px] items-center justify-center rounded-xl border border-[#472028] bg-[#211116] text-2xl font-bold text-white transition-transform hover:border-[#E62E3D] hover:bg-[#32151D] active:scale-95"',
-  "                     className={`flex min-h-[54px] items-center justify-center rounded-xl border text-2xl font-bold transition-transform ${reflexFoundPositions.includes(idx) ? 'border-[#34D399] bg-[#064E3B] text-[#D1FAE5] cursor-default' : 'border-[#472028] bg-[#211116] text-white hover:border-[#E62E3D] hover:bg-[#32151D] active:scale-95'}`}",
+  "                     className={`flex min-h-[68px] items-center justify-center rounded-xl border text-4xl font-bold transition-transform ${reflexFoundPositions.includes(idx) ? 'border-[#34D399] bg-[#064E3B] text-[#D1FAE5] cursor-default' : 'border-[#472028] bg-[#211116] text-white hover:border-[#E62E3D] hover:bg-[#32151D] active:scale-95'}`}",
   1,
   'rune found button style'
 );
@@ -1367,3 +1367,4 @@ leaderboardSource = replaceExact(leaderboardSource, '              disabled={saf
 writeFileSync(leaderboardFile, leaderboardSource);
 
 console.log('[NERIUM] Weekly Dragon duel ledger panel installed.');
+

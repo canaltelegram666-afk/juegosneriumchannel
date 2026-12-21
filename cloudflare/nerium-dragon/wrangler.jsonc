@@ -10,7 +10,7 @@
   "workers_dev": true,
   "triggers": {
     "crons": [
-      "0 0 * * 1"
+      "0 0 * * MON"
     ]
   },
   "vars": {

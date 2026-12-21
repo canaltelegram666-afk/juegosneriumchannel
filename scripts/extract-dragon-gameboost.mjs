@@ -435,7 +435,7 @@ appSource = replaceExact(
 appSource = replaceExact(
   appSource,
   '                      <button\n                        type="button"\n                        onClick={() => setActiveGame(gameId)}\n                        className="rounded-lg bg-[#E62E3D] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#F43F5E]"\n                      >\n                        {isSelected ? \'En juego\' : \'Jugar\'}',
-  "                      <button\n                        type=\"button\"\n                        disabled={isLocked}\n                        onClick={() => setActiveGame(gameId)}\n                        className={isLocked ? 'rounded-lg bg-[#2D2225] px-3.5 py-1.5 text-xs font-bold text-[#9A8C90] cursor-not-allowed' : 'rounded-lg bg-[#E62E3D] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#F43F5E]'}\n                      >\n                        {isLocked ? '🔒 Completado' : isSelected ? 'En juego' : 'Jugar'}",
+  "                      <button\n                        type=\"button\"\n                        disabled={isLocked}\n                        onClick={() => setActiveGame(gameId)}\n                        className={isLocked ? 'rounded-lg bg-[#2D2225] px-3.5 py-1.5 text-xs font-bold text-[#9A8C90] cursor-not-allowed' : 'rounded-lg bg-[#E62E3D] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#F43F5E]'}\n                      >\n                        {isLocked ? <><img className='inline h-4 w-4' alt='' src={import.meta.env.BASE_URL+'iconos/1f512.svg'}/> Completado</> : isSelected ? 'En juego' : 'Jugar'}",
   1,
   'disable completed daily minigame button'
 );
@@ -1090,8 +1090,8 @@ const readyNew = [
 '            </p>',
 '            <div className="mt-4 rounded-xl border border-[#5B3820] bg-[#21150F] p-3 text-left">',
 '              <h3 className="text-xs font-bold uppercase tracking-wide text-[#FDE68A]">Reglas y puntuación del duelo</h3>',
-'              <p className="mt-2 text-xs leading-relaxed text-[#F5E7D5]"><strong className="text-[#34D399]">🏆 Victoria:</strong> tú ganas +85 XP y el 2 % de los XP actuales del rival; el rival pierde 15 XP.</p>',
-'              <p className="mt-2 text-xs leading-relaxed text-[#F5E7D5]"><strong className="text-[#F87171]">💀 Derrota:</strong> tú pierdes 15 XP; el rival gana +85 XP y el 2 % de tus XP actuales.</p>',
+'              <p className="mt-2 text-xs leading-relaxed text-[#F5E7D5]"><strong className="text-[#34D399]"><img className="inline h-5 w-5" alt="" src={import.meta.env.BASE_URL+"iconos/1f3c6.svg"}/> Victoria:</strong> tú ganas +85 XP y el 2 % de los XP actuales del rival; el rival pierde 15 XP.</p>',
+'              <p className="mt-2 text-xs leading-relaxed text-[#F5E7D5]"><strong className="text-[#F87171]"><img className="inline h-5 w-5" alt="" src={import.meta.env.BASE_URL+"iconos/1f480.svg"}/> Derrota:</strong> tú pierdes 15 XP; el rival gana +85 XP y el 2 % de tus XP actuales.</p>',
 '              <p className="mt-2 text-[11px] text-[#C8B7BA]">El 2 % se calcula sobre los puntos del jugador que pierde. Nadie puede bajar de 0 XP; si tiene menos de 15, solo pierde lo que le quede.</p>',
 '            </div>',
 '            <button',

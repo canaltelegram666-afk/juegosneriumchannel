@@ -1,3 +1,4 @@
+import {GameIcon} from './GameIcon';
 import React, { useState } from 'react';
 import { Check, Lock, Sparkles, Zap } from 'lucide-react';
 import {
@@ -220,7 +221,7 @@ export const UpgradesHubView: React.FC<UpgradesProps> = ({
                         : 'border border-white/10 bg-slate-950/60 text-slate-500'
                     }`}
                   >
-                    {nextCost === null ? 'Máx ★' : `${nextCost} XP`}
+                    {nextCost === null ? <>Máx <GameIcon code="2b50"/></> : `${nextCost} XP`}
                   </button>
                 </div>
               </div>
@@ -325,3 +326,4 @@ export const UpgradesHubView: React.FC<UpgradesProps> = ({
     </div>
   );
 };
+

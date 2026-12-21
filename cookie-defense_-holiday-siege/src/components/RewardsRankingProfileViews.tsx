@@ -1,3 +1,4 @@
+import {GameIcon} from './GameIcon';
 import React, { useMemo, useState } from 'react';
 import {
   Award,
@@ -80,7 +81,7 @@ export const RewardsHubView: React.FC<RewardsProps> = ({
                 : 'bg-orange-400 text-slate-950'
             }`}
           >
-            {profile.streakClaimedToday ? 'Reclamado ✅' : 'Reclamar hoy'}
+            {profile.streakClaimedToday ? <> Reclamado <GameIcon code="2705"/></> : 'Reclamar hoy'}
           </button>
         </div>
 
@@ -139,7 +140,7 @@ export const RewardsHubView: React.FC<RewardsProps> = ({
                       : 'border border-white/10 bg-slate-950/60 text-slate-400'
                   }`}
                 >
-                  {ch.claimed ? 'Listo ✅' : ready ? 'Cobrar' : `${ch.progress}/${ch.target}`}
+                  {ch.claimed ? <> Listo <GameIcon code="2705"/></> : ready ? 'Cobrar' : `${ch.progress}/${ch.target}`}
                 </button>
               </div>
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-950">
@@ -224,7 +225,7 @@ export const RankingHubView: React.FC<RankingProps> = ({
         className={`${sizeClass} grid place-items-center rounded-full border-2 border-white/20 text-lg`}
         style={{ backgroundColor: av.bg }}
       >
-        {av.emoji}
+        <GameIcon code={av.emoji} label={av.label}/>
       </div>
     );
   };
@@ -278,7 +279,7 @@ export const RankingHubView: React.FC<RankingProps> = ({
       {podium.length > 0 ? (
         <div className="grid grid-cols-3 gap-2">
           {podium.map((entry, idx) => {
-            const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉';
+            const medal = idx === 0 ? <GameIcon code="1f947"/> : idx === 1 ? <GameIcon code="1f948"/> : <GameIcon code="1f949"/>;
             const border =
               idx === 0
                 ? 'border-amber-400/60 bg-gradient-to-b from-amber-500/20 to-[#0d1f30]'
@@ -424,7 +425,7 @@ export const ProfileHubView: React.FC<ProfileProps> = ({
         <div className="grid grid-cols-2 gap-2.5">
           {[
             { label: 'Puntuación Total', val: profile.totalPoints.toLocaleString('es-ES'), accent: 'text-amber-300' },
-            { label: 'Estrellas Campaña', val: `${totalStars} ★`, accent: 'text-yellow-300' },
+            { label: 'Estrellas Campaña', val: <>{totalStars} <GameIcon code="2b50"/></>, accent: 'text-yellow-300' },
             { label: 'Partidas Jugadas', val: `${Math.max(profile.totalMatchesPlayed, matches.length)}`, accent: 'text-cyan-300' },
             { label: 'Contraataques Ninja', val: `${profile.counterattackWins}`, accent: 'text-emerald-300' },
             { label: 'Mejor Marca', val: bestMatchScore.toLocaleString('es-ES'), accent: 'text-pink-300' },
@@ -566,7 +567,7 @@ export const ProfileHubView: React.FC<ProfileProps> = ({
                       active ? 'border-amber-400 bg-amber-500/20' : 'border-white/10 bg-slate-950/50'
                     }`}
                   >
-                    <span className="text-xl">{av.emoji}</span>
+                    <span className="text-xl"><GameIcon code={av.emoji} label={av.label}/></span>
                     <span className="mt-0.5 text-[9px] text-slate-300 truncate w-full text-center">
                       {av.label}
                     </span>
@@ -589,3 +590,4 @@ export const ProfileHubView: React.FC<ProfileProps> = ({
     </div>
   );
 };
+

@@ -1,3 +1,4 @@
+import {GameIcon} from './GameIcon';
 import React, { useState } from 'react';
 import { Calendar, Flame, GraduationCap, Infinity as InfinityIcon, Lock, Play, Star, Trophy } from 'lucide-react';
 import {
@@ -110,7 +111,7 @@ export const PlayHubView: React.FC<Props> = ({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[11px] font-bold text-emerald-300">
-                  Campaña Navideña · {totalStars} ★ conseguidas
+                  Campaña Navideña · {totalStars} <GameIcon code="2b50"/> conseguidas
                 </p>
                 <h2 className="font-display mt-0.5 text-lg font-bold text-white truncate">
                   Nivel {profile.highestCampaignLevel} · {WORLDS[Math.min(4, Math.floor((profile.highestCampaignLevel - 1) / 10))].name}
@@ -189,7 +190,7 @@ export const PlayHubView: React.FC<Props> = ({
                     }`}
                   >
                     <span className="text-sm font-extrabold tabular-nums">
-                      {unlocked ? lv : '🔒'}
+                      {unlocked ? lv : <GameIcon code="1f512"/>}
                     </span>
                     <div className="mt-1 flex gap-0.5">
                       {[1, 2, 3].map((s) => (
@@ -229,8 +230,8 @@ export const PlayHubView: React.FC<Props> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-extrabold">
-                      <span>Cofre {chest.req} ★</span>
-                      <span>{claimed ? '✅' : ready ? '🎁' : `${totalStars}/${chest.req}`}</span>
+                      <span>Cofre {chest.req} <GameIcon code="2b50"/></span>
+                      <span>{claimed ? <GameIcon code="2705"/> : ready ? <GameIcon code="1f381"/> : `${totalStars}/${chest.req}`}</span>
                     </div>
                     <div className="mt-0.5 text-[10px]">{chest.reward}</div>
                   </button>
@@ -256,7 +257,7 @@ export const PlayHubView: React.FC<Props> = ({
               </div>
             </div>
             <span className="text-xs font-bold text-amber-300">
-              {dailyDone ? 'Completado ✅' : '+220 monedas'}
+              {dailyDone ? <> Completado <GameIcon code="2705"/></> : '+220 monedas'}
             </span>
           </div>
 
@@ -384,3 +385,4 @@ export const PlayHubView: React.FC<Props> = ({
     </div>
   );
 };
+

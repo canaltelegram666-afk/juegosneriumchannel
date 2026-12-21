@@ -752,9 +752,9 @@ const cleanMergedMinigames = [
 finalAppSource = replaceExact(finalAppSource, oldMergedMinigames, cleanMergedMinigames, 1, 'clear old Contrarreloj counters when loading account state');
 finalAppSource = replaceExact(finalAppSource, '      duelsWonToday: 0,\n      actionsDoneToday: 0,', '      duelsWonToday: 0,\n      duelsPlayedToday: 0,\n      actionsDoneToday: 0,', 1, 'initialize daily duel counter');
 finalAppSource = replaceExact(finalAppSource, 'date: today, minigamesWonToday: 0, duelsWonToday: 0, actionsDoneToday: 0, maxComboToday: 0, claimedIds: []', 'date: today, minigamesWonToday: 0, duelsWonToday: 0, duelsPlayedToday: 0, actionsDoneToday: 0, maxComboToday: 0, claimedIds: []', 1, 'reset daily duel counter at UTC day boundary');
-finalAppSource = replaceExact(finalAppSource, "  const handleDuelFinished = (rival: RivalPlayer, won: boolean, xpEarned: number) => {\n    spawnPopup", "  const handleDuelFinished = (rival: RivalPlayer, won: boolean, xpEarned: number) => {\n    if ((state.dailyMissions.duelsPlayedToday ?? 0) >= 5) {\n      setDuelRival(null);\n      showToast('Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.');\n      return;\n    }\n    spawnPopup", 1, 'enforce daily duel limit when a duel finishes');
+finalAppSource = replaceExact(finalAppSource, "  const handleDuelFinished = (rival: RivalPlayer, won: boolean, xpEarned: number) => {\n    spawnPopup", "  const handleDuelFinished = (rival: RivalPlayer, won: boolean, xpEarned: number) => {\n    if ((state.dailyMissions.duelsPlayedToday ?? 0) >= duelLimit) {\n      setDuelRival(null);\n      showToast('Has agotado tus duelos de hoy. Puedes ganar otro en el tragamonedas.');\n      return;\n    }\n    spawnPopup", 1, 'enforce daily duel limit when a duel finishes');
 finalAppSource = replaceExact(finalAppSource, '          ...prev.dailyMissions,\n          duelsWonToday:', '          ...prev.dailyMissions,\n          duelsPlayedToday: (prev.dailyMissions.duelsPlayedToday ?? 0) + 1,\n          duelsWonToday:', 1, 'count every completed duel toward daily limit');
-finalAppSource = replaceExact(finalAppSource, '              onChallengeRival={(rival) => setDuelRival(rival)}\n            />', '              onChallengeRival={(rival) => {\n                if ((state.dailyMissions.duelsPlayedToday ?? 0) >= 5) {\n                  showToast("Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.");\n                  return;\n                }\n                setDuelRival(rival);\n              }}\n            />\n            <p className="mt-2 text-center text-xs text-[#B89FA4]">Duelos de hoy: {Math.min(5, state.dailyMissions.duelsPlayedToday ?? 0)}/5 · {(state.dailyMissions.duelsPlayedToday ?? 0) >= 5 ? "Límite diario alcanzado" : `${5 - (state.dailyMissions.duelsPlayedToday ?? 0)} disponibles`}</p>', 1, 'block sixth duel and show daily allowance');
+finalAppSource = replaceExact(finalAppSource, '              onChallengeRival={(rival) => setDuelRival(rival)}\n            />', '              onChallengeRival={(rival) => {\n                if ((state.dailyMissions.duelsPlayedToday ?? 0) >= duelLimit) {\n                  showToast("Has agotado tus duelos de hoy. Puedes ganar otro en el tragamonedas.");\n                  return;\n                }\n                setDuelRival(rival);\n              }}\n            />\n            <p className="mt-2 text-center text-xs text-[#B89FA4]">Duelos de hoy: {Math.min(duelLimit, state.dailyMissions.duelsPlayedToday ?? 0)}/{duelLimit} · {(state.dailyMissions.duelsPlayedToday ?? 0) >= duelLimit ? "Límite diario alcanzado" : `${duelLimit - (state.dailyMissions.duelsPlayedToday ?? 0)} disponibles`}</p>', 1, 'respect daily duel bonuses');
 finalAppSource = replaceExact(finalAppSource, "import { useCallback, useEffect, useMemo, useRef, useState } from 'react';", "import { useCallback, useEffect, useMemo, useRef, useState } from 'react';\nimport { shareNeriumAchievements } from './utils/neriumSync';", 1, 'import community achievement sharing');
 finalAppSource = replaceExact(finalAppSource, '  const [accountSessionReady, setAccountSessionReady] = useState(false);', '  const [accountSessionReady, setAccountSessionReady] = useState(false);\n  const [sharingAchievements, setSharingAchievements] = useState(false);', 1, 'track achievement share request state');
 const oldShareHandler = [
@@ -941,7 +941,7 @@ duelSyncSource += [
   "  const data = await post('/api/game', { game: 'dragon', action: 'record_duel', webSession, rivalUsername, playerWon, duelId });",
   '  if (!data?.ok) {',
   '    const messages: Record<string, string> = {',
-  "      daily_duel_limit_reached: 'Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.',",
+  "      daily_duel_limit_reached: 'Has agotado tus duelos de hoy. Puedes ganar otro en el tragamonedas.',",
   "      rival_not_found: 'No se ha podido localizar la cuenta del rival. Actualiza la clasificación e inténtalo de nuevo.',",
   "      self_duel_not_allowed: 'No puedes desafiarte a ti mismo.',",
   "      duel_id_conflict: 'Este duelo ya fue registrado con otro resultado.',",
@@ -1203,8 +1203,8 @@ const duelHandlerEnd = duelAppSource.indexOf('\n  const handleShareAchievements'
 if (duelHandlerStart < 0 || duelHandlerEnd < 0) throw new Error('Could not locate handleDuelFinished in App.tsx');
 const newDuelHandler = [
   '  const handleDuelFinished = async (rival: RivalPlayer, won: boolean, duelId: string): Promise<DuelSettlement> => {',
-  '    if ((state.dailyMissions.duelsPlayedToday ?? 0) >= 5) {',
-  "      throw new Error('Has alcanzado el límite de 5 duelos diarios. Vuelve mañana.');",
+  '    if ((state.dailyMissions.duelsPlayedToday ?? 0) >= duelLimit) {',
+  "      throw new Error('Has agotado tus duelos de hoy. Puedes ganar otro en el tragamonedas.');",
   '    }',
   '    const settlement = await recordNeriumDuel(rival.username, won, duelId);',
   "    spawnPopup(won ? 'Duelo ganado · +' + settlement.winnerXpAwarded + ' XP' : 'Duelo perdido · -' + settlement.loserXpLost + ' XP', 'duel');",

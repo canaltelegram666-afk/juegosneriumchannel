@@ -1,3 +1,4 @@
+import {GameIcon,WaveText} from './GameIcon';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -308,7 +309,7 @@ export const BattleArena: React.FC<Props> = ({
           </div>
 
           <span className="pointer-events-none rounded-full border border-cyan-300/20 bg-slate-950/75 px-2.5 py-0.5 text-[10px] font-bold text-slate-200 backdrop-blur-sm shadow whitespace-nowrap">
-            {snap.waveBanner}
+            <WaveText text={snap.waveBanner}/>
           </span>
         </div>
 
@@ -435,7 +436,7 @@ export const BattleArena: React.FC<Props> = ({
                   />
                   <span>{SHORT_SKILL_LABELS[sk.id]}</span>
                   <span className="opacity-85">
-                    {cost === null ? '★' : `${rank}/3`}
+                    {cost === null ? <GameIcon code="2b50"/> : `${rank}/3`}
                   </span>
                 </button>
               );
@@ -558,8 +559,8 @@ export const BattleArena: React.FC<Props> = ({
                   <div className="flex items-center gap-1 text-[11px] font-extrabold text-white whitespace-nowrap">
                     <span>{selectedDef.shortName}</span>
                     <span className="text-amber-300">
-                      {'★'.repeat(selectedTower.level)}
-                      {'☆'.repeat(3 - selectedTower.level)}
+                      {Array.from({length:3},(_,i)=><span key={i} style={{opacity:i<selectedTower.level?1:0.25}}><GameIcon code="2b50"/></span>)}
+                      
                     </span>
                   </div>
                   <p className="text-[9px] text-slate-300 truncate max-w-[130px] sm:max-w-[165px]">
@@ -584,7 +585,7 @@ export const BattleArena: React.FC<Props> = ({
                   }`}
                 >
                   <TrendingUp className="h-3 w-3" />
-                  {upgradeCost === null ? 'Máx ★' : `${upgradeCost}`}
+                  {upgradeCost === null ? <> Máx <GameIcon code="2b50"/></> : `${upgradeCost}`}
                 </button>
 
                 <button
@@ -727,3 +728,4 @@ export const BattleArena: React.FC<Props> = ({
     </div>
   );
 };
+

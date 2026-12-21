@@ -212,11 +212,12 @@ function advanceDragonStreak(state,todayUtc) {
  }
  return {...state,streak:nextStreak,streakCycleDay:nextCycle,lastActiveDate:todayUtc};
 }
-async function resetDragonWeeklyPoints(env,weekStartUtc) {
- await Promise.all([
-  sql(env).query("UPDATE community.dragon_game_states SET state=jsonb_set(jsonb_set(state,'{weeklyPoints}','0'::jsonb,true),'{weeklyWindowUtcStart}',to_jsonb($1::text),true),updated_at=now() WHERE COALESCE(state->>'weeklyWindowUtcStart','') <> $1",[weekStartUtc]),
-  sql(env).query("DELETE FROM community.dragon_duel_history WHERE week_start_utc < $1",[weekStartUtc])
- ]);
+async function resetDragonSeason(env,weekStartUtc) {
+ return sql(env).query(`WITH gate AS MATERIALIZED (SELECT 1 WHERE $1::text::date=date_trunc('week',now() AT TIME ZONE 'UTC')::date AND NOT EXISTS (SELECT 1 FROM community.dragon_game_states WHERE state->>'seasonStartUtc'=$1::text)),
+cleared AS (DELETE FROM community.dragon_duel_history WHERE week_start_utc <= $1::text::date AND EXISTS(SELECT FROM gate) RETURNING 1),
+frames AS (UPDATE community.dragon_accounts SET unlocked_rank_frames='[]'::jsonb,equipped_rank_frame='' WHERE EXISTS(SELECT FROM gate) AND (unlocked_rank_frames<>'[]'::jsonb OR equipped_rank_frame<>'') RETURNING 1),
+players AS (UPDATE community.dragon_game_states SET state=replace('{"points":0,"weeklyPoints":0,"groupBonusTotal":0,"streak":0,"streakCycleDay":0,"lastActiveDate":null,"streakRewardClaimedDate":null,"feeds":0,"combo":0,"bestCombo":0,"fury":0,"duelsWon":0,"duelsPlayed":0,"selectedAura":"crimson","selectedFrame":"iron","selectedTitle":"Aprendiz del Nido","unlockedAchievements":[],"unlockedRankFrames":[],"dailyActions":{"checkin":null,"feed":null,"pet":null,"train":null,"gift":null},"lastWheelDate":null,"wheelExtraSpins":0,"wheelNextMultiplier":1,"dailyMissions":{"date":"@week","minigamesWonToday":0,"duelsWonToday":0,"duelsPlayedToday":0,"actionsDoneToday":0,"maxComboToday":0,"claimedIds":[]},"minigames":{"quiz":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"memory":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"reflex":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"food":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null}},"weeklyWindowUtcStart":"@week","seasonStartUtc":"@week"}','@week',$1::text)::jsonb || jsonb_strip_nulls(jsonb_build_object('soundOn',state->'soundOn','musicOn',state->'musicOn','tutorialCompleted',state->'tutorialCompleted')),updated_at=now() WHERE EXISTS(SELECT FROM gate) RETURNING 1)
+SELECT (SELECT count(*) FROM players) players,(SELECT count(*) FROM frames) frames,(SELECT count(*) FROM cleared) duels`,[weekStartUtc]);
 }
 function dragonRankedCte(weekStartUtc) {
  return "WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,CASE WHEN COALESCE(NULLIF(s.state->>'weeklyWindowUtcStart',''),'"+weekStartUtc+"')='"+weekStartUtc+"' THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
@@ -338,7 +339,7 @@ async function game(request,env){
      state=advancedState;
      stateChanged=true;
     }
-    if(stateChanged)await sql(env).query("UPDATE community.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1",[id,JSON.stringify(state)]);
+    if(stateChanged)await sql(env).query("UPDATE community.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc')",[id,JSON.stringify(state)]);
    }
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
    return json({ok:true,user,account:publicAccount(account),state,updatedAt:saved[0]?.updated_at||null});
@@ -349,6 +350,8 @@ async function game(request,env){
    const clean={...input};
    const previousRows=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    const previousState=previousRows[0]?.state||{};
+   if(previousState.seasonStartUtc && clean.seasonStartUtc!==previousState.seasonStartUtc) return json({ok:false,error:"season_changed",message:"Nueva temporada. Vuelve a abrir el juego."},409);
+   if(!previousState.seasonStartUtc) delete clean.seasonStartUtc;
    const previousLastActiveDate=String(previousState.lastActiveDate||"");
    const incomingLastActiveDate=String(clean.lastActiveDate||"");
    if(isUtcDateKey(previousLastActiveDate)){
@@ -394,7 +397,7 @@ async function game(request,env){
    if(!Number.isFinite(points)||points<0||points>1000000000||!Number.isFinite(weekly)||weekly<0||weekly>1000000000)return json({ok:false,error:"invalid_score"},400);
    const serialized=JSON.stringify(clean);
    if(serialized.length>60000)return json({ok:false,error:"state_too_large"},413);
-   await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state,updated_at=now()",[id,serialized]);
+   await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state,updated_at=now() WHERE (dragon_game_states.state->>'seasonStartUtc') IS NOT DISTINCT FROM (EXCLUDED.state->>'seasonStartUtc')",[id,serialized]);
    return json({ok:true,updatedAt:new Date().toISOString()});
   }
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});}
@@ -428,5 +431,5 @@ export default {async fetch(request,env){
  return Response.redirect("https://canaltelegram666-afk.github.io/nerium-games-public/mascota/",302);
 }, async scheduled(controller,env,ctx){
  const weekStartUtc=utcWeekStartKey(new Date(controller.scheduledTime));
- ctx.waitUntil(resetDragonWeeklyPoints(env,weekStartUtc));
+ if(new Date(controller.scheduledTime).getUTCDay()===1) ctx.waitUntil(resetDragonSeason(env,weekStartUtc));
 }};

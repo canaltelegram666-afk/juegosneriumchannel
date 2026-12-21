@@ -1,3 +1,4 @@
+import {GameIcon} from './components/GameIcon';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -330,7 +331,7 @@ export function App() {
     return (
       <div className="grid min-h-[100dvh] place-items-center bg-[#06101b] text-slate-300">
         <div className="text-center">
-          <div className="mb-3 text-4xl animate-bounce">🍪</div>
+          <div className="mb-3 text-4xl animate-bounce"><GameIcon code="1f36a"/></div>
           <p className="text-sm font-bold">Comprobando tu cuenta…</p>
         </div>
       </div>
@@ -379,7 +380,7 @@ export function App() {
                     className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-amber-300/60 text-lg"
                     style={{ backgroundColor: currentAvatar.bg }}
                   >
-                    {currentAvatar.emoji}
+                    <GameIcon code={currentAvatar.emoji} label={currentAvatar.label}/>
                   </div>
                 )}
                 <div className="min-w-0">
@@ -514,7 +515,7 @@ export function App() {
                       xp: prev.xp + (req === 15 ? 120 : 180),
                       unopenedGifts: prev.unopenedGifts + (req === 25 ? 1 : 0),
                     }));
-                    notify(`¡Cofre ${req} ★ reclamado!`, 'Has recibido recompensas del taller.');
+                    notify(`¡Cofre ${req} estrellas reclamado!`, 'Has recibido recompensas del taller.');
                   }}
                 />
               )}
@@ -717,3 +718,4 @@ export function App() {
 }
 
 export default App;
+

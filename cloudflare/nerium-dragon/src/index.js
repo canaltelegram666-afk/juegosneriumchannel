@@ -236,6 +236,19 @@ async function dragonLeaderboard(env,offset) {
  const totalWeeklyPoints=Number(aggregateRows[0]?.total_weekly_points||0);
  return json({ok:true,leaderboard,offset,total,total_points:totalPoints,total_weekly_points:totalWeeklyPoints,week_start_utc:weekStartUtc,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});
 }
+function settleDragonSlots(state,day,index,chest) {
+ const rewards=[75,15,0,-10,35,0,25,chest,-5,45,0,20];
+ const extra=Math.max(0,Math.floor(Number(state.wheelExtraSpins)||0));
+ const paid=state.lastWheelDate===day;
+ if(paid&&!extra)return null;
+ const mult=state.wheelNextMultiplier===2?2:1;
+ const delta=rewards[index]*(rewards[index]>0?mult:1);
+ return {points:Math.max(0,Number(state.points||0)+delta),weeklyPoints:Math.max(0,Number(state.weeklyPoints||0)+delta),
+ lastWheelDate:day,wheelExtraSpins:extra-Number(paid)+Number(index===2||index===10),
+ wheelNextMultiplier:index===2?2:index===10?mult:1,
+ slotVersion:Number(state.slotVersion||0)+1,bonusDuelDate:day,
+ bonusDuels:(state.bonusDuelDate===day?Number(state.bonusDuels||0):0)+Number(index===5)};
+}
 async function game(request,env){
  if(request.method==="OPTIONS")return options();
  if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
@@ -252,6 +265,17 @@ async function game(request,env){
     [weekStartUtc]
    );
    return json({ok:true,weekStartUtc,duels});
+  }
+  if(b.action==="spin_slots"){
+   const day=new Date().toISOString().slice(0,10);
+   const [row]=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1",[id]);
+   if(!row||Number(row.state.slotVersion||0)!==b.version||b.day!==day)return json({ok:false,error:"refresh_slots"},409);
+   const index=Math.floor(Math.random()*12),chest=30+Math.floor(Math.random()*61);
+   const patch=settleDragonSlots(row.state,day,index,chest);
+   if(!patch)return json({ok:false,error:"no_spins"},409);
+   const updated=await sql(env).query("UPDATE community.dragon_game_states SET state=state||$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND state=$3::jsonb RETURNING game_user_id",[id,JSON.stringify(patch),JSON.stringify(row.state)]);
+   if(!updated.length)return json({ok:false,error:"refresh_slots"},409);
+   return json({ok:true,index,patch,chest});
   }
   if(b.action==="record_duel"){
    const rivalUsername=String(b.rivalUsername||"").trim();
@@ -352,6 +376,8 @@ async function game(request,env){
    const previousState=previousRows[0]?.state||{};
    if(previousState.seasonStartUtc && clean.seasonStartUtc!==previousState.seasonStartUtc) return json({ok:false,error:"season_changed",message:"Nueva temporada. Vuelve a abrir el juego."},409);
    if(!previousState.seasonStartUtc) delete clean.seasonStartUtc;
+   if(Number(clean.slotVersion||0)!==Number(previousState.slotVersion||0)) return json({ok:false,error:"refresh_slots"},409);
+   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate"])clean[k]=previousState[k];
    const previousLastActiveDate=String(previousState.lastActiveDate||"");
    const incomingLastActiveDate=String(clean.lastActiveDate||"");
    if(isUtcDateKey(previousLastActiveDate)){
@@ -397,7 +423,7 @@ async function game(request,env){
    if(!Number.isFinite(points)||points<0||points>1000000000||!Number.isFinite(weekly)||weekly<0||weekly>1000000000)return json({ok:false,error:"invalid_score"},400);
    const serialized=JSON.stringify(clean);
    if(serialized.length>60000)return json({ok:false,error:"state_too_large"},413);
-   await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state,updated_at=now() WHERE (dragon_game_states.state->>'seasonStartUtc') IS NOT DISTINCT FROM (EXCLUDED.state->>'seasonStartUtc')",[id,serialized]);
+   await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state,updated_at=now() WHERE (dragon_game_states.state->>'slotVersion') IS NOT DISTINCT FROM (EXCLUDED.state->>'slotVersion') AND (dragon_game_states.state->>'seasonStartUtc') IS NOT DISTINCT FROM (EXCLUDED.state->>'seasonStartUtc')",[id,serialized]);
    return json({ok:true,updatedAt:new Date().toISOString()});
   }
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});}

@@ -534,14 +534,14 @@ export const ENEMY_COSMETICS: EnemyCosmeticDef[] = [
 ];
 
 export const AVATAR_DEFS: AvatarDef[] = [
-  { id: 'elf', label: 'Elfo Guardián', bg: '#064e3b', emoji: '🧝' },
-  { id: 'santa', label: 'Papá Noel', bg: '#7f1d1d', emoji: '🎅' },
-  { id: 'reindeer', label: 'Reno Rudolph', bg: '#78350f', emoji: '🦌' },
-  { id: 'snowman', label: 'Muñeco de Nieve', bg: '#0c4a6e', emoji: '⛄' },
-  { id: 'gingerbread', label: 'Galleta Jengibre', bg: '#92400e', emoji: '🍪' },
-  { id: 'penguin', label: 'Pingüino Polar', bg: '#1e293b', emoji: '🐧' },
-  { id: 'tree', label: 'Árbol Festivo', bg: '#14532d', emoji: '🎄' },
-  { id: 'grinch', label: 'Grinch Estelar', bg: '#365314', emoji: '💚' },
+  { id: 'elf', label: 'Elfo Guardián', bg: '#064e3b', emoji: '1f9dd' },
+  { id: 'santa', label: 'Papá Noel', bg: '#7f1d1d', emoji: '1f385' },
+  { id: 'reindeer', label: 'Reno Rudolph', bg: '#78350f', emoji: '1f98c' },
+  { id: 'snowman', label: 'Muñeco de Nieve', bg: '#0c4a6e', emoji: '26c4' },
+  { id: 'gingerbread', label: 'Galleta Jengibre', bg: '#92400e', emoji: '1f36a' },
+  { id: 'penguin', label: 'Pingüino Polar', bg: '#1e293b', emoji: '1f427' },
+  { id: 'tree', label: 'Árbol Festivo', bg: '#14532d', emoji: '1f384' },
+  { id: 'grinch', label: 'Grinch Estelar', bg: '#365314', emoji: '1f49a' },
 ];
 
 export const WEEKLY_EVENTS: WeeklyEventDef[] = [
@@ -811,3 +811,4 @@ export const TOWER_TUTORIALS: Record<TowerId, TowerTutorialDef> = {
     correctOptionIndex: 2,
   },
 };
+

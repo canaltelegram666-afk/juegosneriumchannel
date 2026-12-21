@@ -1,3 +1,4 @@
+import {GameIcon} from './GameIcon';
 import React, { useEffect, useState } from 'react';
 import { Swords, Sparkles, X } from 'lucide-react';
 import { soundFx } from '../services/sound';
@@ -135,12 +136,12 @@ export const NinjaCounterattackModal: React.FC<Props> = ({ onClose }) => {
                       style={{ top: `${t.y}%` }}
                       className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-2xl transition-all duration-100"
                     >
-                      {t.kind === 'boss' ? '👹' : t.kind === 'crate' ? '🎁' : '🦊'}
+                      {t.kind === 'boss' ? <GameIcon code="1f479"/> : t.kind === 'crate' ? <GameIcon code="1f381"/> : <GameIcon code="1f98a"/>}
                     </div>
                   ))}
 
                   <div className="absolute bottom-3 left-1/2 -translate-x-1/2 text-center">
-                    <div className="text-2xl">{elfLane === lane ? '🥷' : '✨'}</div>
+                    <div className="text-2xl">{elfLane === lane ? <GameIcon code="1f977"/> : <GameIcon code="2728"/>}</div>
                     <span className="mt-1 block text-[10px] font-bold text-emerald-200">
                       Carril {lane + 1}
                     </span>
@@ -177,3 +178,4 @@ export const NinjaCounterattackModal: React.FC<Props> = ({ onClose }) => {
     </div>
   );
 };
+

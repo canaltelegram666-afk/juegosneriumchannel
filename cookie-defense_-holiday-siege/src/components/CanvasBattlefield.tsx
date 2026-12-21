@@ -398,7 +398,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
     if (id === 'gingerbread') {
       sim.cookieTimers.gingerbread = 10 + magicBonus;
       sim.cookieCooldowns.gingerbread = 20 * turboMult;
-      sim.waveBanner = '🍪 ¡Galleta de Jengibre! Torres x2 velocidad';
+      sim.waveBanner = '[1f36a] ¡Galleta de Jengibre! Torres x2 velocidad';
     } else if (id === 'mint') {
       sim.cookieTimers.mint = 6 + magicBonus * 0.4;
       sim.cookieCooldowns.mint = 24 * turboMult;
@@ -412,11 +412,11 @@ export const CanvasBattlefield: React.FC<Props> = ({
         life: 0,
         maxLife: 0.6,
       });
-      sim.waveBanner = '❄️ ¡Galleta de Menta! Enemigos congelados';
+      sim.waveBanner = '[2744] ¡Galleta de Menta! Enemigos congelados';
     } else if (id === 'chocolate') {
       sim.cookieTimers.chocolate = 10 + magicBonus;
       sim.cookieCooldowns.chocolate = 26 * turboMult;
-      sim.waveBanner = '🍫 ¡Galleta de Chocolate! Daño x2';
+      sim.waveBanner = '[1f36b] ¡Galleta de Chocolate! Daño x2';
     } else if (id === 'golden') {
       sim.cookieTimers.golden = 3;
       sim.cookieCooldowns.golden = 36 * turboMult;
@@ -428,7 +428,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
         e.hp -= beamDamage;
         e.hitFlash = 0.25;
       }
-      sim.waveBanner = '⭐ ¡Galleta Dorada! Láser de Rudolph activado';
+      sim.waveBanner = '[2b50] ¡Galleta Dorada! Láser de Rudolph activado';
     }
   }, [activeCookieTrigger]);
 
@@ -439,7 +439,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
     const tower = sim.towers.find((t) => t.uid === upgradeTrigger.uid);
     if (!tower) return;
     if (tower.level >= 3) {
-      propsRef.current.onToast('Esta defensa ya está al nivel máximo (★★★).');
+      propsRef.current.onToast('Esta defensa ya está al nivel máximo.');
       return;
     }
     const def = TOWER_DEFS.find((d) => d.id === tower.type)!;
@@ -466,7 +466,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
       uid: `l_${sim.uidSeq++}`,
       x: tower.x,
       y: tower.y - 20,
-      text: `★ Nv.${tower.level}`,
+      text: `Nv.${tower.level}`,
       color: '#fde047',
       life: 0,
       maxLife: 0.9,
@@ -553,7 +553,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
             if (sim.towers.length > 0) {
               const targetT = sim.towers[Math.floor(Math.random() * sim.towers.length)];
               targetT.frozenTimer = 4.5;
-              sim.waveBanner = '❄️ ¡Ventisca! Toca la defensa helada para liberarla';
+              sim.waveBanner = '[2744] ¡Ventisca! Toca la defensa helada para liberarla';
             }
           }
         }
@@ -565,7 +565,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
             sim.waveState = 'fighting';
             sim.spawnQueue = buildWaveQueue(sim.wave);
             sim.spawnCooldown = 0.25;
-            sim.waveBanner = `⚔️ Oleada ${sim.wave} en curso`;
+            sim.waveBanner = `[2694] Oleada ${sim.wave} en curso`;
             soundFx.playWave();
           }
         } else if (sim.waveState === 'fighting') {
@@ -610,7 +610,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
             if (cfg.mode !== 'infinite' && sim.wave >= cfg.totalWaves) {
               sim.waveState = 'victory';
               sim.ended = true;
-              sim.waveBanner = '🎉 ¡Taller defendido con éxito!';
+              sim.waveBanner = '[1f389] ¡Taller defendido con éxito!';
               soundFx.playVictory();
               propsRef.current.onMatchEnd({
                 victory: true,
@@ -624,7 +624,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
               sim.wave += 1;
               sim.waveState = 'prep';
               sim.prepTimer = 4.5;
-              sim.waveBanner = `✅ Oleada superada · Próxima en 5s (+${waveBonus.toLocaleString('es-ES')} monedas)`;
+              sim.waveBanner = `[2705] Oleada superada · Próxima en 5s (+${waveBonus.toLocaleString('es-ES')} monedas)`;
             }
           }
         }
@@ -694,7 +694,7 @@ export const CanvasBattlefield: React.FC<Props> = ({
               if (sim.lives <= 0 && !sim.ended) {
                 sim.waveState = 'defeat';
                 sim.ended = true;
-                sim.waveBanner = '💔 El taller fue superado';
+                sim.waveBanner = '[1f494] El taller fue superado';
                 soundFx.playDefeat();
                 propsRef.current.onMatchEnd({
                   victory: false,
@@ -1996,3 +1996,4 @@ function drawEnemySprite(
 
   ctx.restore();
 }
+

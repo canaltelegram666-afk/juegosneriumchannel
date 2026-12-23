@@ -7,10 +7,11 @@ on:
       - ".github/workflows/extract-dragon-source.yml"
       - "migration-source/dragon-gameboost.b64"
       - "scripts/extract-dragon-gameboost.mjs"
+      - "scripts/apply-dragon-ui-fixes.mjs"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   extract:
@@ -24,6 +25,21 @@ jobs:
           node-version: 22
       - name: Extract original GameBoost archive
         run: node scripts/extract-dragon-gameboost.mjs
+      - name: Apply Dragon UI fixes and rebuild source archive
+        run: |
+          node scripts/apply-dragon-ui-fixes.mjs
+          cd dragon-gameboost
+          npm install --no-audit --no-fund
+          npm run lint
+          npm run build
+          cd ..
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add migration-source/dragon-gameboost.b64
+          if ! git diff --cached --quiet; then
+            git commit -m "Actualiza iconos de disponibilidad de duelos"
+            git push
+          fi
       - name: Package editable Dragon source
         run: |
           tar -czf /tmp/dragon-source.tar.gz \

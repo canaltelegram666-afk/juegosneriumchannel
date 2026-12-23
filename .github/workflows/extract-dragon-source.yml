@@ -1,5 +1,5 @@
 name: Extract Dragon source (temporary)
-# Updated after fixing the source patch syntax and JSX template escaping.
+# Re-run after replacing patch with plain string replacements.
 
 on:
   push:

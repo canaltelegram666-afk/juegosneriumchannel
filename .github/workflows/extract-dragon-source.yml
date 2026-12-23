@@ -1,0 +1,41 @@
+name: Extract Dragon source (temporary)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/extract-dragon-source.yml"
+      - "migration-source/dragon-gameboost.b64"
+      - "scripts/extract-dragon-gameboost.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract original GameBoost archive
+        run: node scripts/extract-dragon-gameboost.mjs
+      - name: Package editable Dragon source
+        run: |
+          tar -czf dragon-source.tar.gz \
+            --exclude=.git \
+            --exclude=node_modules \
+            --exclude=.next \
+            --exclude=dist \
+            .
+      - name: Upload editable source artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dragon-editable-source
+          path: dragon-source.tar.gz
+          if-no-files-found: error
+          retention-days: 3

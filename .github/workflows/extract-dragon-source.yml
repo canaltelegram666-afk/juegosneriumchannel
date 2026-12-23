@@ -26,17 +26,16 @@ jobs:
         run: node scripts/extract-dragon-gameboost.mjs
       - name: Package editable Dragon source
         run: |
-          tar -czf dragon-source.tar.gz \
+          tar -czf /tmp/dragon-source.tar.gz \
             --exclude=.git \
             --exclude=node_modules \
             --exclude=.next \
             --exclude=dist \
-            --exclude=dragon-source.tar.gz \
             .
       - name: Upload editable source artifact
         uses: actions/upload-artifact@v4
         with:
           name: dragon-editable-source
-          path: dragon-source.tar.gz
+          path: /tmp/dragon-source.tar.gz
           if-no-files-found: error
           retention-days: 3

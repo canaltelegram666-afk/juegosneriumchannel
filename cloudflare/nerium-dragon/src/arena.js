@@ -13,15 +13,26 @@ export function generate(){
  const topics=shuffle([...new Set(cards.map(q=>q.category))])
  const quiz=()=>{const category=topics.pop(),q=shuffle(cards.filter(c=>c.category===category&&c.tier===0&&c.others.length>1))[0]
  return {kind:'quiz',title:category,prompt:q.prompt,options:shuffle([q.answer,...shuffle(q.others).slice(0,3)]),solution:[q.answer]}}
- const sequence=Array.from({length:3+sample(2)},()=>sample(4))
- const target=sample(12)
- const kitchen=makeRound(new Date().toISOString().slice(0,10),sample(2)?1:3,1+sample(7),0)
- return shuffle([
- ...Array.from({length:6},()=>quiz),
- ()=>({kind:'memory',title:'Memoria de Cristales',prompt:'Observa los destellos y repite la secuencia.',options:[0,1,2,3],sequence,solution:sequence}),
- ()=>({kind:'runes',title:'Caza de Runas',prompt:'Marca las tres runas iguales al modelo.',target,options:shuffle([target,target,target,...shuffle(Array.from({length:12},(_,i)=>i).filter(v=>v!==target)).slice(0,6)]),solution:[target,target,target]}),
- ()=>({kind:'food',title:kitchen.title,prompt:kitchen.hint,options:kitchen.options,names:kitchen.options.map(label),solution:kitchen.goal.sort((x,y)=>x-y)})
- ]).slice(0,5).map(build=>build())
+ const targets=shuffle(Array.from({length:12},(_,i)=>i))
+ const levels=shuffle([1,2,3,4,5,6,7])
+ const day=new Date().toISOString().slice(0,10)
+ return Array.from({length:5},()=>{
+  switch(sample(4)){
+   case 0:return quiz()
+   case 1:{
+    const sequence=Array.from({length:3+sample(2)},()=>sample(4))
+    return {kind:'memory',title:'Memoria de Cristales',prompt:'Observa los destellos y repite la secuencia.',options:[0,1,2,3],sequence,solution:sequence}
+   }
+   case 2:{
+    const target=targets.pop()
+    return {kind:'runes',title:'Caza de Runas',prompt:'Marca las tres runas iguales al modelo.',target,options:shuffle([target,target,target,...shuffle(Array.from({length:12},(_,i)=>i).filter(v=>v!==target)).slice(0,6)]),solution:[target,target,target]}
+   }
+   default:{
+    const kitchen=makeRound(day,sample(2)?1:3,levels.pop(),0)
+    return {kind:'food',title:kitchen.title,prompt:kitchen.hint,options:kitchen.options,names:kitchen.options.map(label),solution:kitchen.goal.sort((x,y)=>x-y)}
+   }
+  }
+ })
 }
 function allowed(s){
  try{const u=new URL(s.endpoint);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&
@@ -76,6 +87,8 @@ export async function arena(env,db,id,b,ctx){
     CASE WHEN a=$1 THEN aa ELSE bb END AS step,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN sa ELSE sb END END score,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN sb ELSE sa END END against,
+    CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN ta ELSE tb END END AS ms,
+    CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN tb ELSE ta END END AS rival_ms,
     CASE WHEN a=$1 THEN da ELSE db END AS xp
     FROM community.dragon_matches m JOIN community.dragon_accounts p ON p.game_user_id=CASE WHEN a=$1 THEN b ELSE a END
     WHERE (a=$1 OR (b=$1 AND sent IS NOT NULL)) AND (sent IS NOT NULL OR finished IS NULL)
@@ -88,8 +101,8 @@ export async function arena(env,db,id,b,ctx){
  const mid=b.mid
  if(b.action==='start'||b.action==='answer'){
   const opening=b.action==='start'
-  if(!opening&&(!Array.isArray(b.answer)||b.answer.length>5||!Number.isInteger(b.idx)||b.idx<0||b.idx>4||JSON.stringify(b.answer).length>600))return {error:'invalid'}
-  const args=opening?{rival:String(b.rival),rounds:generate()}:{idx:b.idx,answer:b.answer}
+  if(!opening&&(!Number.isInteger(b.ms)||b.ms<1||b.ms>43200000||!Array.isArray(b.answer)||b.answer.length>5||!Number.isInteger(b.idx)||b.idx<0||b.idx>4||JSON.stringify(b.answer).length>600))return {error:'invalid'}
+  const args=opening?{rival:String(b.rival),rounds:generate()}:{idx:b.idx,answer:b.answer,ms:b.ms}
   const [row]=await db.query('SELECT community.dragon_round($1,$2,$3,$4) AS reply',[id,b.action,mid,JSON.stringify(args)])
   if(row.reply.error)return row.reply
   if(row.reply.notify||row.reply.done)ctx.waitUntil(alertPlayers(env,db,row.reply,mid))

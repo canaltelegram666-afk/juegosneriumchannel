@@ -2,6 +2,7 @@ CREATE TABLE community.dragon_matches(
  mid uuid PRIMARY KEY, a bigint NOT NULL REFERENCES community.dragon_accounts(game_user_id) ON DELETE CASCADE, b bigint NOT NULL REFERENCES community.dragon_accounts(game_user_id) ON DELETE CASCADE CHECK(a<>b), rounds jsonb NOT NULL,
  created timestamptz NOT NULL DEFAULT now(), sent timestamptz, expires timestamptz NOT NULL,
  aa int DEFAULT 0, bb int DEFAULT 0, sa int DEFAULT 0, sb int DEFAULT 0,
+ ta bigint NOT NULL DEFAULT 0, tb bigint NOT NULL DEFAULT 0,
  finished timestamptz, da int DEFAULT 0, db int DEFAULT 0, reminded boolean DEFAULT false);
 CREATE INDEX dragon_sent ON community.dragon_matches(a,created);
 CREATE INDEX dragon_received ON community.dragon_matches(b,sent);
@@ -14,7 +15,7 @@ GRANT SELECT ON community.dragon_matches TO community_app;
 CREATE OR REPLACE FUNCTION community.dragon_round(uid bigint, op text, keyid uuid, args jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=community,pg_temp AS $arena$
 DECLARE
- m dragon_matches%ROWTYPE; st jsonb; dm jsonb; who bigint; other bigint; n int; idx int;
+ m dragon_matches%ROWTYPE; st jsonb; dm jsonb; who bigint; other bigint; n int; idx int; elapsed bigint;
  today date:=(now() AT TIME ZONE 'UTC')::date; reset_at timestamptz:=(today+1)::timestamp AT TIME ZONE 'UTC';
  wk date:=date_trunc('week',today::timestamp)::date; delta int; win bigint; loss bigint; reward int; penalty int;
  correct int; ch dragon_accounts%ROWTYPE; rt dragon_accounts%ROWTYPE;
@@ -40,13 +41,15 @@ BEGIN
   IF op='expire' THEN RETURN '{"ok":true}'; END IF;
   idx:=CASE WHEN uid=m.a THEN m.aa ELSE m.bb END;
   IF idx>=5 OR idx IS DISTINCT FROM (args->>'idx')::int THEN RETURN '{"ok":true}'; END IF;
+  elapsed:=(args->>'ms')::bigint;
+  IF elapsed IS NULL OR elapsed NOT BETWEEN 1 AND 43200000 THEN RETURN '{"error":"invalid"}'; END IF;
   correct:=CASE WHEN m.rounds->idx->'solution'=args->'answer' THEN 1 ELSE 0 END;
   IF uid=m.a THEN
-   m.aa:=m.aa+1; m.sa:=m.sa+correct;
+   m.aa:=m.aa+1; m.sa:=m.sa+correct; m.ta:=m.ta+elapsed;
   ELSE
-   m.bb:=m.bb+1; m.sb:=m.sb+correct;
+   m.bb:=m.bb+1; m.sb:=m.sb+correct; m.tb:=m.tb+elapsed;
   END IF;
-  UPDATE dragon_matches SET aa=m.aa,bb=m.bb,sa=m.sa,sb=m.sb WHERE mid=m.mid;
+  UPDATE dragon_matches SET aa=m.aa,bb=m.bb,sa=m.sa,sb=m.sb,ta=m.ta,tb=m.tb WHERE mid=m.mid;
   IF m.aa<5 OR m.bb<5 THEN RETURN '{"ok":true}'::jsonb; END IF;
  END IF;
  IF m.sent IS NULL THEN
@@ -55,8 +58,8 @@ BEGIN
  END IF;
  wk:=date_trunc('week',m.sent AT TIME ZONE 'UTC')::date;
  PERFORM 1 FROM dragon_game_states WHERE game_user_id IN(m.a,m.b) ORDER BY game_user_id FOR UPDATE;
- IF m.sa<>m.sb THEN
-  win:=CASE WHEN m.sa>m.sb THEN m.a ELSE m.b END;
+ IF m.sa<>m.sb OR m.ta<>m.tb THEN
+  win:=CASE WHEN m.sa>m.sb OR (m.sa=m.sb AND (m.tb=0 OR (m.ta>0 AND m.ta<m.tb))) THEN m.a ELSE m.b END;
   loss:=CASE WHEN win=m.a THEN m.b ELSE m.a END;
   SELECT greatest(0,(state->>'points')::bigint) INTO n FROM dragon_game_states WHERE game_user_id=loss;
   reward:=85+round(n*0.02); penalty:=least(n,15);
@@ -65,7 +68,7 @@ BEGIN
   SELECT * INTO STRICT ch FROM dragon_accounts WHERE game_user_id=m.a;
   SELECT * INTO STRICT rt FROM dragon_accounts WHERE game_user_id=m.b;
   INSERT INTO dragon_duel_history(duel_id,week_start_utc,challenger_game_user_id,opponent_game_user_id,challenger_username,challenger_display_name,opponent_username,opponent_display_name,challenger_won,winner_xp_awarded,loser_xp_lost,settlement)
-  VALUES(m.mid,wk,m.a,m.b,ch.username,ch.display_name,rt.username,rt.display_name,win=m.a,reward,penalty,jsonb_build_object('a',m.sa,'b',m.sb));
+  VALUES(m.mid,wk,m.a,m.b,ch.username,ch.display_name,rt.username,rt.display_name,win=m.a,reward,penalty,jsonb_build_object('a',m.sa,'b',m.sb,'ta',m.ta,'tb',m.tb));
  END IF;
  FOREACH who IN ARRAY ARRAY[m.a,m.b] LOOP
   SELECT state INTO STRICT st FROM dragon_game_states WHERE game_user_id=who;

@@ -12,8 +12,8 @@ const topOld = `className="flex items-center gap-1.5 rounded-lg bg-[#E62E3D] px-
                 <Swords className="h-3.5 w-3.5" aria-hidden="true" />
                 {rivalAbove.duelsPaused ? 'En pausa' : 'Desafiar'}`;
 const topNew = `className={` + "`" + `flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${rivalAbove.duelsPaused ? 'cursor-not-allowed border-[#51464A] bg-[#292326] text-[#81777A]' : 'border-[#472028] bg-[#231216] text-[#E62E3D] hover:border-[#E62E3D] hover:bg-[#3A141C] hover:text-[#F43F5E]'}` + "`" + `}
-                title={rivalAbove.duelsPaused ? 'No recibe desafíos' : `Desafiar a ${rivalAbove.displayName}`}
-                aria-label={rivalAbove.duelsPaused ? 'Desafíos desactivados' : `Desafiar a ${rivalAbove.displayName}`}
+                title={rivalAbove.duelsPaused ? 'No recibe desafíos' : \\`Desafiar a ${rivalAbove.displayName}\\`}
+                aria-label={rivalAbove.duelsPaused ? 'Desafíos desactivados' : \\`Desafiar a ${rivalAbove.displayName}\\`}
               >
                 <Swords className="h-4 w-4" aria-hidden="true" />`;
 if (source.includes(topOld)) source = source.replace(topOld, topNew);
@@ -36,8 +36,8 @@ const rowNew = `{!entry.isPlayer && (
                       type="button"
                       disabled={!!entry.duelsPaused}
                       onClick={() => onChallengeRival(entry)}
-                      title={entry.duelsPaused ? 'No recibe desafíos' : `Desafiar a ${entry.displayName}`}
-                      aria-label={entry.duelsPaused ? 'Desafíos desactivados' : `Desafiar a ${entry.displayName}`}
+                      title={entry.duelsPaused ? 'No recibe desafíos' : \\`Desafiar a ${entry.displayName}\\`}
+                      aria-label={entry.duelsPaused ? 'Desafíos desactivados' : \\`Desafiar a ${entry.displayName}\\`}
                       className={` + "`" + `flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${entry.duelsPaused ? 'cursor-not-allowed border-[#51464A] bg-[#292326] text-[#81777A]' : 'border-[#472028] bg-[#231216] text-[#E62E3D] hover:border-[#E62E3D] hover:bg-[#3A141C] hover:text-[#F43F5E]'}` + "`" + `}
                     >
                       <Swords className="h-3.5 w-3.5" aria-hidden="true" />

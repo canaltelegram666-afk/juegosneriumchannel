@@ -16,11 +16,12 @@ export function generate(){
  const sequence=Array.from({length:3+sample(2)},()=>sample(4))
  const target=sample(12)
  const kitchen=makeRound(new Date().toISOString().slice(0,10),sample(2)?1:3,1+sample(7),0)
- return [quiz(),...shuffle([
- {kind:'memory',title:'Memoria de Cristales',prompt:'Observa los destellos y repite la secuencia.',options:[0,1,2,3],sequence,solution:sequence},
- {kind:'runes',title:'Caza de Runas',prompt:'Marca las tres runas iguales al modelo.',target,options:shuffle([target,target,target,...shuffle(Array.from({length:12},(_,i)=>i).filter(v=>v!==target)).slice(0,6)]),solution:[target,target,target]},
- {kind:'food',title:kitchen.title,prompt:kitchen.hint,options:kitchen.options,names:kitchen.options.map(label),solution:kitchen.goal.sort((x,y)=>x-y)}
- ]),quiz()]
+ return shuffle([
+ ...Array.from({length:6},()=>quiz),
+ ()=>({kind:'memory',title:'Memoria de Cristales',prompt:'Observa los destellos y repite la secuencia.',options:[0,1,2,3],sequence,solution:sequence}),
+ ()=>({kind:'runes',title:'Caza de Runas',prompt:'Marca las tres runas iguales al modelo.',target,options:shuffle([target,target,target,...shuffle(Array.from({length:12},(_,i)=>i).filter(v=>v!==target)).slice(0,6)]),solution:[target,target,target]}),
+ ()=>({kind:'food',title:kitchen.title,prompt:kitchen.hint,options:kitchen.options,names:kitchen.options.map(label),solution:kitchen.goal.sort((x,y)=>x-y)})
+ ]).slice(0,5).map(build=>build())
 }
 function allowed(s){
  try{const u=new URL(s.endpoint);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&

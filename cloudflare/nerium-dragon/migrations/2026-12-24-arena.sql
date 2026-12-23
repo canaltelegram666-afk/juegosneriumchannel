@@ -11,13 +11,13 @@ CREATE INDEX dragon_device_user ON community.dragon_devices(uid);
 CREATE TABLE community.dragon_news(id text PRIMARY KEY, body text NOT NULL, published timestamptz DEFAULT now());
 GRANT SELECT,INSERT,UPDATE,DELETE ON community.dragon_devices,community.dragon_news TO community_app;
 GRANT SELECT ON community.dragon_matches TO community_app;
-CREATE FUNCTION community.dragon_round(uid bigint, op text, keyid uuid, args jsonb)
+CREATE OR REPLACE FUNCTION community.dragon_round(uid bigint, op text, keyid uuid, args jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=community,pg_temp AS $arena$
 DECLARE
  m dragon_matches%ROWTYPE; st jsonb; dm jsonb; who bigint; other bigint; n int; idx int;
  today date:=(now() AT TIME ZONE 'UTC')::date; reset_at timestamptz:=(today+1)::timestamp AT TIME ZONE 'UTC';
  wk date:=date_trunc('week',today::timestamp)::date; delta int; win bigint; loss bigint; reward int; penalty int;
- correct int; result jsonb:='{}'; ch dragon_accounts%ROWTYPE; rt dragon_accounts%ROWTYPE;
+ correct int; ch dragon_accounts%ROWTYPE; rt dragon_accounts%ROWTYPE;
 BEGIN
  IF op='start' THEN
   IF today<'2026-12-24' OR jsonb_array_length(args->'rounds')<>5 THEN RETURN '{"error":"inactive"}'; END IF;
@@ -29,8 +29,9 @@ BEGIN
   SELECT state INTO STRICT st FROM dragon_game_states WHERE game_user_id=uid;
   SELECT count(*) INTO n FROM dragon_matches WHERE a=uid AND created>=reset_at-interval '24 hours';
   IF n>=5+(CASE WHEN st->>'bonusDuelDate'=today::text THEN coalesce((st->>'bonusDuels')::int,0) ELSE 0 END) THEN RETURN '{"error":"limit"}'; END IF;
-  INSERT INTO dragon_matches(mid,a,b,rounds,expires) VALUES(keyid,uid,other,args->'rounds',reset_at);
-  RETURN '{"ok":true}';
+  INSERT INTO dragon_matches(mid,a,b,rounds,sent,expires)
+  VALUES(keyid,uid,other,args->'rounds',now(),least(now()+interval '12 hours',reset_at));
+  RETURN jsonb_build_object('ok',true,'notify',other::text);
  END IF;
  SELECT * INTO m FROM dragon_matches WHERE mid=keyid FOR UPDATE;
  IF NOT FOUND OR (uid<>m.a AND (uid<>m.b OR m.sent IS NULL) AND op<>'expire') THEN RETURN '{"error":"missing"}'; END IF;
@@ -42,18 +43,11 @@ BEGIN
   correct:=CASE WHEN m.rounds->idx->'solution'=args->'answer' THEN 1 ELSE 0 END;
   IF uid=m.a THEN
    m.aa:=m.aa+1; m.sa:=m.sa+correct;
-   IF m.aa=5 THEN
-    IF EXISTS(SELECT FROM dragon_game_states WHERE game_user_id=m.b AND state->>'duelsPaused'='true') THEN
-     UPDATE dragon_matches SET finished=now() WHERE mid=m.mid; RETURN '{"error":"paused"}';
-    END IF;
-    m.sent:=now(); m.expires:=least(now()+interval '12 hours',reset_at);
-    result:=jsonb_build_object('notify',m.b::text);
-   END IF;
   ELSE
    m.bb:=m.bb+1; m.sb:=m.sb+correct;
   END IF;
-  UPDATE dragon_matches SET aa=m.aa,bb=m.bb,sa=m.sa,sb=m.sb,sent=m.sent,expires=m.expires WHERE mid=m.mid;
-  IF m.bb<5 THEN RETURN result||'{"ok":true}'::jsonb; END IF;
+  UPDATE dragon_matches SET aa=m.aa,bb=m.bb,sa=m.sa,sb=m.sb WHERE mid=m.mid;
+  IF m.aa<5 OR m.bb<5 THEN RETURN '{"ok":true}'::jsonb; END IF;
  END IF;
  IF m.sent IS NULL THEN
   UPDATE dragon_matches SET finished=now() WHERE mid=m.mid;
@@ -94,15 +88,16 @@ BEGIN
 END $arena$;
 REVOKE ALL ON FUNCTION community.dragon_round(bigint,text,uuid,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION community.dragon_round(bigint,text,uuid,jsonb) TO community_app;
-CREATE FUNCTION community.dragon_tick() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=community,pg_temp AS $tick$
+CREATE OR REPLACE FUNCTION community.dragon_tick() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=community,pg_temp AS $tick$
 DECLARE r record; messages jsonb:='[]'; reply jsonb;
 BEGIN
  FOR r IN SELECT mid FROM dragon_matches WHERE finished IS NULL AND expires<=now() ORDER BY expires,mid FOR UPDATE SKIP LOCKED LOOP
   reply:=dragon_round(0,'expire',r.mid,'{}');
   IF reply?'done' THEN messages:=messages||jsonb_build_array(reply||jsonb_build_object('mid',r.mid)); END IF;
  END LOOP;
- FOR r IN UPDATE dragon_matches SET reminded=true WHERE finished IS NULL AND NOT reminded AND sent IS NOT NULL AND expires<=now()+interval '1 hour' AND expires>now() AND sent<now()-interval '5 minutes' RETURNING mid,b LOOP
-  messages:=messages||jsonb_build_array(jsonb_build_object('mid',r.mid,'remind',r.b::text));
+ FOR r IN UPDATE dragon_matches SET reminded=true WHERE finished IS NULL AND NOT reminded AND sent IS NOT NULL AND expires<=now()+interval '1 hour' AND expires>now() AND sent<now()-interval '5 minutes' RETURNING mid,a,b,aa,bb LOOP
+  IF r.aa<5 THEN messages:=messages||jsonb_build_array(jsonb_build_object('mid',r.mid,'remind',r.a::text)); END IF;
+  IF r.bb<5 THEN messages:=messages||jsonb_build_array(jsonb_build_object('mid',r.mid,'remind',r.b::text)); END IF;
  END LOOP;
  DELETE FROM dragon_matches WHERE created<(date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AND finished IS NOT NULL;
  RETURN messages;

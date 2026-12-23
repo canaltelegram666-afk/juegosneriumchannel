@@ -1,3 +1,4 @@
+import {arena,publish,tick} from './arena.js'
 const RPCS=new Set(["register_telegram_user","do_checkin","do_gift","do_action","do_minigame_score","do_wheel_spin"]);
 const TABLES=new Set(["pet_users","pet_total","pet_minigame_best"]);
 function neonSqlUrl(connectionString){
@@ -249,7 +250,7 @@ function settleDragonSlots(state,day,index,chest) {
  slotVersion:Number(state.slotVersion||0)+1,bonusDuelDate:day,
  bonusDuels:(state.bonusDuelDate===day?Number(state.bonusDuels||0):0)+Number(index===5)};
 }
-async function game(request,env){
+async function game(request,env,ctx){
  if(request.method==="OPTIONS")return options();
  if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
  try{
@@ -258,10 +259,11 @@ async function game(request,env){
   const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,"dragon"),u=auth?.user,isAccount=auth?.account===true;
   if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
+  if(['inbox','device','start','answer','resume'].includes(b.action))return json(await arena(env,sql(env),id,b,ctx));
   if(b.action==="duel_history"){
    const weekStartUtc=utcWeekStartKey();
    const duels=await sql(env).query(
-    "SELECT id,challenger_username,challenger_display_name,opponent_username,opponent_display_name,challenger_won,CASE WHEN challenger_won THEN challenger_username ELSE opponent_username END AS winner_username,CASE WHEN challenger_won THEN challenger_display_name ELSE opponent_display_name END AS winner_display_name,CASE WHEN challenger_won THEN opponent_username ELSE challenger_username END AS loser_username,CASE WHEN challenger_won THEN opponent_display_name ELSE challenger_display_name END AS loser_display_name,winner_xp_awarded,loser_xp_lost,created_at FROM community.dragon_duel_history WHERE week_start_utc=$1 ORDER BY created_at DESC,id DESC LIMIT 100",
+    "SELECT id,challenger_username,challenger_display_name,opponent_username,opponent_display_name,challenger_won,CASE WHEN challenger_won THEN challenger_username ELSE opponent_username END AS winner_username,CASE WHEN challenger_won THEN challenger_display_name ELSE opponent_display_name END AS winner_display_name,CASE WHEN challenger_won THEN opponent_username ELSE challenger_username END AS loser_username,CASE WHEN challenger_won THEN opponent_display_name ELSE challenger_display_name END AS loser_display_name,winner_xp_awarded,loser_xp_lost,created_at FROM community.dragon_duel_history WHERE week_start_utc=$1 UNION ALL SELECT -(row_number() OVER (ORDER BY m.mid)),p.username,p.display_name,r.username,r.display_name,NULL,NULL,NULL,NULL,NULL,0,0,m.finished FROM community.dragon_matches m JOIN community.dragon_accounts p ON p.game_user_id=m.a JOIN community.dragon_accounts r ON r.game_user_id=m.b WHERE m.sent IS NOT NULL AND m.sa=m.sb AND m.finished IS NOT NULL AND m.sent>=($1::date::timestamp AT TIME ZONE 'UTC') ORDER BY created_at DESC,id DESC LIMIT 100",
     [weekStartUtc]
    );
    return json({ok:true,weekStartUtc,duels});
@@ -283,6 +285,7 @@ async function game(request,env){
    return json({ok:true,paused:rows[0]?.paused==="true"});
   }
   if(b.action==="record_duel"){
+   if(new Date().toISOString().slice(0,10)>='2026-12-24')return json({ok:false,error:'update_required'},409);
    const rivalUsername=String(b.rivalUsername||"").trim();
    const duelId=String(b.duelId||"");
    if(typeof b.playerWon!=="boolean"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(duelId))
@@ -368,7 +371,7 @@ async function game(request,env){
      state=advancedState;
      stateChanged=true;
     }
-    if(stateChanged)await sql(env).query("UPDATE community.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc')",[id,JSON.stringify(state)]);
+    if(stateChanged)await sql(env).query("UPDATE community.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND coalesce(state->>'duelsPlayed','0')=coalesce($2::jsonb->>'duelsPlayed','0') AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc')",[id,JSON.stringify(state)]);
    }
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
    return json({ok:true,user,account:publicAccount(account),state,updatedAt:saved[0]?.updated_at||null});
@@ -383,6 +386,14 @@ async function game(request,env){
    if(!previousState.seasonStartUtc) delete clean.seasonStartUtc;
    if(Number(clean.slotVersion||0)!==Number(previousState.slotVersion||0)) return json({ok:false,error:"refresh_slots"},409);
    for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate"])clean[k]=previousState[k];
+   if(new Date().toISOString().slice(0,10)>='2026-12-24'){
+    const balance=Number(previousState.duelBalance||0), diff=balance-Number(clean.duelBalance||0);
+    clean.duelBalance=balance;
+    clean.points=Math.max(0,Number(clean.points)+diff);
+    clean.weeklyPoints=Math.max(0,Number(clean.weeklyPoints)+diff);
+    for(const k of ['duelsPlayed','duelsWon'])clean[k]=previousState[k]||0;
+    if(clean.dailyMissions&&previousState.dailyMissions?.date===clean.dailyMissions.date)clean.dailyMissions.duelsWonToday=previousState.dailyMissions.duelsWonToday||0;
+   }
    const previousLastActiveDate=String(previousState.lastActiveDate||"");
    const incomingLastActiveDate=String(clean.lastActiveDate||"");
    if(isUtcDateKey(previousLastActiveDate)){
@@ -428,7 +439,7 @@ async function game(request,env){
    if(!Number.isFinite(points)||points<0||points>1000000000||!Number.isFinite(weekly)||weekly<0||weekly>1000000000)return json({ok:false,error:"invalid_score"},400);
    const serialized=JSON.stringify(clean);
    if(serialized.length>60000)return json({ok:false,error:"state_too_large"},413);
-   await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state||jsonb_build_object('duelsPaused',COALESCE(dragon_game_states.state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE (dragon_game_states.state->>'slotVersion') IS NOT DISTINCT FROM (EXCLUDED.state->>'slotVersion') AND (dragon_game_states.state->>'seasonStartUtc') IS NOT DISTINCT FROM (EXCLUDED.state->>'seasonStartUtc')",[id,serialized]);
+   await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state||jsonb_build_object('duelsPaused',COALESCE(dragon_game_states.state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE (now()<'2026-12-24T00:00:00Z'::timestamptz OR coalesce(dragon_game_states.state->>'duelsPlayed','0')=coalesce(EXCLUDED.state->>'duelsPlayed','0')) AND (dragon_game_states.state->>'slotVersion') IS NOT DISTINCT FROM (EXCLUDED.state->>'slotVersion') AND (dragon_game_states.state->>'seasonStartUtc') IS NOT DISTINCT FROM (EXCLUDED.state->>'seasonStartUtc')",[id,serialized]);
    return json({ok:true,updatedAt:new Date().toISOString()});
   }
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});}
@@ -441,8 +452,9 @@ async function game(request,env){
   return json({ok:false,error:"unknown_action"},400);
  }catch(e){console.error("[NERIUM DRAGON] game request failed",e?.message||"service error");return json({ok:false,error:"database_or_service_unavailable"},503);}
 }
-export default {async fetch(request,env){
+export default {async fetch(request,env,ctx){
  const p=new URL(request.url).pathname;
+ if(p==='/api/internal/news'&&request.method==='POST')return publish(request,env,sql(env),ctx);
  if(p==="/health"){
   const configured=Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET);
   if(!configured)return json({ok:false,service:"NERIUM DRAGON",configured:false,ready:false,database:false,accountSchema:false},503);
@@ -451,16 +463,20 @@ export default {async fetch(request,env){
    await sql(env).query("SELECT 1 FROM community.dragon_recovery_codes LIMIT 0");
    await sql(env).query("SELECT 1 FROM community.dragon_game_states LIMIT 0");
    await sql(env).query("SELECT 1 FROM community.dragon_duel_history LIMIT 0");
-   return json({ok:true,service:"NERIUM DRAGON",configured:true,ready:true,database:true,accountSchema:true,duelHistory:true});
+   await sql(env).query("SELECT mid FROM community.dragon_matches LIMIT 0");
+   return json({arenaReady:!!env.DRAGON_PUSH_KEYS,arenaLive:new Date().toISOString().slice(0,10)>="2026-12-24",ok:true,service:"NERIUM DRAGON",configured:true,ready:true,database:true,accountSchema:true,duelHistory:true});
   }catch(error){
    console.error("[NERIUM HEALTH] database schema check failed",error?.message||"service error");
    return json({ok:false,service:"NERIUM DRAGON",configured:true,ready:false,database:false,accountSchema:false},503);
   }
  }
  if(p==="/api/account")return accountApi(request,env,"dragon");
- if(p==="/api/game")return game(request,env);
+ if(p==="/api/game")return game(request,env,ctx);
  return Response.redirect("https://canaltelegram666-afk.github.io/nerium-games-public/mascota/",302);
 }, async scheduled(controller,env,ctx){
  const weekStartUtc=utcWeekStartKey(new Date(controller.scheduledTime));
- if(new Date(controller.scheduledTime).getUTCDay()===1) ctx.waitUntil(resetDragonSeason(env,weekStartUtc));
+ const date=new Date(controller.scheduledTime);
+ try{if(date.toISOString().slice(0,10)>='2026-12-24')await tick(env,sql(env))}
+ finally{if(date.getUTCDay()===1&&date.getUTCHours()===0&&date.getUTCMinutes()===0)await resetDragonSeason(env,weekStartUtc)}
 }};
+

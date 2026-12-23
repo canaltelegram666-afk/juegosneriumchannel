@@ -10,9 +10,10 @@
   "workers_dev": true,
   "triggers": {
     "crons": [
-      "0 0 * * MON"
+      "*/10 * * * *"
     ]
   },
+  "define": { "import.meta.env.BASE_URL": "\"/\"" },
   "vars": {
     "TG_GROUP": "-1003939759339"
   },

@@ -2,7 +2,17 @@
   "name": "nerium-dragon-worker",
   "private": true,
   "type": "module",
-  "scripts": { "deploy": "wrangler deploy --config wrangler.jsonc", "build": "wrangler deploy --dry-run --config wrangler.jsonc" },
-  "dependencies": { "@neondatabase/serverless": "^1.2.0" },
-  "devDependencies": { "wrangler": "^4.0.0" }
+  "scripts": {
+    "deploy": "wrangler deploy --config wrangler.jsonc",
+    "build": "wrangler deploy --dry-run --config wrangler.jsonc",
+    "prebuild": "node ../../scripts/extract-dragon-gameboost.mjs",
+    "predeploy": "node ../../scripts/extract-dragon-gameboost.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.0",
+    "@block65/webcrypto-web-push": "2.0.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
 }

@@ -1,0 +1,101 @@
+import {buildPushPayload} from '@block65/webcrypto-web-push'
+import {cards} from '../../../dragon-gameboost/src/data/trivia.ts'
+import {makeRound,label} from '../../../dragon-gameboost/src/data/kitchen.ts'
+const start='2026-12-24'
+const enabled=()=>new Date().toISOString().slice(0,10)>=start
+const sample=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n
+function shuffle(items){
+ const a=items.slice()
+ for(let n=a.length;n>1;n--){const j=sample(n);[a[n-1],a[j]]=[a[j],a[n-1]]}
+ return a
+}
+export function generate(){
+ const topics=shuffle([...new Set(cards.map(q=>q.category))])
+ const quiz=()=>{const category=topics.pop(),q=shuffle(cards.filter(c=>c.category===category&&c.tier===0&&c.others.length>1))[0]
+ return {kind:'quiz',title:category,prompt:q.prompt,options:shuffle([q.answer,...shuffle(q.others).slice(0,3)]),solution:[q.answer]}}
+ const sequence=Array.from({length:3+sample(2)},()=>sample(4))
+ const target=sample(12)
+ const kitchen=makeRound(new Date().toISOString().slice(0,10),sample(2)?1:3,1+sample(7),0)
+ return [quiz(),...shuffle([
+ {kind:'memory',title:'Memoria de Cristales',prompt:'Observa los destellos y repite la secuencia.',options:[0,1,2,3],sequence,solution:sequence},
+ {kind:'runes',title:'Caza de Runas',prompt:'Marca las tres runas iguales al modelo.',target,options:shuffle([target,target,target,...shuffle(Array.from({length:12},(_,i)=>i).filter(v=>v!==target)).slice(0,6)]),solution:[target,target,target]},
+ {kind:'food',title:kitchen.title,prompt:kitchen.hint,options:kitchen.options,names:kitchen.options.map(label),solution:kitchen.goal.sort((x,y)=>x-y)}
+ ]),quiz()]
+}
+function allowed(s){
+ try{const u=new URL(s.endpoint);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&
+ /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|(?:[\w-]+\.)*push\.apple\.com|(?:[\w-]+\.)*notify\.windows\.com|(?:[\w-]+\.)*push\.services\.mozilla\.com)$/.test(u.hostname)&&s.endpoint.length<2048&&/^[\w-]{87}$/.test(s.keys.p256dh)&&/^[\w-]{22}$/.test(s.keys.auth)}catch{return false}
+}
+async function push(env,db,type,users,data){
+ if(!env.DRAGON_PUSH_KEYS)return
+ const rows=await db.query("SELECT subscription,prefs FROM community.dragon_devices WHERE ($1::boolean OR uid::text IN (SELECT jsonb_array_elements_text($2::jsonb)))",[type==='news',JSON.stringify(users)])
+ for(let i=0;i<rows.length;i+=8)await Promise.allSettled(rows.slice(i,i+8).map(async({subscription:s,prefs:p})=>{
+   if(!allowed(s)||p[type]===false)return
+   if(p.from&&p.to&&p.from!==p.to){
+    const t=new Intl.DateTimeFormat('es-ES',{timeZone:p.zone||'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())
+    if(p.from<p.to?t>=p.from&&t<p.to:t>=p.from||t<p.to)return
+   }
+   const payload=await buildPushPayload({data:{...data,type},options:{ttl:type==='reminder'?900:3600}},s,JSON.parse(env.DRAGON_PUSH_KEYS))
+   const r=await fetch(s.endpoint,{...payload,redirect:'error'})
+   if([404,410].includes(r.status))await db.query("DELETE FROM community.dragon_devices WHERE endpoint=$1",[s.endpoint])
+   if(!r.ok)console.warn('push status',r.status)
+ }))
+}
+export async function publish(request,env,db,ctx){
+ if(!env.DRAGON_ACHIEVEMENT_SECRET||request.headers.get('authorization')!=='Bearer '+env.DRAGON_ACHIEVEMENT_SECRET)return new Response('Forbidden',{status:403})
+ const {id,body}=await request.json()
+ if(!/^staff-\d+$/.test(id)||typeof body!=='string'||!body.trim()||body.length>900)return new Response('Invalid',{status:400})
+ const added=await db.query('INSERT INTO community.dragon_news(id,body) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[id,body])
+ if(added.length)ctx.waitUntil(push(env,db,'news',[],{body:body.slice(0,140)}))
+ return Response.json({ok:true})
+}
+async function alertPlayers(env,db,result,mid){
+ if(result.notify)await push(env,db,'challenge',[result.notify],{mid,body:'Te han enviado un desafío. Entra para responder.'})
+ if(result.remind)await push(env,db,'reminder',[result.remind],{mid,body:'Queda una hora o menos para responder al duelo.'})
+ if(result.done)await push(env,db,'result',result.done,{mid,body:'Tu duelo ha terminado. Consulta el resultado.'})
+}
+export async function tick(env,db){
+ const [row]=await db.query('SELECT community.dragon_tick() AS events')
+ for(const e of row.events)await alertPlayers(env,db,e,e.mid)
+}
+export async function arena(env,db,id,b,ctx){
+ const live=enabled()
+ if(b.action==='device'){
+  const s=b.subscription,p=b.prefs||{}
+  if(!allowed(s)||JSON.stringify(s).length>3000||JSON.stringify(p).length>500)return {error:'device'}
+  if(b.remove)await db.query("DELETE FROM community.dragon_devices WHERE uid=$1 AND endpoint=$2",[id,s.endpoint])
+  else await db.query("INSERT INTO community.dragon_devices(uid,endpoint,subscription,prefs) VALUES($1,$2,$3,$4) ON CONFLICT(endpoint) DO UPDATE SET uid=EXCLUDED.uid,subscription=EXCLUDED.subscription,prefs=EXCLUDED.prefs",[id,s.endpoint,JSON.stringify(s),JSON.stringify(p)])
+  return {ok:true}
+ }
+ if(b.action==='inbox'){
+  const [row]=await db.query(`SELECT
+   (SELECT jsonb_agg(n ORDER BY published DESC) FROM (SELECT * FROM community.dragon_news ORDER BY published DESC LIMIT 25)n) news,
+   (SELECT jsonb_agg(x ORDER BY x.updated DESC) FROM (
+    SELECT mid, a=$1 AS mine, p.display_name AS name,p.username, sent,expires,finished,coalesce(finished,sent,created) updated,
+    CASE WHEN a=$1 THEN aa ELSE bb END AS step,
+    CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN sa ELSE sb END END score,
+    CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN sb ELSE sa END END against,
+    CASE WHEN a=$1 THEN da ELSE db END AS xp
+    FROM community.dragon_matches m JOIN community.dragon_accounts p ON p.game_user_id=CASE WHEN a=$1 THEN b ELSE a END
+    WHERE (a=$1 OR (b=$1 AND sent IS NOT NULL)) AND (sent IS NOT NULL OR finished IS NULL)
+    AND created>=date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')x) matches,
+    (SELECT count(*)::int FROM community.dragon_matches WHERE a=$1 AND created>=date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') used,
+    (SELECT jsonb_build_object('balance',coalesce((state->>'duelBalance')::int,0),'played',state->'duelsPlayed','won',state->'duelsWon','wins',CASE WHEN state->'dailyMissions'->>'date'=to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD') THEN state->'dailyMissions'->'duelsWonToday' END) FROM community.dragon_game_states WHERE game_user_id=$1) stats`,[id])
+  return {ok:true,live,key:env.DRAGON_PUSH_KEYS?JSON.parse(env.DRAGON_PUSH_KEYS).publicKey:null,...row}
+ }
+ if(!live||!/^\w{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(b.mid))return {error:'inactive'}
+ const mid=b.mid
+ if(b.action==='start'||b.action==='answer'){
+  const opening=b.action==='start'
+  if(!opening&&(!Array.isArray(b.answer)||b.answer.length>5||!Number.isInteger(b.idx)||b.idx<0||b.idx>4||JSON.stringify(b.answer).length>600))return {error:'invalid'}
+  const args=opening?{rival:String(b.rival),rounds:generate()}:{idx:b.idx,answer:b.answer}
+  const [row]=await db.query('SELECT community.dragon_round($1,$2,$3,$4) AS reply',[id,b.action,mid,JSON.stringify(args)])
+  if(row.reply.error)return row.reply
+  if(row.reply.notify||row.reply.done)ctx.waitUntil(alertPlayers(env,db,row.reply,mid))
+ }
+ const [item]=await db.query(`SELECT a=$1 AS mine, expires,CASE WHEN a=$1 THEN aa ELSE bb END AS idx,
+   (rounds->(CASE WHEN a=$1 THEN aa ELSE bb END))-'solution' AS task FROM community.dragon_matches
+   WHERE mid=$2 AND (a=$1 OR (b=$1 AND sent IS NOT NULL)) AND finished IS NULL AND expires>now()`,[id,mid])
+ if(item?.task&&!item.mine&&item.task.kind==='quiz')item.task.options.reverse()
+ return {ok:true,mid,...item}
+}

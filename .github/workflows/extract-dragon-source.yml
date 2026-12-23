@@ -1,4 +1,5 @@
 name: Extract Dragon source (temporary)
+# Updated after fixing the source patch syntax.
 
 on:
   push:

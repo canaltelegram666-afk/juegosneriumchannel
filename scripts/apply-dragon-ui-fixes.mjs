@@ -46,6 +46,10 @@ i = i.replace(
   'Recibe avisos de nuevos desafíos, recordatorios, resultados y actualizaciones. También puedes activar un recordatorio diario si llevas un día sin entrar. Elige qué quieres recibir y en qué horario.'
 );
 if (!i.includes("daily:'Recordatorio diario'") || !i.includes("prefs.daily===true")) throw new Error('No se pudo añadir la preferencia de recordatorio diario.');
+i = i.replace(
+  "const push=(e:MessageEvent)=>{if(e.data?.type==='open'){deep.current=e.data.mid||'';show(e.data.mid?'duels':'news')}void refresh()}",
+  "const push=(e:MessageEvent)=>{if(e.data?.type==='open'){deep.current=e.data.mid||'';show(e.data.panel||(e.data.mid?'duels':'news'))}void refresh()}"
+);
 writeFileSync(inbox, i);
 const sw = path.join(root, 'dragon-gameboost/public/avisos.js');
 writeFileSync(sw, `self.addEventListener('install',()=>self.skipWaiting())
@@ -61,7 +65,7 @@ self.addEventListener('notificationclick',e=>e.waitUntil((async()=>{
  e.notification.close()
  const data=e.notification.data||{}
  const tab=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).find(t=>t.url.startsWith(self.registration.scope))
- if(tab){await tab.focus();tab.postMessage({type:'open',mid:data.mid||''});return}
+ if(tab){await tab.focus();tab.postMessage({type:'open',mid:data.mid||'',panel:data.type==='news'?'news':'duels'});return}
  const url=new URL(self.registration.scope)
  url.searchParams.set('aviso',data.mid|| (data.type==='news'?'news':'duels'))
  await self.clients.openWindow(url.href)

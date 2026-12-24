@@ -17,7 +17,7 @@ s = s.replace(
 );
 
 const oldRow = '{!entry.isPlayer && entry.duelsPaused && <span className="text-xs text-[#dcbfa4]" title="No recibe desafíos">En pausa</span>}\n                  {!entry.isPlayer && !entry.duelsPaused && (';
-const newRow = '{!entry.isPlayer && (';
+const newRow = '{entry.isPlayer ? (entry.duelsPaused ? <span title="Tus desafíos están desactivados" aria-label="Tus desafíos están desactivados" className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#51464A] bg-[#292326] text-[#81777A] cursor-not-allowed"><Swords className="h-3.5 w-3.5" aria-hidden="true" /></span> : null) : (';
 if (s.includes(oldRow)) s = s.replace(oldRow, newRow);
 s = s.replace(
   'type="button"\n                      onClick={() => onChallengeRival(entry)}',
@@ -50,4 +50,4 @@ writeFileSync(profile, p);
 execFileSync('tar', ['-cf', '/tmp/dragon-updated.tar', 'dragon-gameboost'], { cwd: root });
 const packed = brotliCompressSync(readFileSync('/tmp/dragon-updated.tar'), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).toString('base64');
 writeFileSync(path.join(root, 'migration-source/dragon-gameboost.b64'), packed);
-console.log('Dragon duel icons patched and archive rebuilt.');
+console.log('Dragon duel icons, own locked state and favicon patched; archive rebuilt.');

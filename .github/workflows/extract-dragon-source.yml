@@ -1,5 +1,5 @@
 name: Extract Dragon source (temporary)
-# Fix stray literal newline and point favicon to existing Dragon seal asset.
+# Use the exact AvatarBadge seal asset for favicon and manifest; remove stray literal newline.
 
 on:
   push:

@@ -56,7 +56,7 @@ async function push(env,db,type,users,data){
    let stage='preferences'
    try{
     p=p||{}
-    if(!allowed(s)||p._pushInvalid===true||p[type]===false||(type==='daily'&&p.daily!==true)){stats.skipped++;return}
+    if(!allowed(s)||p._pushInvalid===true||p[type]===false||(['daily','streak','reward'].includes(type)&&p[type]!==true)){stats.skipped++;return}
     if(p.from&&p.to&&p.from!==p.to){
      const t=new Intl.DateTimeFormat('es-ES',{timeZone:p.zone||'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())
      if(p.from<p.to?t>=p.from&&t<p.to:t>=p.from||t<p.to){stats.skipped++;return}
@@ -122,28 +122,48 @@ async function alertPlayers(env,db,result,mid){
 export async function tick(env,db){
  const [row]=await db.query('SELECT community.dragon_tick() AS events')
  for(const e of row.events)await alertPlayers(env,db,e,e.mid)
- // Un único recordatorio diario, solo para jugadores que lo hayan activado y lleven al menos un día sin entrar.
+ // Como máximo un aviso de actividad por jugador y día, solo con consentimiento explícito.
  const hour=new Date().getUTCHours()
- if(hour<18||hour>=21)return
- const [daily]=await db.query(`WITH eligible AS (
-  UPDATE community.dragon_game_states
-  SET state=state||jsonb_build_object('dailyPushDate',to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')),updated_at=now()
-  WHERE coalesce(state->>'lastActiveDate','')<>''
-   AND state->>'lastActiveDate'<to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')
-   AND state->>'dailyPushDate' IS DISTINCT FROM to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')
-   AND EXISTS(SELECT 1 FROM community.dragon_devices d WHERE d.uid=game_user_id AND d.prefs->>'daily'='true' AND coalesce(d.prefs->>'_pushInvalid','false')<>'true')
-  RETURNING game_user_id
- ) SELECT coalesce(jsonb_agg(game_user_id::text),'[]'::jsonb) AS users FROM eligible`)
- const users=daily?.users||[]
- if(users.length)await push(env,db,'daily',users,{title:'🐉 Tu Dragón te espera',body:'Hace tiempo que no visitas tu Dragón. Entra para revisar tu progreso y las novedades de NERIUM.'})
+ if(hour<18||hour>=21||!readPushKeys(env))return
+ const candidates=await db.query(`WITH eligible AS (
+  SELECT g.game_user_id, CASE
+   WHEN coalesce((g.state->>'streak')::int,0)>0
+    AND g.state->>'lastActiveDate'=to_char((now() AT TIME ZONE 'UTC')::date-1,'YYYY-MM-DD')
+    AND EXISTS(SELECT 1 FROM community.dragon_devices d WHERE d.uid=g.game_user_id AND d.prefs->>'streak'='true' AND coalesce(d.prefs->>'_pushInvalid','false')<>'true') THEN 'streak'
+   WHEN coalesce((g.state->>'streak')::int,0)>0
+    AND g.state->>'lastActiveDate'=to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')
+    AND g.state->>'streakRewardClaimedDate' IS DISTINCT FROM to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')
+    AND EXISTS(SELECT 1 FROM community.dragon_devices d WHERE d.uid=g.game_user_id AND d.prefs->>'reward'='true' AND coalesce(d.prefs->>'_pushInvalid','false')<>'true') THEN 'reward'
+   WHEN coalesce(g.state->>'lastActiveDate','')<>'' AND g.state->>'lastActiveDate'<to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')
+    AND EXISTS(SELECT 1 FROM community.dragon_devices d WHERE d.uid=g.game_user_id AND d.prefs->>'daily'='true' AND coalesce(d.prefs->>'_pushInvalid','false')<>'true') THEN 'daily'
+   END AS kind
+  FROM community.dragon_game_states g
+  WHERE g.state->>'dailyPushDate' IS DISTINCT FROM to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')
+ ) SELECT game_user_id::text AS uid,kind FROM eligible WHERE kind IS NOT NULL`)
+ const messages={
+  daily:{title:'🐉 Tu Dragón te espera',body:'Hace tiempo que no visitas tu Dragón. Entra y completa tus actividades.'},
+  streak:{title:'🔥 Cuida tu racha',body:'Visita a tu Dragón antes del reinicio diario para mantener tu racha.'},
+  reward:{title:'🎁 Recompensa diaria',body:'Revisa tu recompensa de racha y completa las actividades de hoy.'}
+ }
+ for(const {uid,kind} of candidates){
+  const claimed=await db.query(`UPDATE community.dragon_game_states SET state=state||jsonb_build_object('dailyPushDate',to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')) WHERE game_user_id=$1 AND state->>'dailyPushDate' IS DISTINCT FROM to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD') RETURNING game_user_id`,[uid])
+  if(!claimed.length)continue
+  const delivery=await push(env,db,kind,[uid],messages[kind])
+  if(delivery.attempted===0&&!delivery.failed)await db.query(`UPDATE community.dragon_game_states SET state=state-'dailyPushDate' WHERE game_user_id=$1 AND state->>'dailyPushDate'=to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')`,[uid])
+ }
 }
 export async function arena(env,db,id,b,ctx){
  const live=enabled()
  if(b.action==='device'){
   const s=b.subscription,p={...(b.prefs||{})};delete p._pushInvalid
   if(!allowed(s)||JSON.stringify(s).length>3000||JSON.stringify(p).length>500)return {error:'device'}
+  if(b.check===true){
+   const rows=await db.query("SELECT prefs FROM community.dragon_devices WHERE uid=$1 AND endpoint=$2",[id,s.endpoint])
+   return {ok:true,registered:rows.length>0,renew:rows[0]?.prefs?._pushInvalid===true}
+  }
   if(b.remove)await db.query("DELETE FROM community.dragon_devices WHERE uid=$1 AND endpoint=$2",[id,s.endpoint])
   else await db.query("INSERT INTO community.dragon_devices(uid,endpoint,subscription,prefs) VALUES($1,$2,$3,$4) ON CONFLICT(endpoint) DO UPDATE SET uid=EXCLUDED.uid,subscription=EXCLUDED.subscription,prefs=EXCLUDED.prefs",[id,s.endpoint,JSON.stringify(s),JSON.stringify(p)])
+  if(!b.remove&&typeof b.previousEndpoint==='string'&&b.previousEndpoint.length<2048&&b.previousEndpoint!==s.endpoint)await db.query("UPDATE community.dragon_devices SET prefs=prefs||jsonb_build_object('_pushInvalid',true) WHERE uid=$1 AND endpoint=$2",[id,b.previousEndpoint])
   return {ok:true}
  }
  if(b.action==='inbox'){

@@ -38,28 +38,56 @@ function allowed(s){
  try{const u=new URL(s.endpoint);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&
  /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|(?:[\w-]+\.)*push\.apple\.com|(?:[\w-]+\.)*notify\.windows\.com|(?:[\w-]+\.)*push\.services\.mozilla\.com)$/.test(u.hostname)&&s.endpoint.length<2048&&/^[\w-]{87}$/.test(s.keys.p256dh)&&/^[\w-]{22}$/.test(s.keys.auth)}catch{return false}
 }
+function readPushKeys(env){
+ try {
+  const k=typeof env.DRAGON_PUSH_KEYS==='string'?JSON.parse(env.DRAGON_PUSH_KEYS):env.DRAGON_PUSH_KEYS
+  if(k&&/^(mailto:|https:\/\/)/.test(k.subject)&&/^[A-Za-z0-9_-]{87}$/.test(k.publicKey)&&/^[A-Za-z0-9_-]{43}$/.test(k.privateKey))return k
+ }catch{}
+ return null
+}
 async function push(env,db,type,users,data){
- if(!env.DRAGON_PUSH_KEYS)return
- const rows=await db.query("SELECT subscription,prefs FROM community.dragon_devices WHERE ($1::boolean OR uid::text IN (SELECT jsonb_array_elements_text($2::jsonb)))",[type==='news',JSON.stringify(users)])
- for(let i=0;i<rows.length;i+=8)await Promise.allSettled(rows.slice(i,i+8).map(async({subscription:s,prefs:p})=>{
-   if(!allowed(s)||p[type]===false||(type==='daily'&&p.daily!==true))return
-   if(p.from&&p.to&&p.from!==p.to){
-    const t=new Intl.DateTimeFormat('es-ES',{timeZone:p.zone||'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())
-    if(p.from<p.to?t>=p.from&&t<p.to:t>=p.from||t<p.to)return
-   }
-   const payload=await buildPushPayload({data:{...data,type},options:{ttl:type==='reminder'?900:3600}},s,JSON.parse(env.DRAGON_PUSH_KEYS))
-   const r=await fetch(s.endpoint,{...payload,redirect:'error'})
-   if([404,410].includes(r.status))await db.query("DELETE FROM community.dragon_devices WHERE endpoint=$1",[s.endpoint])
-   if(!r.ok)console.warn('push status',r.status)
- }))
+ const stats={registered:0,attempted:0,accepted:0,skipped:0,expired:0,authRejected:0,failed:0,configurationError:false,statuses:{}}
+ const keys=readPushKeys(env)
+ if(!keys){stats.configurationError=true;console.warn('dragon push summary',type,JSON.stringify(stats));return stats}
+ try{
+  const rows=await db.query("SELECT subscription,prefs FROM community.dragon_devices WHERE ($1::boolean OR uid::text IN (SELECT jsonb_array_elements_text($2::jsonb)))",[type==='news',JSON.stringify(users)])
+  stats.registered=rows.length
+  for(let i=0;i<rows.length;i+=8)await Promise.all(rows.slice(i,i+8).map(async({subscription:s,prefs:p})=>{
+   let stage='preferences'
+   try{
+    p=p||{}
+    if(!allowed(s)||p[type]===false||(type==='daily'&&p.daily!==true)){stats.skipped++;return}
+    if(p.from&&p.to&&p.from!==p.to){
+     const t=new Intl.DateTimeFormat('es-ES',{timeZone:p.zone||'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())
+     if(p.from<p.to?t>=p.from&&t<p.to:t>=p.from||t<p.to){stats.skipped++;return}
+    }
+    stats.attempted++
+    stage='encrypt'
+    const payload=await buildPushPayload({data:{...data,type},options:{ttl:type==='reminder'?900:3600,urgency:'high'}},s,keys)
+    stage='send'
+    const r=await fetch(s.endpoint,{...payload,redirect:'error'})
+    stats.statuses[r.status]=(stats.statuses[r.status]||0)+1
+    if(r.ok)stats.accepted++
+    else{
+     stats.failed++
+     if([404,410].includes(r.status))stats.expired++
+     if([401,403].includes(r.status))stats.authRejected++
+     console.warn('dragon push rejected',type,r.status)
+    }
+   }catch(e){stats.failed++;console.warn('dragon push exception',type,stage,e?.name||'Error')}
+  }))
+ }catch(e){stats.failed++;console.warn('dragon push lookup failed',type,e?.name||'Error')}
+ console.log('dragon push summary',type,JSON.stringify(stats))
+ return stats
 }
 export async function publish(request,env,db,ctx){
  if(!env.DRAGON_ACHIEVEMENT_SECRET||request.headers.get('authorization')!=='Bearer '+env.DRAGON_ACHIEVEMENT_SECRET)return new Response('Forbidden',{status:403})
  const {id,body}=await request.json()
  if(!/^staff-\d+$/.test(id)||typeof body!=='string'||!body.trim()||body.length>900)return new Response('Invalid',{status:400})
  const added=await db.query('INSERT INTO community.dragon_news(id,body) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[id,body])
- if(added.length)ctx.waitUntil(push(env,db,'news',[],{body:body.slice(0,140)}))
- return Response.json({ok:true})
+ if(!added.length)return Response.json({ok:true,published:false,duplicate:true,push:null})
+ const delivery=await push(env,db,'news',[],{title:'NERIUM DRAGÓN',body:body.slice(0,140)})
+ return Response.json({ok:true,published:true,duplicate:false,push:delivery})
 }
 async function alertPlayers(env,db,result,mid){
  if(result.notify)await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ Nuevo desafío',body:'Te han enviado un desafío en el Dragón. ¡Entra para responder!'} )
@@ -108,7 +136,7 @@ export async function arena(env,db,id,b,ctx){
     AND created>=date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')x) matches,
     (SELECT count(*)::int FROM community.dragon_matches WHERE a=$1 AND created>=date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') used,
     (SELECT jsonb_build_object('balance',coalesce((state->>'duelBalance')::int,0),'played',state->'duelsPlayed','won',state->'duelsWon','wins',CASE WHEN state->'dailyMissions'->>'date'=to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD') THEN state->'dailyMissions'->'duelsWonToday' END) FROM community.dragon_game_states WHERE game_user_id=$1) stats`,[id])
-  return {ok:true,live,key:env.DRAGON_PUSH_KEYS?JSON.parse(env.DRAGON_PUSH_KEYS).publicKey:null,...row}
+  return {ok:true,live,key:readPushKeys(env)?.publicKey||null,...row}
  }
  if(!live||!/^\w{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(b.mid))return {error:'inactive'}
  const mid=b.mid

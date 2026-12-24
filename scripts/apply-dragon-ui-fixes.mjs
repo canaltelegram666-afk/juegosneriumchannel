@@ -31,6 +31,42 @@ let p = readFileSync(profile, 'utf8');
 p = p.replace('Retos pausados. Puedes seguir desafiando a otros jugadores.', 'No recibirás desafíos de otros jugadores.');
 p = p.replace('Puedes recibir desafíos. Activa la pausa si estás ocupado.', 'Puedes recibir desafíos de otros jugadores.');
 writeFileSync(profile, p);
+const inbox = path.join(root, 'dragon-gameboost/src/components/Inbox.tsx');
+let i = readFileSync(inbox, 'utf8');
+i = i.replace(
+  "const types={news:'Actualizaciones',challenge:'Retos recibidos',result:'Resultados',reminder:'Recordatorio una hora antes'}",
+  "const types={news:'Actualizaciones',challenge:'Retos recibidos',result:'Resultados',reminder:'Recordatorio una hora antes',daily:'Recordatorio diario'}"
+);
+i = i.replace(
+  'checked={prefs[k]!==false} onChange={e=>setPrefs({...prefs,[k]:e.target.checked})}',
+  "checked={k==='daily'?prefs.daily===true:prefs[k]!==false} onChange={e=>setPrefs({...prefs,[k]:e.target.checked})}"
+);
+i = i.replace(
+  'Recibe avisos de nuevos desafíos, recordatorios, resultados y actualizaciones. Elige aquí qué quieres recibir y en qué horario.',
+  'Recibe avisos de nuevos desafíos, recordatorios, resultados y actualizaciones. También puedes activar un recordatorio diario si llevas un día sin entrar. Elige qué quieres recibir y en qué horario.'
+);
+if (!i.includes("daily:'Recordatorio diario'") || !i.includes("prefs.daily===true")) throw new Error('No se pudo añadir la preferencia de recordatorio diario.');
+writeFileSync(inbox, i);
+const sw = path.join(root, 'dragon-gameboost/public/avisos.js');
+writeFileSync(sw, `self.addEventListener('install',()=>self.skipWaiting())
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
+self.addEventListener('push',e=>e.waitUntil((async()=>{
+ const data=e.data?.json()||{}
+ const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+ for(const tab of tabs)if(tab.url.startsWith(self.registration.scope))tab.postMessage({type:'refresh'})
+ const title=data.title||(data.type==='news'?'Novedades de NERIUM':'Duelos del Dragón')
+ await self.registration.showNotification(title,{body:data.body||'Tienes una notificación.',tag:data.mid||'nerium-'+(data.type||'notice'),renotify:false,data,icon:new URL('dragon-favicon.svg',self.registration.scope).href,badge:new URL('dragon-favicon.svg',self.registration.scope).href})
+})()))
+self.addEventListener('notificationclick',e=>e.waitUntil((async()=>{
+ e.notification.close()
+ const data=e.notification.data||{}
+ const tab=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).find(t=>t.url.startsWith(self.registration.scope))
+ if(tab){await tab.focus();tab.postMessage({type:'open',mid:data.mid||''});return}
+ const url=new URL(self.registration.scope)
+ url.searchParams.set('aviso',data.mid|| (data.type==='news'?'news':'duels'))
+ await self.clients.openWindow(url.href)
+})()))
+`);
 execFileSync('tar', ['-cf', '/tmp/dragon-updated.tar', 'dragon-gameboost'], { cwd: root });
 const packed = brotliCompressSync(readFileSync('/tmp/dragon-updated.tar'), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).toString('base64');
 writeFileSync(path.join(root, 'migration-source/dragon-gameboost.b64'), packed);

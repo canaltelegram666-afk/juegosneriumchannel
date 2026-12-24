@@ -42,7 +42,7 @@ async function push(env,db,type,users,data){
  if(!env.DRAGON_PUSH_KEYS)return
  const rows=await db.query("SELECT subscription,prefs FROM community.dragon_devices WHERE ($1::boolean OR uid::text IN (SELECT jsonb_array_elements_text($2::jsonb)))",[type==='news',JSON.stringify(users)])
  for(let i=0;i<rows.length;i+=8)await Promise.allSettled(rows.slice(i,i+8).map(async({subscription:s,prefs:p})=>{
-   if(!allowed(s)||p[type]===false)return
+   if(!allowed(s)||p[type]===false||(type==='daily'&&p.daily!==true))return
    if(p.from&&p.to&&p.from!==p.to){
     const t=new Intl.DateTimeFormat('es-ES',{timeZone:p.zone||'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())
     if(p.from<p.to?t>=p.from&&t<p.to:t>=p.from||t<p.to)return
@@ -62,13 +62,26 @@ export async function publish(request,env,db,ctx){
  return Response.json({ok:true})
 }
 async function alertPlayers(env,db,result,mid){
- if(result.notify)await push(env,db,'challenge',[result.notify],{mid,body:'Te han enviado un desafío. Entra para responder.'})
- if(result.remind)await push(env,db,'reminder',[result.remind],{mid,body:'Queda una hora o menos para responder al duelo.'})
- if(result.done)await push(env,db,'result',result.done,{mid,body:'Tu duelo ha terminado. Consulta el resultado.'})
+ if(result.notify)await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ Nuevo desafío',body:'Te han enviado un desafío en el Dragón. ¡Entra para responder!'} )
+ if(result.remind)await push(env,db,'reminder',[result.remind],{mid,title:'⏳ Tu duelo está por terminar',body:'Queda una hora o menos para responder al duelo.'})
+ if(result.done)await push(env,db,'result',result.done,{mid,title:'🏆 ¡Tu duelo ha terminado!',body:'Ya puedes consultar el resultado y los XP obtenidos.'})
 }
 export async function tick(env,db){
  const [row]=await db.query('SELECT community.dragon_tick() AS events')
  for(const e of row.events)await alertPlayers(env,db,e,e.mid)
+ // Un único recordatorio diario, solo para jugadores que lo hayan activado y lleven al menos un día sin entrar.
+ const hour=new Date().getUTCHours()
+ if(hour<18||hour>=21)return
+ const [daily]=await db.query(`WITH eligible AS (
+  UPDATE community.dragon_game_states
+  SET state=state||jsonb_build_object('dailyPushDate',to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')),updated_at=now()
+  WHERE coalesce(state->>'lastActiveDate','')<>''
+   AND state->>'lastActiveDate'<to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')
+   AND state->>'dailyPushDate' IS DISTINCT FROM to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')
+  RETURNING game_user_id
+ ) SELECT coalesce(jsonb_agg(game_user_id::text),'[]'::jsonb) AS users FROM eligible`)
+ const users=daily?.users||[]
+ if(users.length)await push(env,db,'daily',users,{title:'🐉 Tu Dragón te espera',body:'Hace tiempo que no visitas tu Dragón. Entra para revisar tu progreso y las novedades de NERIUM.'})
 }
 export async function arena(env,db,id,b,ctx){
  const live=enabled()

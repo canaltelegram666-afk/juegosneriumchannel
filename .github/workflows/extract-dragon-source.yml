@@ -39,6 +39,7 @@ jobs:
           git add migration-source/dragon-gameboost.b64
           if ! git diff --cached --quiet; then
             git commit -m "Actualiza iconos de disponibilidad de duelos"
+            git pull --rebase origin main
             git push
           fi
       - name: Package editable Dragon source

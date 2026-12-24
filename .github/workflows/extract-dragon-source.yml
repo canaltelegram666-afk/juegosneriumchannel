@@ -1,5 +1,5 @@
 name: Extract Dragon source (temporary)
-# Re-run after fixing own-row duel state and base-aware favicon path.
+# Retry with syntax-safe string patch for own-row duel icon and favicon.
 
 on:
   push:

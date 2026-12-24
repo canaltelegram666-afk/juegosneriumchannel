@@ -385,7 +385,7 @@ async function game(request,env,ctx){
    if(previousState.seasonStartUtc && clean.seasonStartUtc!==previousState.seasonStartUtc) return json({ok:false,error:"season_changed",message:"Nueva temporada. Vuelve a abrir el juego."},409);
    if(!previousState.seasonStartUtc) delete clean.seasonStartUtc;
    if(Number(clean.slotVersion||0)!==Number(previousState.slotVersion||0)) return json({ok:false,error:"refresh_slots"},409);
-   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate"])clean[k]=previousState[k];
+   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate"])clean[k]=previousState[k];
    if(new Date().toISOString().slice(0,10)>='2026-12-24'){
     const balance=Number(previousState.duelBalance||0), diff=balance-Number(clean.duelBalance||0);
     clean.duelBalance=balance;

@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   test:
-    if: github.event.head_commit.message == 'Prueba única de notificaciones móviles del Dragón'
+    if: github.event.head_commit.message == 'Verifica transporte push sin publicar noticias'
     runs-on: ubuntu-latest
     environment: Production
     steps:
@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$DRAGON_SECRET"
-          payload="$(jq -n --arg id "staff-$RUN_ID" --arg body "¡Tu Dragón te espera! Entra y consigue tus puntos diarios." '{id:$id,body:$body}')"
+          payload="$(jq -n --arg id "staff-$RUN_ID" --arg body "Prueba técnica de notificaciones del Dragón. Si ves este aviso, el envío móvil funciona." '{id:$id,body:$body,test:true}')"
           response="$(curl --max-time 60 --fail-with-body --silent --show-error --request POST --url "https://nerium-dragon.canaltelegram666.workers.dev/api/internal/news" --header "Authorization: Bearer $DRAGON_SECRET" --header "Content-Type: application/json" --data "$payload")"
-          echo "$response" | jq '{ok,published,duplicate,push}'
-          echo "$response" | jq -e '.ok == true and .published == true and .push.accepted > 0' >/dev/null
+          echo "$response" | jq '{ok,published,test,push}'
+          echo "$response" | jq -e '.ok == true and .test == true and .published == false and .push.accepted > 0' >/dev/null

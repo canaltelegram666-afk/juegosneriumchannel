@@ -31,6 +31,16 @@ if (s.includes("'En pausa'") || s.includes('>En pausa</span>')) throw new Error(
 if (!s.includes('disabled={!!entry.duelsPaused}')) throw new Error('No se pudo aplicar el bloqueo visual de la clasificación.');
 writeFileSync(file, s);
 
+
+const publicDir = path.join(root, 'dragon-gameboost/public');
+const htmlPath = path.join(root, 'dragon-gameboost/index.html');
+if (!readFileSync(htmlPath, 'utf8').includes('dragon-favicon.svg')) {
+  const html = readFileSync(htmlPath, 'utf8');
+  if (!html.includes('</head>')) throw new Error('No se encontró </head> en el index.html del Dragón.');
+  writeFileSync(htmlPath, html.replace('</head>', '  <link rel="icon" type="image/svg+xml" href="/dragon-favicon.svg?v=1" />\\n</head>'));
+}
+writeFileSync(path.join(publicDir, 'dragon-favicon.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#241015"/><circle cx="32" cy="32" r="27" fill="#3a141c" stroke="#e2a84a" stroke-width="2"/><text x="32" y="46" text-anchor="middle" font-size="42" font-family="Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, sans-serif">🐉</text></svg>\\n`);
+
 const profile = path.join(root, 'dragon-gameboost/src/components/ProfileModal.tsx');
 let p = readFileSync(profile, 'utf8');
 p = p.replace('Retos pausados. Puedes seguir desafiando a otros jugadores.', 'No recibirás desafíos de otros jugadores.');

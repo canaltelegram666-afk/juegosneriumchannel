@@ -1,13 +1,10 @@
 name: Prueba de notificaciones móviles del Dragón
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/dragon-push-test.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
-    if: github.event.head_commit.message == 'Verifica transporte push sin publicar noticias'
     runs-on: ubuntu-latest
     environment: Production
     steps:

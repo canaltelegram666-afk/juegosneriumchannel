@@ -1,14 +1,7 @@
-name: Extract Dragon source (temporary)
+name: Rebuild Dragon source (manual)
 # Use the exact AvatarBadge seal asset for favicon and manifest; remove stray literal newline.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/extract-dragon-source.yml"
-      - "migration-source/dragon-gameboost.b64"
-      - "scripts/extract-dragon-gameboost.mjs"
-      - "scripts/apply-dragon-ui-fixes.mjs"
   workflow_dispatch:
 
 permissions:
@@ -38,7 +31,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add migration-source/dragon-gameboost.b64
           if ! git diff --cached --quiet; then
-            git commit -m "Actualiza iconos de disponibilidad de duelos"
+            git commit -m "Reconstruye el archivo fuente del Dragón"
             git pull --rebase origin main
             git push
           fi

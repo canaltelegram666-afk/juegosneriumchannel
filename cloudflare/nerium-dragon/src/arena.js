@@ -46,7 +46,7 @@ function readPushKeys(env){
  return null
 }
 async function push(env,db,type,users,data){
- const stats={registered:0,attempted:0,accepted:0,skipped:0,expired:0,authRejected:0,failed:0,configurationError:false,statuses:{}}
+ const stats={registered:0,attempted:0,accepted:0,skipped:0,expired:0,authRejected:0,failed:0,configurationError:false,statuses:{},exceptions:{}}
  const keys=readPushKeys(env)
  if(!keys){stats.configurationError=true;console.warn('dragon push summary',type,JSON.stringify(stats));return stats}
  try{
@@ -65,7 +65,11 @@ async function push(env,db,type,users,data){
     stage='encrypt'
     const payload=await buildPushPayload({data:{...data,type},options:{ttl:type==='reminder'?900:3600,urgency:'high'}},s,keys)
     stage='send'
-    const r=await fetch(s.endpoint,{...payload,redirect:'error'})
+    const headers=new Headers(payload.headers)
+    // Workers calculates Content-Length from the binary request body.
+    headers.delete('content-length')
+    const body=payload.body instanceof Uint8Array?payload.body.slice().buffer:payload.body
+    const r=await fetch(s.endpoint,{method:'POST',headers,body,redirect:'manual'})
     stats.statuses[r.status]=(stats.statuses[r.status]||0)+1
     if(r.ok)stats.accepted++
     else{
@@ -74,7 +78,7 @@ async function push(env,db,type,users,data){
      if([401,403].includes(r.status))stats.authRejected++
      console.warn('dragon push rejected',type,r.status)
     }
-   }catch(e){stats.failed++;console.warn('dragon push exception',type,stage,e?.name||'Error')}
+   }catch(e){stats.failed++;const reason=stage+':'+(e?.name||'Error');stats.exceptions[reason]=(stats.exceptions[reason]||0)+1;console.warn('dragon push exception',type,stage,e?.name||'Error',String(e?.message||'').replace(/https?:\/\/[^\s]+/g,'[url]').slice(0,200))}
   }))
  }catch(e){stats.failed++;console.warn('dragon push lookup failed',type,e?.name||'Error')}
  console.log('dragon push summary',type,JSON.stringify(stats))

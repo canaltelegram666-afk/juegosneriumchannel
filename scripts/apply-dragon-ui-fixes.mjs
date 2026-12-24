@@ -77,6 +77,36 @@ if(!i.includes("   fill(data);last.current=Date.now()\n   if(data.key&&renewed.c
   i=i.replace("   fill(data);last.current=Date.now()","   fill(data);last.current=Date.now()\n   if(data.key&&renewed.current!==player+':'+data.key){renewed.current=player+':'+data.key;void refreshExistingDevice(data.key,player).catch(()=>{})}");
 }
 writeFileSync(inbox, i);
+
+const duelPath = path.join(root, 'dragon-gameboost/src/components/Inbox.tsx');
+let duel = readFileSync(duelPath, 'utf8');
+const oldChoose = ` function choose(i:number){
+  if(!memory&&picks.includes(i))return set(picks.filter(x=>x!==i))
+  if(need===1)return set([i])
+  if(picks.length<need)set([...picks,i])
+ }`;
+const newChoose = ` function choose(i:number){
+  if(need===1){
+   const answer=[i]
+   set(answer)
+   submit(answer,stop())
+   return
+  }
+  if(!memory&&picks.includes(i))return set(picks.filter(x=>x!==i))
+  if(picks.length<need)set([...picks,i])
+ }`;
+if (duel.includes(oldChoose)) duel = duel.replace(oldChoose, newChoose);
+else if (!duel.includes(newChoose)) throw new Error('No se encontró la función choose esperada del duelo.');
+const oldConfirm = `  <button className="hot" disabled={!!prep||busy||watch||picks.length!==need} onClick={()=>{
+  const values=picks.map(i=>q.options[i]);submit(food?values.sort((a,b)=>a-b):values,stop())
+  }}>{busy?'Guardando…':idx<4?'Confirmar respuesta':'Terminar mis rondas'} · {picks.length}/{need}</button></>`;
+const newConfirm = `  {need===1&&busy&&<p role="status">Guardando respuesta…</p>}
+  {need>1&&<button className="hot" disabled={!!prep||busy||watch||picks.length!==need} onClick={()=>{
+  const values=picks.map(i=>q.options[i]);submit(food?values.sort((a,b)=>a-b):values,stop())
+  }}>{busy?'Guardando…':idx<4?'Confirmar respuesta':'Terminar mis rondas'} · {picks.length}/{need}</button>}</>`;
+if (duel.includes(oldConfirm)) duel = duel.replace(oldConfirm, newConfirm);
+else if (!duel.includes(newConfirm)) throw new Error('No se encontró el botón de confirmación esperado del duelo.');
+writeFileSync(duelPath, duel);
 const sw = path.join(root, 'dragon-gameboost/public/avisos.js');
 writeFileSync(sw, `self.addEventListener('install',()=>self.skipWaiting())
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))

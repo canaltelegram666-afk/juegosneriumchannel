@@ -56,7 +56,7 @@ async function push(env,db,type,users,data){
    let stage='preferences'
    try{
     p=p||{}
-    if(!allowed(s)||p[type]===false||(type==='daily'&&p.daily!==true)){stats.skipped++;return}
+    if(!allowed(s)||p._pushInvalid===true||p[type]===false||(type==='daily'&&p.daily!==true)){stats.skipped++;return}
     if(p.from&&p.to&&p.from!==p.to){
      const t=new Intl.DateTimeFormat('es-ES',{timeZone:p.zone||'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())
      if(p.from<p.to?t>=p.from&&t<p.to:t>=p.from||t<p.to){stats.skipped++;return}
@@ -76,6 +76,7 @@ async function push(env,db,type,users,data){
      stats.failed++
      if([404,410].includes(r.status))stats.expired++
      if([401,403].includes(r.status))stats.authRejected++
+     if([403,404,410].includes(r.status)){try{await db.query("UPDATE community.dragon_devices SET prefs=prefs||jsonb_build_object('_pushInvalid',true) WHERE endpoint=$1 AND subscription=$2::jsonb",[s.endpoint,JSON.stringify(s)])}catch(e){console.warn('dragon push invalid marker failed',e?.name||'Error')}}
      console.warn('dragon push rejected',type,r.status)
     }
    }catch(e){stats.failed++;const reason=stage+':'+(e?.name||'Error');stats.exceptions[reason]=(stats.exceptions[reason]||0)+1;console.warn('dragon push exception',type,stage,e?.name||'Error',String(e?.message||'').replace(/https?:\/\/[^\s]+/g,'[url]').slice(0,200))}
@@ -98,9 +99,25 @@ export async function publish(request,env,db,ctx){
  return Response.json({ok:true,published:true,duplicate:false,push:delivery})
 }
 async function alertPlayers(env,db,result,mid){
- if(result.notify)await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ Nuevo desafío',body:'Te han enviado un desafío en el Dragón. ¡Entra para responder!'} )
- if(result.remind)await push(env,db,'reminder',[result.remind],{mid,title:'⏳ Tu duelo está por terminar',body:'Queda una hora o menos para responder al duelo.'})
- if(result.done)await push(env,db,'result',result.done,{mid,title:'🏆 ¡Tu duelo ha terminado!',body:'Ya puedes consultar el resultado y los XP obtenidos.'})
+ let match
+ try{
+  const rows=await db.query(`SELECT m.a::text AS a,m.b::text AS b,m.sa,m.sb,m.da,m.db,m.expires,
+   coalesce(nullif(a.display_name,''),a.username,'Un jugador') AS name_a,
+   coalesce(nullif(b.display_name,''),b.username,'Un jugador') AS name_b
+   FROM community.dragon_matches m JOIN community.dragon_accounts a ON a.game_user_id=m.a
+   JOIN community.dragon_accounts b ON b.game_user_id=m.b WHERE m.mid=$1`,[mid])
+  match=rows[0]
+ }catch(e){console.warn('dragon push match lookup failed',e?.name||'Error')}
+ const rival=uid=>match?(String(uid)===match.a?match.name_b:match.name_a):'Otro jugador'
+ const name=uid=>String(rival(uid)).replace(/[\r\n]/g,' ').slice(0,60)
+ if(result.notify)await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ Nuevo desafío',body:name(result.notify)+' te ha retado. ¡Entra para responder!'})
+ if(result.remind)await push(env,db,'reminder',[result.remind],{mid,title:'⏳ Tu duelo está por terminar',body:'Te queda una hora o menos para responder al duelo contra '+name(result.remind)+'.'})
+ if(result.done)for(const uid of result.done){
+  const mine=match&&String(uid)===match.a
+  const delta=match?Number(mine?match.da:match.db):null
+  const detail=delta===null?'Consulta tu resultado.':delta>0?'¡Has ganado! +'+delta+' XP.':delta<0?'Has perdido '+Math.abs(delta)+' XP.':'Consulta el resultado y tus XP.'
+  await push(env,db,'result',[uid],{mid,title:'🏆 ¡Tu duelo ha terminado!',body:'Duelo contra '+name(uid)+'. '+detail})
+ }
 }
 export async function tick(env,db){
  const [row]=await db.query('SELECT community.dragon_tick() AS events')
@@ -114,6 +131,7 @@ export async function tick(env,db){
   WHERE coalesce(state->>'lastActiveDate','')<>''
    AND state->>'lastActiveDate'<to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')
    AND state->>'dailyPushDate' IS DISTINCT FROM to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD')
+   AND EXISTS(SELECT 1 FROM community.dragon_devices d WHERE d.uid=game_user_id AND d.prefs->>'daily'='true' AND coalesce(d.prefs->>'_pushInvalid','false')<>'true')
   RETURNING game_user_id
  ) SELECT coalesce(jsonb_agg(game_user_id::text),'[]'::jsonb) AS users FROM eligible`)
  const users=daily?.users||[]
@@ -122,7 +140,7 @@ export async function tick(env,db){
 export async function arena(env,db,id,b,ctx){
  const live=enabled()
  if(b.action==='device'){
-  const s=b.subscription,p=b.prefs||{}
+  const s=b.subscription,p={...(b.prefs||{})};delete p._pushInvalid
   if(!allowed(s)||JSON.stringify(s).length>3000||JSON.stringify(p).length>500)return {error:'device'}
   if(b.remove)await db.query("DELETE FROM community.dragon_devices WHERE uid=$1 AND endpoint=$2",[id,s.endpoint])
   else await db.query("INSERT INTO community.dragon_devices(uid,endpoint,subscription,prefs) VALUES($1,$2,$3,$4) ON CONFLICT(endpoint) DO UPDATE SET uid=EXCLUDED.uid,subscription=EXCLUDED.subscription,prefs=EXCLUDED.prefs",[id,s.endpoint,JSON.stringify(s),JSON.stringify(p)])

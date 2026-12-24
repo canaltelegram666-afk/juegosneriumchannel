@@ -98,7 +98,8 @@ const newChoose = ` function choose(i:number){
 if (duel.includes(oldChoose)) duel = duel.replace(oldChoose, newChoose);
 else if (!duel.includes(newChoose)) throw new Error('No se encontró la función choose esperada del duelo.');
 if (!duel.includes('{need>1&&(')) {
- const anchor = duel.indexOf('className="hot" disabled=');
+ const roundStart = duel.indexOf('function Round(');
+ const anchor = roundStart < 0 ? -1 : duel.indexOf('className="hot" disabled=', roundStart);
  const start = anchor < 0 ? -1 : duel.lastIndexOf('<button', anchor);
  const buttonEnd = anchor < 0 ? -1 : duel.indexOf('</button>', anchor);
  if (start < 0 || buttonEnd < 0) throw new Error('No se encontró el botón de confirmación esperado del duelo.');

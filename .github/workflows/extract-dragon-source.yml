@@ -1,5 +1,5 @@
 name: Extract Dragon source (temporary)
-# Re-run after replacing patch with plain string replacements.
+# Re-run after adding the Dragon tab favicon.
 
 on:
   push:

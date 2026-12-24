@@ -97,15 +97,17 @@ const newChoose = ` function choose(i:number){
  }`;
 if (duel.includes(oldChoose)) duel = duel.replace(oldChoose, newChoose);
 else if (!duel.includes(newChoose)) throw new Error('No se encontró la función choose esperada del duelo.');
-const oldConfirm = `  <button className="hot" disabled={!!prep||busy||watch||picks.length!==need} onClick={()=>{
-  const values=picks.map(i=>q.options[i]);submit(food?values.sort((a,b)=>a-b):values,stop())
-  }}>{busy?'Guardando…':idx<4?'Confirmar respuesta':'Terminar mis rondas'} · {picks.length}/{need}</button></>`;
-const newConfirm = `  {need===1&&busy&&<p role="status">Guardando respuesta…</p>}
-  {need>1&&<button className="hot" disabled={!!prep||busy||watch||picks.length!==need} onClick={()=>{
-  const values=picks.map(i=>q.options[i]);submit(food?values.sort((a,b)=>a-b):values,stop())
-  }}>{busy?'Guardando…':idx<4?'Confirmar respuesta':'Terminar mis rondas'} · {picks.length}/{need}</button>}</>`;
-if (duel.includes(oldConfirm)) duel = duel.replace(oldConfirm, newConfirm);
-else if (!duel.includes(newConfirm)) throw new Error('No se encontró el botón de confirmación esperado del duelo.');
+const confirmStart = '  <button className="hot" disabled={!!prep||busy||watch||picks.length!==need}';
+if (!duel.includes('{need>1&&(')) {
+ const start = duel.indexOf(confirmStart);
+ const close = '</button></>';
+ const end = start < 0 ? -1 : duel.indexOf(close, start);
+ if (start < 0 || end < 0) throw new Error('No se encontró el botón de confirmación esperado del duelo.');
+ const button = duel.slice(start, end + '</button>'.length);
+ const wrapped = `  {need===1&&busy&&<p role="status">Guardando respuesta…</p>}
+  {need>1&&(${button.trim()})}</>`;
+ duel = duel.slice(0, start) + wrapped + duel.slice(end + close.length);
+}
 writeFileSync(duelPath, duel);
 const sw = path.join(root, 'dragon-gameboost/public/avisos.js');
 writeFileSync(sw, `self.addEventListener('install',()=>self.skipWaiting())

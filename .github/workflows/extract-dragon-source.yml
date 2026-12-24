@@ -1,5 +1,5 @@
 name: Extract Dragon source (temporary)
-# Retry with syntax-safe string patch for own-row duel icon and favicon.
+# Fix stray literal newline and point favicon to existing Dragon seal asset.
 
 on:
   push:

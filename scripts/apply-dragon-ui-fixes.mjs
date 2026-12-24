@@ -16,7 +16,7 @@ writeFileSync(file, s);
 const publicDir = path.join(root, 'dragon-gameboost/public');
 const htmlPath = path.join(root, 'dragon-gameboost/index.html');
 let html = readFileSync(htmlPath, 'utf8');
-html = html.replace(/\\\\n\\s*/g, '\\n');
+html = html.replace(/\\n\s*/g, '\n');
 html = html.replace(/<link rel="icon"[^>]*>\\s*/g, '');
 if (!html.includes('</head>')) throw new Error('No se encontró </head>.');
 html = html.replace('</head>', '  <link rel="icon" type="image/webp" href="./iconos/dragon/sello.webp?v=4" />\\n</head>');

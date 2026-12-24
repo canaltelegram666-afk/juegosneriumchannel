@@ -45,7 +45,7 @@ i = i.replace(
   'Recibe avisos de nuevos desafíos, recordatorios, resultados y actualizaciones. Elige aquí qué quieres recibir y en qué horario.',
   'Recibe avisos de nuevos desafíos, recordatorios, resultados y actualizaciones. También puedes activar un recordatorio diario si llevas un día sin entrar. Elige qué quieres recibir y en qué horario.'
 );
-if (!i.includes("daily:'Recordatorio diario'") || !i.includes("prefs.daily===true")) throw new Error('No se pudo añadir la preferencia de recordatorio diario.');
+if (!i.includes("daily:'Recordatorio diario'") || !(i.includes("prefs.daily===true") || i.includes("prefs[k]===true"))) throw new Error('No se pudo añadir la preferencia de recordatorio diario.');
 i = i.replace(
   "const push=(e:MessageEvent)=>{if(e.data?.type==='open'){deep.current=e.data.mid||'';show(e.data.mid?'duels':'news')}void refresh()}",
   "const push=(e:MessageEvent)=>{if(e.data?.type==='open'){deep.current=e.data.mid||'';show(e.data.panel||(e.data.mid?'duels':'news'))}void refresh()}"

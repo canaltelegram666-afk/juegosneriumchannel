@@ -14,43 +14,42 @@ El Worker `nerium-dragon` utiliza el Service Binding `COMMUNITY`, que apunta al 
 
 ## Datos y secretos
 
-Los Workers utilizan Neon. Las credenciales se configuran como secretos en Cloudflare y no se guardan en GitHub.
+No se deben guardar credenciales ni tokens en GitHub. El workflow de GitHub Actions valida los tres Workers en cada cambio y permite desplegar manualmente uno o todos ellos desde la pestaña Actions. El despliegue requiere los secretos del entorno `Production`:
+
+- `CLOUDFLARE_API_TOKEN`
+- `CLOUDFLARE_ACCOUNT_ID`
+
+El workflow no despliega producción automáticamente al hacer push; la opción de despliegue está desactivada por defecto.
 
 ### Cookie Defense
 
-Worker: `cookie-defense-api`
+El Worker `cookie-defense-api` ya tiene estos bindings configurados como secretos en Cloudflare:
 
-Secretos configurados:
 - `DATABASE_URL`
 - `SESSION_SECRET`
 - `SESSION_SECRET_V2`
 
 ### Flor de la Muerte
 
-Secretos configurados en el Worker:
-- `DATABASE_URL`
-- `TG_TOKEN`
-- `CRON_SECRET` solo si se habilitan recordatorios
+El Worker `nerium-flor` tiene `ACCOUNT_SESSION_SECRET` como secreto. La configuración actual de Cloudflare también contiene `DATABASE_URL` como variable no secreta; debe migrarse a un binding secreto después de rotar la credencial.
 
 ### Dragón del Grupo
 
-Secretos configurados en el Worker:
-- `DATABASE_URL`
-- `TG_TOKEN`
-- `CRON_SECRET` solo si se habilitan recordatorios
+El Worker `nerium-dragon` tiene `ACCOUNT_SESSION_SECRET` como secreto. La configuración actual de Cloudflare también contiene `DATABASE_URL`, `DRAGON_ACHIEVEMENT_SECRET` y `DRAGON_PUSH_KEYS` como variables no secretas; deben migrarse a bindings secretos después de rotar las credenciales correspondientes.
 
-Las variables no secretas de Telegram se mantienen en el `wrangler.jsonc` correspondiente. No se deben copiar secretos entre Workers ni añadirlos a archivos versionados.
+Las variables de configuración no sensibles, como `TG_GROUP`, pueden permanecer como variables normales. No se deben copiar secretos entre Workers ni añadirlos a archivos versionados.
 
-## Validación
+## Validación local
 
 Cada Worker dispone de su propio `package.json` y `wrangler.jsonc`. Para validar el empaquetado sin publicar:
 
 ```bash
+cd cloudflare/cookie-defense-api
 npm install
 npm run build
 ```
 
-Para desplegar manualmente un Worker, ejecutar `npm run deploy` desde su carpeta después de autenticar Wrangler en la cuenta correcta. Los secretos existentes permanecen configurados en Cloudflare.
+Repite los comandos desde `cloudflare/nerium-dragon` o `cloudflare/nerium-flor` para validar los otros Workers.
 
 ## Publicación web
 

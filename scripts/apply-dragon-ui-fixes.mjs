@@ -104,7 +104,7 @@ if (!duel.includes('{need>1&&(')) {
  if (start < 0 || buttonEnd < 0) throw new Error('No se encontró el botón de confirmación esperado del duelo.');
  const button = duel.slice(start, buttonEnd + '</button>'.length);
  const wrapped = `  {need===1&&busy&&<p role="status">Guardando respuesta…</p>}
-  {need>1&&(${button.trim()})}</>`;
+  {need>1&&(${button.trim()})}`;
  duel = duel.slice(0, start) + wrapped + duel.slice(buttonEnd + '</button>'.length);
 }
 writeFileSync(duelPath, duel);

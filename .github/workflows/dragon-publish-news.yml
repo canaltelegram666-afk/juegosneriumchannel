@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   publish:
+    environment: Production
     runs-on: ubuntu-latest
     steps:
       - name: Validar y publicar noticia

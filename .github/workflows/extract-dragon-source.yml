@@ -3,6 +3,11 @@ name: Rebuild Dragon source (manual)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/apply-dragon-ui-fixes.mjs"
+      - ".github/workflows/extract-dragon-source.yml"
 
 permissions:
   contents: write

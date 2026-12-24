@@ -35,6 +35,8 @@ for (const file of files) {
 }
 console.log('DRAGON_DUEL_SOURCE_FILES', files.length);
 console.log('DRAGON_DUEL_UI_MATCHES', hits.length);
+const duelUi = path.join(sourceRoot, 'components/Inbox.tsx');
+console.log('===== FULL DUEL UI: components/Inbox.tsx =====\\n' + readFileSync(duelUi, 'utf8'));
 for (const hit of hits) {
   console.log('\\n===== ' + hit.file + ' =====\\n' + hit.lines.slice(0, 10000));
 }

@@ -221,7 +221,7 @@ duel = replaceOnce(
 const expiryMarkerAt = duel.indexOf('round?.expires', roundFnStart);
 const expiryEffectAt = duel.lastIndexOf('useEffect(()=>{', expiryMarkerAt);
 if (expiryMarkerAt < 0 || expiryEffectAt < 0) throw new Error('No se encontró el efecto de expiración del duelo.');
-const pollEffect = \`useEffect(()=>{
+const pollEffect = `useEffect(()=>{
  if(panel!=='round'||!round?.wait||!round?.mid)return
  let active=true,timer=0
  const poll=async()=>{
@@ -237,7 +237,7 @@ const pollEffect = \`useEffect(()=>{
  timer=window.setTimeout(poll,500)
  return ()=>{active=false;window.clearTimeout(timer)}
 },[panel,round?.wait,round?.mid])
-\`;
+`;
 duel = duel.slice(0, expiryEffectAt) + pollEffect + duel.slice(expiryEffectAt);
 duel = replaceOnce(
   duel,

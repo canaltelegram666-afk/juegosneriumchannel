@@ -40,7 +40,7 @@ try {
 
   const backgroundPartsDir = path.join(root, 'migration-source', 'dragon-lair-final-parts');
   if (!existsSync(backgroundPartsDir)) throw new Error('Missing final illustrated Dragon lair background parts.');
-  const backgroundParts = readdirSync(backgroundPartsDir).filter((name) => /^part-\\d+\\.b64$/.test(name)).sort();
+  const backgroundParts = readdirSync(backgroundPartsDir).filter((name) => /^part-\d+\.b64$/.test(name)).sort();
   if (backgroundParts.length !== 6) throw new Error('Expected six parts for the final illustrated Dragon lair background.');
   const backgroundBase64 = backgroundParts.map((name) => readFileSync(path.join(backgroundPartsDir, name), 'utf8').trim()).join('');
   const backgroundBytes = Buffer.from(backgroundBase64, 'base64');

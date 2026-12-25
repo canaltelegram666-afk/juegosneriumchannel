@@ -239,7 +239,7 @@ try {
   const avatarPath = path.join(appRoot, 'src/components/AvatarBadge.tsx');
   let avatarSource = readFileSync(avatarPath, 'utf8');
   const oldAvatar = 'src={import.meta.env.BASE_URL+"iconos/dragon/sello.webp"}';
-  const newAvatar = 'src={import.meta.env.BASE_URL+"logo-nacimiento.png"}';
+  const newAvatar = 'src={import.meta.env.BASE_URL+"dragon-crest.svg"}';
   if (!avatarSource.includes(newAvatar)) {
     if (avatarSource.split(oldAvatar).length - 1 !== 1) {
       throw new Error('Could not locate the Dragon avatar badge image reference.');
@@ -254,7 +254,7 @@ try {
   if (!html.includes('favicon-32.png')) {
     if (!oldFavicon.test(html)) throw new Error('Could not locate the current Dragon favicon declaration.');
     const faviconLinks = [
-      '<link rel="icon" href="%BASE_URL%favicon.ico?v=6" sizes="any" />',
+      '<link rel="icon" type="image/svg+xml" href="%BASE_URL%dragon-crest.svg?v=1" />',
       '<link rel="icon" type="image/png" sizes="16x16" href="%BASE_URL%favicon-16.png?v=6" />',
       '<link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%favicon-32.png?v=6" />',
       '<link rel="icon" type="image/png" sizes="48x48" href="%BASE_URL%favicon-48.png?v=6" />',
@@ -286,6 +286,7 @@ try {
     icons: [
       { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      { src: 'dragon-crest.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
     ],
   };
   writeFileSync(webManifestPath, JSON.stringify(webManifest, null, 2) + '\n');

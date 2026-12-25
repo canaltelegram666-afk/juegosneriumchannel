@@ -176,6 +176,8 @@ export async function arena(env,db,id,b,ctx){
    (SELECT jsonb_agg(x ORDER BY x.updated DESC) FROM (
     SELECT mid, a=$1 AS mine, p.display_name AS name,p.username, sent,expires,finished,tiebreaker_started,CASE WHEN tiebreaker_started THEN 8 ELSE 5 END AS total_steps,coalesce(finished,sent,created) updated,
     CASE WHEN a=$1 THEN aa ELSE bb END AS step,
+    CASE WHEN a=$1 THEN bb ELSE aa END AS rival_step,
+    round_pause_until,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN sa ELSE sb END END score,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN sb ELSE sa END END against,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN ta ELSE tb END END AS ms,

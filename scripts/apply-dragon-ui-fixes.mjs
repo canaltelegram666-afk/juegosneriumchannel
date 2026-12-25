@@ -129,8 +129,6 @@ self.addEventListener('notificationclick',e=>e.waitUntil((async()=>{
  await self.clients.openWindow(url.href)
 })()))
 `);
-const fairnessInboxPath = path.join(root, 'dragon-gameboost/src/components/Inbox.tsx');
-let duel = readFileSync(fairnessInboxPath, 'utf8');
 const replaceOnce = (source, oldValue, newValue, label) => {
   if (source.includes(newValue)) return source;
   if (!source.includes(oldValue)) throw new Error('No se encontró el fragmento esperado: ' + label);

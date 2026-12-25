@@ -247,18 +247,6 @@ duel = replaceOnce(
 );
 duel = replaceOnce(
   duel,
-  "  <p>Si igualáis en aciertos, gana quien sume menos tiempo activo en sus respuestas. Pausar detiene tu tiempo, pero el plazo sigue corriendo. Sin respuestas no puedes ganar.</p>",
-  "  <p>Gana quien consiga más aciertos en las primeras cinco rondas. Si hay empate, se juegan tres rondas extra de desempate. El tiempo de respuesta no decide el ganador. Entre rondas hay una pausa de sincronización para detectar posibles fallos de red; si se confirma uno, la ronda se anula y se repite con una pregunta nueva.</p>",
-  "reglas del duelo"
-);
-duel = replaceOnce(
-  duel,
-  "Mismos aciertos y tiempo · 0 XP para ambos.",
-  "Empate tras las tres rondas extra · 0 XP para ambos.",
-  "regla de empate"
-);
-duel = replaceOnce(
-  duel,
   "submit={(answer,ms)=>request('answer',{mid:round.mid,idx:round.idx,answer,ms})}",
   "submit={(answer,ms,roundId)=>request('answer',{mid:round.mid,idx:round.idx,answer,ms,roundId})}",
   "envío de identificador de ronda"

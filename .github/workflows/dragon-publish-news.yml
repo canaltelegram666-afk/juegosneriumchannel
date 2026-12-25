@@ -7,6 +7,10 @@ on:
         description: "Texto de la noticia (máximo 900 caracteres)"
         required: true
         type: string
+  push:
+    branches: [main]
+    paths:
+      - "dragon-news/*.txt"
 
 permissions:
   contents: read
@@ -20,9 +24,13 @@ jobs:
     environment: Production
     runs-on: ubuntu-latest
     steps:
+      - name: Descargar el texto de la noticia
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
       - name: Validar y publicar noticia
         env:
           NEWS_BODY: ${{ inputs.body }}
+          EVENT_NAME: ${{ github.event_name }}
           DRAGON_SECRET: ${{ secrets.DRAGON_ACHIEVEMENT_SECRET }}
           RUN_ID: ${{ github.run_id }}
         shell: bash
@@ -32,11 +40,21 @@ jobs:
             echo "::error::Falta configurar el secreto DRAGON_ACHIEVEMENT_SECRET en GitHub."
             exit 1
           fi
-          if [[ -z "$NEWS_BODY" || ${#NEWS_BODY} -gt 900 ]]; then
+          body="$NEWS_BODY"
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            news_file="$(find dragon-news -maxdepth 1 -type f -name '*.txt' -print | sort | tail -n 1)"
+            if [[ -z "$news_file" ]]; then
+              echo "::error::No se encontró un archivo de noticia en dragon-news/."
+              exit 1
+            fi
+            body="$(cat "$news_file")"
+            echo "Publicando noticia desde $news_file"
+          fi
+          if [[ -z "$body" || ${#body} -gt 900 ]]; then
             echo "::error::El texto debe tener entre 1 y 900 caracteres."
             exit 1
           fi
-          payload="$(jq -n --arg id "staff-$RUN_ID" --arg body "$NEWS_BODY" '{id:$id,body:$body}')"
+          payload="$(jq -n --arg id "staff-$RUN_ID" --arg body "$body" '{id:$id,body:$body}')"
           response="$(curl --fail-with-body --silent --show-error \
             --request POST \
             --url "https://nerium-dragon.canaltelegram666.workers.dev/api/internal/news" \

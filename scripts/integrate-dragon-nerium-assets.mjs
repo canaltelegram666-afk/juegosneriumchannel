@@ -175,7 +175,7 @@ try {
   } else if (!dragonStage.includes(newLair)) {
     throw new Error('Could not locate the existing Dragon lair background for the volcanic scene refresh.');
   }
-  const stageCall = '          stageIndex={stage.stageIndex}\\n          progressPct={stage.progressPct}';
+  const stageCall = '          stageIndex={stage.stageIndex}\n          progressPct={stage.progressPct}';
   const updatedStageCall = '          stageIndex={stage.stageIndex}\n          level={stage.level}\n          progressPct={stage.progressPct}';
   if (!dragonStage.includes(updatedStageCall)) {
     if (dragonStage.split(stageCall).length - 1 !== 1) {

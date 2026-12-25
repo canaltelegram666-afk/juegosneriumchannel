@@ -175,11 +175,11 @@ const memoryTextStart = duel.indexOf('{memory&&!prep&&<p>', roundFnStart);
 const memoryTextEnd = duel.indexOf('</p>}', memoryTextStart);
 if (memoryTextStart < 0 || memoryTextEnd < 0) throw new Error('No se encontró el texto de progreso de Memoria.');
 duel = duel.slice(0, memoryTextStart) + "{memory&&!prep&&<p>{watch?'Observa los cristales…':'Repite la secuencia · '+picks.length+'/'+need}</p>}" + duel.slice(memoryTextEnd + '</p>}'.length);
-const oldOptionPress = 'aria-pressed={picks.includes(i)}';
-const newOptionPress = 'aria-pressed={memory||run?false:picks.includes(i)} hidden={run&&picks.includes(i)||memory&&flash===i}';
-if (!duel.includes(newOptionPress)) {
-  if (!duel.includes(oldOptionPress)) throw new Error('No se encontró el estado visual de las opciones.');
-  duel = duel.replace(oldOptionPress, newOptionPress);
+const duelOptionPressOld = 'aria-pressed={picks.includes(i)}';
+const duelOptionPressNew = 'aria-pressed={memory||run?false:picks.includes(i)} hidden={run&&picks.includes(i)||memory&&flash===i}';
+if (!duel.includes(duelOptionPressNew)) {
+  if (!duel.includes(duelOptionPressOld)) throw new Error('No se encontró el estado visual de las opciones.');
+  duel = duel.replace(duelOptionPressOld, duelOptionPressNew);
 }
 const oldChooseMemory = " function choose(i:number){\n  if(need===1){";
 const newChooseMemory = " function choose(i:number){\n  if(memory){flashAt(i);window.setTimeout(()=>flashAt(v=>v===i?-1:v),220)}\n  if(need===1){";
@@ -195,10 +195,10 @@ if (!duel.includes(newFlashState)) {
 }
 const optionMapAt = duel.indexOf('q.options.map(', roundFnStart);
 console.log('DRAGON_OPTION_MARKUP', optionMapAt, optionMapAt < 0 ? '' : duel.slice(optionMapAt, optionMapAt + 1400));
-const oldOptionPress = 'aria-pressed={picks.includes(i)}';
-const newOptionPress = 'aria-pressed={memory||run?false:picks.includes(i)} hidden={run&&picks.includes(i)||memory&&flash===i}';
-if (!duel.includes(newOptionPress) && duel.includes(oldOptionPress)) {
-  duel = duel.replace(oldOptionPress, newOptionPress);
+const duelOptionPressOld = 'aria-pressed={picks.includes(i)}';
+const duelOptionPressNew = 'aria-pressed={memory||run?false:picks.includes(i)} hidden={run&&picks.includes(i)||memory&&flash===i}';
+if (!duel.includes(duelOptionPressNew) && duel.includes(duelOptionPressOld)) {
+  duel = duel.replace(duelOptionPressOld, duelOptionPressNew);
 }
 duel = duel.replace(
   "submit(answer,stop())",

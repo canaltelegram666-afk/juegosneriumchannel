@@ -60,7 +60,7 @@ async function push(env,db,type,users,data){
    let stage='preferences'
    try{
     p=p||{}
-    if(!allowed(s)||p._pushInvalid===true||p[type]===false||(['daily','streak','reward'].includes(type)&&p[type]!==true)){stats.skipped++;return}
+    if(!allowed(s)||p._pushInvalid===true||(type!=='challenge'&&p[type]===false)||(['daily','streak','reward'].includes(type)&&p[type]!==true)){stats.skipped++;return}
     if(type!=='challenge'&&p.from&&p.to&&p.from!==p.to){
      const t=new Intl.DateTimeFormat('es-ES',{timeZone:p.zone||'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())
      if(p.from<p.to?t>=p.from&&t<p.to:t>=p.from||t<p.to){stats.skipped++;return}

@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -240,6 +241,17 @@ try {
     if (!existsSync(path.join(publicRoot, name))) throw new Error('Dragon branding asset ' + name + ' is missing.');
   }
 
+  const sourceRoot = path.join(appRoot, 'src');
+  const inspectFiles = (directory) => readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const target = path.join(directory, entry.name);
+    return entry.isDirectory() ? inspectFiles(target) : /\\.(css|tsx|ts)$/.test(entry.name) ? [target] : [];
+  });
+  const sceneTerms = /background|radial-gradient|linear-gradient|dragon-orbit|dragon-ground|dragon-body|scene|arena/i;
+  for (const file of inspectFiles(sourceRoot)) {
+    const lines = readFileSync(file, 'utf8').split('\\n');
+    const matches = lines.map((line, index) => sceneTerms.test(line) ? (index + 1) + ': ' + line.trim().slice(0, 260) : null).filter(Boolean);
+    if (matches.length) console.log('SCENE STYLE ' + path.relative(appRoot, file) + '\\n' + matches.slice(0, 45).join('\\n'));
+  }
   console.log('Integrated all 12 Dragon growth stages, selected birth logo, browser favicons and PWA icons.');
 } finally {
   rmSync(tempRoot, { recursive: true, force: true });

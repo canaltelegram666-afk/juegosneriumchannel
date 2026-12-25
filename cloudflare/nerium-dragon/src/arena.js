@@ -185,10 +185,32 @@ export async function arena(env,db,id,b,ctx){
     CASE WHEN a=$1 THEN da ELSE db END AS xp
     FROM community.dragon_matches m JOIN community.dragon_accounts p ON p.game_user_id=CASE WHEN a=$1 THEN b ELSE a END
     WHERE (a=$1 OR (b=$1 AND sent IS NOT NULL)) AND (sent IS NOT NULL OR finished IS NULL)
-    AND created>=date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')x) matches,
+    AND created>=date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+    AND NOT (coalesce((SELECT state->'hiddenDragonDuels' FROM community.dragon_game_states WHERE game_user_id=$1),'[]'::jsonb) ? m.mid::text))x) matches,
     (SELECT count(*)::int FROM community.dragon_matches WHERE a=$1 AND created>=date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') used,
     (SELECT jsonb_build_object('balance',coalesce((state->>'duelBalance')::int,0),'played',state->'duelsPlayed','won',state->'duelsWon','wins',CASE WHEN state->'dailyMissions'->>'date'=to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD') THEN state->'dailyMissions'->'duelsWonToday' END) FROM community.dragon_game_states WHERE game_user_id=$1) stats`,[id])
   return {ok:true,live,key:readPushKeys(env)?.publicKey||null,...row}
+ }
+ if(b.action==='dismiss'){
+  if(!/^\w{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(b.mid||''))return {error:'invalid'}
+  const [row]=await db.query(\`
+   UPDATE community.dragon_game_states AS s
+   SET state=jsonb_set(
+     coalesce(s.state,'{}'::jsonb),
+     '{hiddenDragonDuels}',
+     coalesce(s.state->'hiddenDragonDuels','[]'::jsonb)||jsonb_build_array($2::text),
+     true
+   ),
+   updated_at=now()
+   WHERE s.game_user_id=$1
+     AND EXISTS(
+       SELECT 1 FROM community.dragon_matches m
+       WHERE m.mid=$2::uuid AND m.finished IS NOT NULL AND $1 IN (m.a,m.b)
+     )
+   RETURNING s.game_user_id
+  \`,[id,b.mid])
+  if(!row)return {error:'not_finished'}
+  return {ok:true,hidden:true}
  }
  if(!live||!/^\w{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(b.mid))return {error:'inactive'}
  const mid=b.mid

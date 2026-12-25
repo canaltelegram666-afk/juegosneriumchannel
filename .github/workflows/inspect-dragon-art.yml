@@ -35,6 +35,14 @@ jobs:
           sed -n '400,458p' dragon-gameboost/src/data/gameData.ts
           echo '===== Dragon artwork CSS ====='
           grep -R -n -A 24 -B 8 -E '\\.dragon-(ground|body|contact)' dragon-gameboost/src || true
+          echo '===== getDragonStage implementation ====='
+          sed -n '405,458p' dragon-gameboost/src/data/gameData.ts
+          echo '===== Dragon artwork layout styles ====='
+          grep -R -n -A 18 -B 4 -E 'dragon-(ground|body|contact)' dragon-gameboost/src --include='*.css' || true
+          echo '===== Dragon app manifest ====='
+          cat dragon-gameboost/public/manifest.webmanifest
+          echo '===== Avatar badge component ====='
+          sed -n '1,90p' dragon-gameboost/src/components/AvatarBadge.tsx
           echo '===== Uploaded visual ZIP contents ====='
           unzip -l migration-source/dragon_nerium_assets_combinados.zip
           echo '===== Current public asset directories ====='

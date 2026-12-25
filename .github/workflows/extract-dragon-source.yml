@@ -31,9 +31,12 @@ jobs:
           echo "===== UPDATE / NEWS REFERENCES ====="
           grep -R -n -E "Actualizaciones|news|Novedades|Inbox|notification|onboarding|welcome" dragon-gameboost/src --include='*.tsx' --include='*.ts' | head -n 180 || true
           echo "===== ROOT APP SOURCE ====="
-          for file in dragon-gameboost/src/App.tsx dragon-gameboost/src/main.tsx dragon-gameboost/src/components/Inbox.tsx; do
-            if [ -f "$file" ]; then echo "--- $file ---"; sed -n '1,260p' "$file"; fi
-          done
+          echo "===== INBOX RENDER (LINES 245-370) ====="
+          sed -n '245,370p' dragon-gameboost/src/components/Inbox.tsx
+          echo "===== APP INBOX MOUNT (LINES 650-700) ====="
+          sed -n '650,700p' dragon-gameboost/src/App.tsx
+          echo "===== INBOX CSS ====="
+          sed -n '1,260p' dragon-gameboost/src/components/inbox.css
       - name: Apply Dragon UI fixes and rebuild source archive
         run: |
           node scripts/apply-dragon-ui-fixes.mjs

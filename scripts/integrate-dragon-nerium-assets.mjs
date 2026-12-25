@@ -192,8 +192,7 @@ try {
       '<meta name="twitter:image" content="%BASE_URL%logo-nacimiento.png?v=6" />',
     ].join('\n    ');
     html = html.replace(oldFavicon, faviconLinks);
-    if (!html.includes('</head>')) throw new Error('Dragon index.html is missing its closing head tag.');
-    writeFileSync(htmlPath, html.replace('</head>', '    ' + faviconLinks + '\n  </head>'));
+    writeFileSync(htmlPath, html);
   }
 
   const webManifestPath = path.join(publicRoot, 'manifest.webmanifest');

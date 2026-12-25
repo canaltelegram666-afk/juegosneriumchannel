@@ -195,10 +195,8 @@ if (!duel.includes(newFlashState)) {
 }
 const optionMapAt = duel.indexOf('q.options.map(', roundFnStart);
 console.log('DRAGON_OPTION_MARKUP', optionMapAt, optionMapAt < 0 ? '' : duel.slice(optionMapAt, optionMapAt + 1400));
-const duelOptionPressOld = 'aria-pressed={picks.includes(i)}';
-const duelOptionPressNew = 'aria-pressed={memory||run?false:picks.includes(i)} hidden={run&&picks.includes(i)||memory&&flash===i}';
-if (!duel.includes(duelOptionPressNew) && duel.includes(duelOptionPressOld)) {
-  duel = duel.replace(duelOptionPressOld, duelOptionPressNew);
+if (!duel.includes('hidden={run&&picks.includes(i)||memory&&flash===i}') && duel.includes('aria-pressed={picks.includes(i)}')) {
+  duel = duel.replace('aria-pressed={picks.includes(i)}', 'aria-pressed={memory||run?false:picks.includes(i)} hidden={run&&picks.includes(i)||memory&&flash===i}');
 }
 duel = duel.replace(
   "submit(answer,stop())",

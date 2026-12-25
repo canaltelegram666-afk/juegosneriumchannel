@@ -179,7 +179,7 @@ duel = replaceOnce(
   "  }catch(e){\n   const message=e instanceof Error?e.message:'No se pudo guardar. Vuelve a intentarlo.'\n   const networkFailure=action==='answer'&&(e instanceof TypeError||!navigator.onLine||/network|fetch|timeout|connection|conexi|red/i.test(message))\n   if(networkFailure){\n    try{\n     const replay=await playRequest('network',{mid:payload.mid,idx:payload.idx,roundId:payload.roundId})\n     if(replay.wait||replay.task){play(replay);show('round');fail('La ronda afectada por el fallo de red se ha anulado y se repetirá con otra pregunta.')}\n     else{play(null);show('duels');clear();await refresh()}\n     return\n    }catch(recoveryError){fail('Se detectó un fallo de red. Reconecta y vuelve a abrir el duelo para repetir la ronda.');return}\n   }\n   fail(message)\n  }",
   "recuperación de error de red"
 );
-const expiryMarkerAt = duel.indexOf('round?.expires', roundFnStart);
+const expiryMarkerAt = duel.indexOf('round?.expires');
 const expiryEffectAt = duel.lastIndexOf('useEffect(()=>{', expiryMarkerAt);
 if (expiryMarkerAt < 0 || expiryEffectAt < 0) throw new Error('No se encontró el efecto de expiración del duelo.');
 const pollEffect = `useEffect(()=>{

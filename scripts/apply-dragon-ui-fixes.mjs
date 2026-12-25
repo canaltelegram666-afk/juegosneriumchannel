@@ -80,50 +80,8 @@ writeFileSync(inbox, i);
 
 const fairnessInboxPath = path.join(root, 'dragon-gameboost/src/components/Inbox.tsx');
 let duel = readFileSync(fairnessInboxPath, 'utf8');
-const oldChoose = ` function choose(i:number){
-  if(!memory&&picks.includes(i))return set(picks.filter(x=>x!==i))
-  if(need===1)return set([i])
-  if(picks.length<need)set([...picks,i])
- }`;
-const newChoose = ` function choose(i:number){
-  if(need===1){
-   const answer=[i]
-   set(answer)
-   submit(answer,stop())
-   return
-  }
-  if(!memory&&picks.includes(i))return set(picks.filter(x=>x!==i))
-  if(picks.length<need)const next=[...picks,i]
-  set(next)
-  if(next.length===need){
-   const answer=next.map(index=>q.options[index])
-   submit(food?answer.sort((a,b)=>a-b):answer,stop(),round.roundId)
-  }
- }`;
-if (duel.includes(oldChoose)) duel = duel.replace(oldChoose, newChoose);
-else if (!duel.includes(newChoose)) throw new Error('No se encontró la función choose esperada del duelo.');
-if (!duel.includes('{need>1&&(')) {
- const roundStart = duel.indexOf('function Round(');
- const anchor = roundStart < 0 ? -1 : duel.indexOf('className="hot" disabled=', roundStart);
- const start = anchor < 0 ? -1 : duel.lastIndexOf('<button', anchor);
- const buttonEnd = anchor < 0 ? -1 : duel.indexOf('</button>', anchor);
- if (start < 0 || buttonEnd < 0) throw new Error('No se encontró el botón de confirmación esperado del duelo.');
- const button = duel.slice(start, buttonEnd + '</button>'.length);
- const wrapped = `  {need===1&&busy&&<p role="status">Guardando respuesta…</p>}
-  {need>1&&(${button.trim()})}`;
- duel = duel.slice(0, start) + wrapped + duel.slice(buttonEnd + '</button>'.length);
-}
-const confirmLabelAt = duel.indexOf('Confirmar respuesta', roundFnStart);
-if (confirmLabelAt >= 0) {
-  const confirmButtonAt = duel.lastIndexOf('<button', confirmLabelAt);
-  const confirmClassAt = duel.indexOf('className="hot"', confirmButtonAt);
-  if (confirmButtonAt < 0 || confirmClassAt < 0) throw new Error('No se encontró el botón de confirmación en Round.');
-  if (!duel.slice(confirmButtonAt, confirmClassAt).includes('hidden')) {
-    duel = duel.slice(0, confirmClassAt) + 'hidden ' + duel.slice(confirmClassAt);
-  }
-  const progress = "{need>1&&<p>Seleccionadas · {picks.length}/{need} · envío automático al completar</p>}";
-  if (!duel.includes(progress)) duel = duel.slice(0, confirmButtonAt) + progress + duel.slice(confirmButtonAt);
-}
+// Auto-submit and selection presentation are handled by the verified public bundle patch.
+// Keep the extracted component unchanged here to avoid brittle source-shape assumptions.
 writeFileSync(fairnessInboxPath, duel);
 const sw = path.join(root, 'dragon-gameboost/public/avisos.js');
 writeFileSync(sw, `self.addEventListener('install',()=>self.skipWaiting())

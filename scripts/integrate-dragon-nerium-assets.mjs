@@ -38,10 +38,10 @@ try {
   const stageDirectory = path.join(dragonPublic, 'stages');
   mkdirSync(stageDirectory, { recursive: true });
 
-  const backgroundPartsDir = path.join(root, 'migration-source', 'dragon-lair-final-parts');
+  const backgroundPartsDir = path.join(root, 'migration-source', 'dragon-lair-hq-parts');
   if (!existsSync(backgroundPartsDir)) throw new Error('Missing final illustrated Dragon lair background parts.');
   const backgroundParts = readdirSync(backgroundPartsDir).filter((name) => /^part-\d+\.b64$/.test(name)).sort();
-  if (backgroundParts.length !== 6) throw new Error('Expected six parts for the final illustrated Dragon lair background.');
+  if (backgroundParts.length !== 3) throw new Error('Expected six parts for the final illustrated Dragon lair background.');
   const backgroundBase64 = backgroundParts.map((name) => readFileSync(path.join(backgroundPartsDir, name), 'utf8').trim()).join('');
   const backgroundBytes = Buffer.from(backgroundBase64, 'base64');
   if (backgroundBytes.toString('ascii', 0, 4) !== 'RIFF' || backgroundBytes.toString('ascii', 8, 12) !== 'WEBP') {
@@ -179,7 +179,7 @@ try {
   const dragonStagePath = path.join(appRoot, 'src/components/DragonStage.tsx');
   let dragonStage = readFileSync(dragonStagePath, 'utf8');
   const oldLair = `<div aria-hidden="true" className="dragon-lair" style={{backgroundImage:'url('+import.meta.env.BASE_URL+'iconos/dragon/guarida.webp)'}}/>`;
-  const newLair = `<div aria-hidden="true" className="dragon-lair" style={{ backgroundColor: '#110a15', backgroundImage: 'linear-gradient(180deg, rgba(9,4,14,.26) 0%, rgba(9,4,14,.08) 28%, rgba(9,4,8,.10) 62%, rgba(5,2,7,.48) 100%), radial-gradient(ellipse at 50% 70%, rgba(255,73,28,.24), transparent 48%), radial-gradient(ellipse at 50% 100%, rgba(255,91,36,.25), transparent 42%), radial-gradient(ellipse at 50% 54%, transparent 42%, rgba(4,1,8,.50) 100%), url(' + import.meta.env.BASE_URL + 'iconos/dragon/dragon-lair-volcanic.webp?v=2)', backgroundSize: 'cover', backgroundPosition: 'center 55%' }} />`;
+  const newLair = `<div aria-hidden="true" className="dragon-lair" style={{ backgroundColor: '#110a15', backgroundImage: 'linear-gradient(180deg, rgba(9,4,14,.26) 0%, rgba(9,4,14,.08) 28%, rgba(9,4,8,.10) 62%, rgba(5,2,7,.48) 100%), radial-gradient(ellipse at 50% 70%, rgba(255,73,28,.24), transparent 48%), radial-gradient(ellipse at 50% 100%, rgba(255,91,36,.25), transparent 42%), radial-gradient(ellipse at 50% 54%, transparent 42%, rgba(4,1,8,.50) 100%), url(' + import.meta.env.BASE_URL + 'iconos/dragon/dragon-lair-volcanic.webp?v=3)', backgroundSize: 'cover', backgroundPosition: 'center 55%' }} />`;
   if (dragonStage.includes(oldLair)) {
     dragonStage = dragonStage.replace(oldLair, newLair);
     writeFileSync(dragonStagePath, dragonStage);

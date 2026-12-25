@@ -129,6 +129,113 @@ self.addEventListener('notificationclick',e=>e.waitUntil((async()=>{
  await self.clients.openWindow(url.href)
 })()))
 `);
+const duelPath = path.join(root, 'dragon-gameboost/src/components/Inbox.tsx');
+let duel = readFileSync(duelPath, 'utf8');
+const replaceOnce = (source, oldValue, newValue, label) => {
+  if (source.includes(newValue)) return source;
+  if (!source.includes(oldValue)) throw new Error('No se encontró el fragmento esperado: ' + label);
+  return source.replace(oldValue, newValue);
+};
+duel = replaceOnce(
+  duel,
+  " const {task:q,idx}=round\n const prep=useReady(round.mid+idx)",
+  " const idx=round.idx\n const q=round.task||{kind:'wait',title:'Esperando al rival',prompt:'La ronda se sincronizará cuando ambos jugadores estén listos.',options:[],solution:[]}\n const prep=useReady(round.mid+(round.roundId||idx))",
+  "inicio Round"
+);
+duel = replaceOnce(
+  duel,
+  " const draft='arena.'+round.mid+'.'+round.idx+'.'+round.mine",
+  " const draft='arena.'+round.mid+'.'+(round.roundId||round.idx)+'.'+round.idx+'.'+round.mine",
+  "borrador de ronda"
+);
+duel = replaceOnce(
+  duel,
+  "  if(need===1){\n   const answer=[i]",
+  "  if(memory){flashAt(i);window.setTimeout(()=>flashAt(v=>v===i?-1:v),220)}\n  if(need===1){\n   const answer=[i]",
+  "pulsación de memoria"
+);
+duel = replaceOnce(
+  duel,
+  " const [lit,light]=useState(-1),[watch,setWatch]=useState(memory)",
+  " const [lit,light]=useState(-1),[watch,setWatch]=useState(memory),[flash,flashAt]=useState(-1)",
+  "estado visual de Memoria"
+);
+duel = replaceOnce(
+  duel,
+  "  return <><small>Ronda {idx+1} de 5 · Hasta el {expiry(round.expires)} · hora local</small><h2>{q.title}</h2><p>{q.prompt}</p>",
+  "  if(round.wait||!round.task)return <><small>Duelo · sincronización</small><h2>Esperando al rival</h2><p>Tu respuesta está guardada. La siguiente ronda se abrirá cuando el otro jugador termine y pase la comprobación de conexión.</p><p>No se consumen puntos ni tiempo mientras esperas.</p></>\n  return <><small>{idx<5?'Ronda '+(idx+1)+' de 5':'Desempate · Ronda '+(idx-4)+' de 3'} · Hasta el {expiry(round.expires)} · hora local</small><h2>{q.title}</h2><p>{q.prompt}</p>",
+  "vista de ronda y desempate"
+);
+duel = replaceOnce(
+  duel,
+  "  {memory&&!prep&&<p>{watch?'Observa los cristales…':'Tu turno · '+picks.map(i=>MEMORY_CRYSTALS[i].name).join(' → ')}</p>}",
+  "  {memory&&!prep&&<p>{watch?'Observa los cristales…':'Repite la secuencia · '+picks.length+'/'+need}</p>}",
+  "texto de Memoria"
+);
+duel = replaceOnce(
+  duel,
+  "  {q.options.map((v:any,i:number)=><button key={i} aria-pressed={picks.includes(i)} disabled={busy||!!prep||watch} style={lit===i?{background:MEMORY_CRYSTALS[i].hex,boxShadow:'0 0 18px '+MEMORY_CRYSTALS[i].hex,opacity:1}:undefined} onClick={()=>choose(i)}>",
+  "  {q.options.map((v:any,i:number)=>run&&picks.includes(i)?null:<button key={i} aria-pressed={memory||run?false:picks.includes(i)} disabled={busy||!!prep||watch} style={lit===i?{background:MEMORY_CRYSTALS[i].hex,boxShadow:'0 0 18px '+MEMORY_CRYSTALS[i].hex,opacity:1}:memory&&flash===i?{opacity:0,transform:'scale(.82)',pointerEvents:'none' as const}:undefined} onClick={()=>choose(i)}>",
+  "opciones Runas y Memoria"
+);
+duel = duel.replace(
+  "submit(answer,stop())",
+  "submit(answer,stop(),round.roundId)"
+);
+duel = duel.replace(
+  "submit(food?values.sort((a,b)=>a-b):values,stop())",
+  "submit(food?values.sort((a,b)=>a-b):values,stop(),round.roundId)"
+);
+duel = replaceOnce(
+  duel,
+  "   if(data.task){play(data);show('round');if(action==='start')void refresh()}\n   else{play(null);show('duels');clear();await refresh()}",
+  "   if(data.wait){play(data);show('round')}\n   else if(data.task){play(data);show('round');if(action==='start')void refresh()}\n   else{play(null);show('duels');clear();await refresh()}",
+  "respuesta de espera"
+);
+duel = replaceOnce(
+  duel,
+  "  }catch(e){fail(e instanceof Error?e.message:'No se pudo guardar. Vuelve a intentarlo.')}",
+  "  }catch(e){\n   const message=e instanceof Error?e.message:'No se pudo guardar. Vuelve a intentarlo.'\n   const networkFailure=action==='answer'&&(e instanceof TypeError||!navigator.onLine||/network|fetch|timeout|connection|conexi|red/i.test(message))\n   if(networkFailure){\n    try{\n     const replay=await playRequest('network',{mid:payload.mid,idx:payload.idx,roundId:payload.roundId})\n     if(replay.wait||replay.task){play(replay);show('round');fail('La ronda afectada por el fallo de red se ha anulado y se repetirá con otra pregunta.')}\n     else{play(null);show('duels');clear();await refresh()}\n     return\n    }catch(recoveryError){fail('Se detectó un fallo de red. Reconecta y vuelve a abrir el duelo para repetir la ronda.');return}\n   }\n   fail(message)\n  }",
+  "recuperación de error de red"
+);
+duel = replaceOnce(
+  duel,
+  "  useEffect(()=>{\n   if(panel!=='round'||!round?.expires)return",
+  "  useEffect(()=>{\n   if(panel!=='round'||!round?.wait||!round?.mid)return\n   let active=true,timer=0\n   const poll=async()=>{\n    try{\n     const data=await playRequest('resume',{mid:round.mid})\n     if(!active)return\n     if(data.task){play(data);return}\n     if(data.finished){play(null);show('duels');void refresh();return}\n     play(data)\n    }catch{}\n    if(active)timer=window.setTimeout(poll,900)\n   }\n   timer=window.setTimeout(poll,500)\n   return ()=>{active=false;window.clearTimeout(timer)}\n  },[panel,round?.wait,round?.mid])\n  useEffect(()=>{\n   if(panel!=='round'||!round?.expires)return",
+  "sondeo de sincronización"
+);
+duel = replaceOnce(
+  duel,
+  "m.step<5&&Date.parse(m.expires)>Date.now()",
+  "m.step<8&&Date.parse(m.expires)>Date.now()",
+  "reanudar hasta desempate"
+);
+duel = replaceOnce(
+  duel,
+  "  <p>Si igualáis en aciertos, gana quien sume menos tiempo activo en sus respuestas. Pausar detiene tu tiempo, pero el plazo sigue corriendo. Sin respuestas no puedes ganar.</p>",
+  "  <p>Gana quien consiga más aciertos en las primeras cinco rondas. Si hay empate, se juegan tres rondas extra de desempate. El tiempo de respuesta no decide el ganador. Entre rondas hay una pausa de sincronización para detectar posibles fallos de red; si se confirma uno, la ronda se anula y se repite con una pregunta nueva.</p>",
+  "reglas del duelo"
+);
+duel = replaceOnce(
+  duel,
+  "Mismos aciertos y tiempo · 0 XP para ambos.",
+  "Empate tras las tres rondas extra · 0 XP para ambos.",
+  "regla de empate"
+);
+duel = replaceOnce(
+  duel,
+  "submit={(answer,ms)=>request('answer',{mid:round.mid,idx:round.idx,answer,ms})}",
+  "submit={(answer,ms,roundId)=>request('answer',{mid:round.mid,idx:round.idx,answer,ms,roundId})}",
+  "envío de identificador de ronda"
+);
+duel = replaceOnce(
+  duel,
+  "key={round.mid+round.idx}",
+  "key={round.mid+round.idx+(round.roundId||'')}",
+  "clave de pregunta"
+);
+writeFileSync(duelPath, duel);
+
 execFileSync('tar', ['-cf', '/tmp/dragon-updated.tar', 'dragon-gameboost'], { cwd: root });
 const packed = brotliCompressSync(readFileSync('/tmp/dragon-updated.tar'), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).toString('base64');
 writeFileSync(path.join(root, 'migration-source/dragon-gameboost.b64'), packed);

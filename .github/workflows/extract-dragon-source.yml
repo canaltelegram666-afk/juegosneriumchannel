@@ -24,6 +24,16 @@ jobs:
           node-version: 22
       - name: Extract original GameBoost archive
         run: node scripts/extract-dragon-gameboost.mjs
+      - name: Inspect update and entry UI
+        run: |
+          echo "===== SOURCE FILES ====="
+          find dragon-gameboost/src -maxdepth 4 -type f | sort
+          echo "===== UPDATE / NEWS REFERENCES ====="
+          grep -R -n -E "Actualizaciones|news|Novedades|Inbox|notification|onboarding|welcome" dragon-gameboost/src --include='*.tsx' --include='*.ts' | head -n 180 || true
+          echo "===== ROOT APP SOURCE ====="
+          for file in dragon-gameboost/src/App.tsx dragon-gameboost/src/main.tsx dragon-gameboost/src/components/Inbox.tsx; do
+            if [ -f "$file" ]; then echo "--- $file ---"; sed -n '1,260p' "$file"; fi
+          done
       - name: Apply Dragon UI fixes and rebuild source archive
         run: |
           node scripts/apply-dragon-ui-fixes.mjs

@@ -222,7 +222,7 @@ try {
 }
 `;
   if (!lairStyles.includes('/* NERIUM VOLCANIC LAIR ATMOSPHERE */')) {
-    lairStyles += '\\n' + lairFx + '\\n';
+    lairStyles += '\n' + lairFx + '\n';
     writeFileSync(lairStylesPath, lairStyles);
   }
 

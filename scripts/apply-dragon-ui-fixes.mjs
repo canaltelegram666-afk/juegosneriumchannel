@@ -138,20 +138,6 @@ duel = replaceOnce(
   " const [lit,light]=useState(-1),[watch,setWatch]=useState(memory),[flash,flashAt]=useState(-1)",
   "estado visual de Memoria"
 );
-const roundFnStart = duel.indexOf('function Round(');
-const roundHeaderAt = duel.indexOf('Ronda {idx+1} de 5', roundFnStart);
-if (roundHeaderAt >= 0) {
- duel = duel.slice(0, roundHeaderAt) + "{idx<5?'Ronda '+(idx+1)+' de 5':'Desempate · Ronda '+(idx-4)+' de 3'}" + duel.slice(roundHeaderAt + 'Ronda {idx+1} de 5'.length);
-} else if (!duel.includes('Desempate · Ronda')) {
- console.log('Round heading source differs; keeping existing heading while preserving round logic.');
-}
-const roundReturnAt = duel.lastIndexOf('return <><small>', roundHeaderAt);
-if (roundReturnAt < 0) throw new Error('No se encontró el retorno de la vista de ronda.');
-duel = duel.slice(0, roundReturnAt) + "if(round.wait||!round.task)return <><small>Duelo · sincronización</small><h2>Esperando al rival</h2><p>Tu respuesta está guardada. La siguiente ronda se abrirá cuando el otro jugador termine y pase la comprobación de conexión.</p><p>No se consumen puntos ni tiempo mientras esperas.</p></>;\n " + duel.slice(roundReturnAt);
-const memoryTextStart = duel.indexOf('{memory&&!prep&&<p>', roundFnStart);
-const memoryTextEnd = duel.indexOf('</p>}', memoryTextStart);
-if (memoryTextStart < 0 || memoryTextEnd < 0) throw new Error('No se encontró el texto de progreso de Memoria.');
-duel = duel.slice(0, memoryTextStart) + "{memory&&!prep&&<p>{watch?'Observa los cristales…':'Repite la secuencia · '+picks.length+'/'+need}</p>}" + duel.slice(memoryTextEnd + '</p>}'.length);
 const duelOptionPressOld = 'aria-pressed={picks.includes(i)}';
 const duelOptionPressNew = 'aria-pressed={memory||run?false:picks.includes(i)} hidden={run&&picks.includes(i)||memory&&flash===i}';
 if (!duel.includes(duelOptionPressNew)) {

@@ -164,12 +164,13 @@ duel = replaceOnce(
   " const [lit,light]=useState(-1),[watch,setWatch]=useState(memory),[flash,flashAt]=useState(-1)",
   "estado visual de Memoria"
 );
-duel = replaceOnce(
-  duel,
-  "  return <><small>Ronda {idx+1} de 5 · Hasta el {expiry(round.expires)} · hora local</small><h2>{q.title}</h2><p>{q.prompt}</p>",
-  "  if(round.wait||!round.task)return <><small>Duelo · sincronización</small><h2>Esperando al rival</h2><p>Tu respuesta está guardada. La siguiente ronda se abrirá cuando el otro jugador termine y pase la comprobación de conexión.</p><p>No se consumen puntos ni tiempo mientras esperas.</p></>\n  return <><small>{idx<5?'Ronda '+(idx+1)+' de 5':'Desempate · Ronda '+(idx-4)+' de 3'} · Hasta el {expiry(round.expires)} · hora local</small><h2>{q.title}</h2><p>{q.prompt}</p>",
-  "vista de ronda y desempate"
-);
+const roundFnStart = duel.indexOf('function Round(');
+const roundHeaderAt = duel.indexOf('Ronda {idx+1} de 5', roundFnStart);
+if (roundHeaderAt < 0) throw new Error('No se encontró el encabezado de ronda.');
+duel = duel.slice(0, roundHeaderAt) + "{idx<5?'Ronda '+(idx+1)+' de 5':'Desempate · Ronda '+(idx-4)+' de 3'}" + duel.slice(roundHeaderAt + 'Ronda {idx+1} de 5'.length);
+const roundReturnAt = duel.lastIndexOf('return <><small>', roundHeaderAt);
+if (roundReturnAt < 0) throw new Error('No se encontró el retorno de la vista de ronda.');
+duel = duel.slice(0, roundReturnAt) + "if(round.wait||!round.task)return <><small>Duelo · sincronización</small><h2>Esperando al rival</h2><p>Tu respuesta está guardada. La siguiente ronda se abrirá cuando el otro jugador termine y pase la comprobación de conexión.</p><p>No se consumen puntos ni tiempo mientras esperas.</p></>;\n " + duel.slice(roundReturnAt);
 duel = replaceOnce(
   duel,
   "  {memory&&!prep&&<p>{watch?'Observa los cristales…':'Tu turno · '+picks.map(i=>MEMORY_CRYSTALS[i].name).join(' → ')}</p>}",

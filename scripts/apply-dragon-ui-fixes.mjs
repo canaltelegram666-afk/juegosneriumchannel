@@ -193,12 +193,13 @@ if (!duel.includes(newFlashState)) {
   if (!duel.includes(oldFlashState)) throw new Error('No se encontró el estado de luces de Memoria.');
   duel = duel.replace(oldFlashState, newFlashState);
 }
-duel = replaceOnce(
-  duel,
-  "  {q.options.map((v:any,i:number)=><button key={i} aria-pressed={picks.includes(i)} disabled={busy||!!prep||watch} style={lit===i?{background:MEMORY_CRYSTALS[i].hex,boxShadow:'0 0 18px '+MEMORY_CRYSTALS[i].hex,opacity:1}:undefined} onClick={()=>choose(i)}>",
-  "  {q.options.map((v:any,i:number)=>run&&picks.includes(i)?null:<button key={i} aria-pressed={memory||run?false:picks.includes(i)} disabled={busy||!!prep||watch} style={lit===i?{background:MEMORY_CRYSTALS[i].hex,boxShadow:'0 0 18px '+MEMORY_CRYSTALS[i].hex,opacity:1}:memory&&flash===i?{opacity:0,transform:'scale(.82)',pointerEvents:'none' as const}:undefined} onClick={()=>choose(i)}>",
-  "opciones Runas y Memoria"
-);
+const optionMapAt = duel.indexOf('q.options.map(', roundFnStart);
+console.log('DRAGON_OPTION_MARKUP', optionMapAt, optionMapAt < 0 ? '' : duel.slice(optionMapAt, optionMapAt + 1400));
+const oldOptionPress = 'aria-pressed={picks.includes(i)}';
+const newOptionPress = 'aria-pressed={memory||run?false:picks.includes(i)} hidden={run&&picks.includes(i)||memory&&flash===i}';
+if (!duel.includes(newOptionPress) && duel.includes(oldOptionPress)) {
+  duel = duel.replace(oldOptionPress, newOptionPress);
+}
 duel = duel.replace(
   "submit(answer,stop())",
   "submit(answer,stop(),round.roundId)"

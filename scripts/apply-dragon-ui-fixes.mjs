@@ -218,12 +218,27 @@ duel = replaceOnce(
   "  }catch(e){\n   const message=e instanceof Error?e.message:'No se pudo guardar. Vuelve a intentarlo.'\n   const networkFailure=action==='answer'&&(e instanceof TypeError||!navigator.onLine||/network|fetch|timeout|connection|conexi|red/i.test(message))\n   if(networkFailure){\n    try{\n     const replay=await playRequest('network',{mid:payload.mid,idx:payload.idx,roundId:payload.roundId})\n     if(replay.wait||replay.task){play(replay);show('round');fail('La ronda afectada por el fallo de red se ha anulado y se repetirá con otra pregunta.')}\n     else{play(null);show('duels');clear();await refresh()}\n     return\n    }catch(recoveryError){fail('Se detectó un fallo de red. Reconecta y vuelve a abrir el duelo para repetir la ronda.');return}\n   }\n   fail(message)\n  }",
   "recuperación de error de red"
 );
-duel = replaceOnce(
-  duel,
-  "  useEffect(()=>{\n   if(panel!=='round'||!round?.expires)return",
-  "  useEffect(()=>{\n   if(panel!=='round'||!round?.wait||!round?.mid)return\n   let active=true,timer=0\n   const poll=async()=>{\n    try{\n     const data=await playRequest('resume',{mid:round.mid})\n     if(!active)return\n     if(data.task){play(data);return}\n     if(data.finished){play(null);show('duels');void refresh();return}\n     play(data)\n    }catch{}\n    if(active)timer=window.setTimeout(poll,900)\n   }\n   timer=window.setTimeout(poll,500)\n   return ()=>{active=false;window.clearTimeout(timer)}\n  },[panel,round?.wait,round?.mid])\n  useEffect(()=>{\n   if(panel!=='round'||!round?.expires)return",
-  "sondeo de sincronización"
-);
+const expiryMarkerAt = duel.indexOf('round?.expires', roundFnStart);
+const expiryEffectAt = duel.lastIndexOf('useEffect(()=>{', expiryMarkerAt);
+if (expiryMarkerAt < 0 || expiryEffectAt < 0) throw new Error('No se encontró el efecto de expiración del duelo.');
+const pollEffect = \`useEffect(()=>{
+ if(panel!=='round'||!round?.wait||!round?.mid)return
+ let active=true,timer=0
+ const poll=async()=>{
+  try{
+   const data=await playRequest('resume',{mid:round.mid})
+   if(!active)return
+   if(data.task){play(data);return}
+   if(data.finished){play(null);show('duels');void refresh();return}
+   play(data)
+  }catch{}
+  if(active)timer=window.setTimeout(poll,900)
+ }
+ timer=window.setTimeout(poll,500)
+ return ()=>{active=false;window.clearTimeout(timer)}
+},[panel,round?.wait,round?.mid])
+\`;
+duel = duel.slice(0, expiryEffectAt) + pollEffect + duel.slice(expiryEffectAt);
 duel = replaceOnce(
   duel,
   "m.step<5&&Date.parse(m.expires)>Date.now()",

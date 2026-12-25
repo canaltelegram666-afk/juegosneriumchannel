@@ -78,8 +78,8 @@ if(!i.includes("   fill(data);last.current=Date.now()\n   if(data.key&&renewed.c
 }
 writeFileSync(inbox, i);
 
-const duelRoundPath = path.join(root, 'dragon-gameboost/src/components/Inbox.tsx');
-let duel = readFileSync(duelRoundPath, 'utf8');
+const fairnessInboxPath = path.join(root, 'dragon-gameboost/src/components/Inbox.tsx');
+let duel = readFileSync(fairnessInboxPath, 'utf8');
 const oldChoose = ` function choose(i:number){
   if(!memory&&picks.includes(i))return set(picks.filter(x=>x!==i))
   if(need===1)return set([i])
@@ -108,7 +108,7 @@ if (!duel.includes('{need>1&&(')) {
   {need>1&&(${button.trim()})}`;
  duel = duel.slice(0, start) + wrapped + duel.slice(buttonEnd + '</button>'.length);
 }
-writeFileSync(duelRoundPath, duel);
+writeFileSync(fairnessInboxPath, duel);
 const sw = path.join(root, 'dragon-gameboost/public/avisos.js');
 writeFileSync(sw, `self.addEventListener('install',()=>self.skipWaiting())
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
@@ -129,8 +129,8 @@ self.addEventListener('notificationclick',e=>e.waitUntil((async()=>{
  await self.clients.openWindow(url.href)
 })()))
 `);
-const duelRoundPath = path.join(root, 'dragon-gameboost/src/components/Inbox.tsx');
-let duel = readFileSync(duelRoundPath, 'utf8');
+const fairnessInboxPath = path.join(root, 'dragon-gameboost/src/components/Inbox.tsx');
+let duel = readFileSync(fairnessInboxPath, 'utf8');
 const replaceOnce = (source, oldValue, newValue, label) => {
   if (source.includes(newValue)) return source;
   if (!source.includes(oldValue)) throw new Error('No se encontró el fragmento esperado: ' + label);
@@ -240,7 +240,7 @@ duel = replaceOnce(
   "key={round.mid+round.idx+(round.roundId||'')}",
   "clave de pregunta"
 );
-writeFileSync(duelRoundPath, duel);
+writeFileSync(fairnessInboxPath, duel);
 
 execFileSync('tar', ['-cf', '/tmp/dragon-updated.tar', 'dragon-gameboost'], { cwd: root });
 const packed = brotliCompressSync(readFileSync('/tmp/dragon-updated.tar'), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).toString('base64');

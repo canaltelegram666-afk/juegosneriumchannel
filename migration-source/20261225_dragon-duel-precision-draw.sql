@@ -239,7 +239,7 @@ BEGIN
       );
     END IF;
 
-    IF m.aa = m.bb AND m.aa < jsonb_array_length(m.rounds) THEN
+    IF m.aa = m.bb AND m.aa < jsonb_array_length(m.rounds) AND jsonb_array_length(m.rounds) >= 8 THEN
       m.round_pause_until := now() + interval '5 seconds';
       m.round_pause_idx := idx;
     END IF;

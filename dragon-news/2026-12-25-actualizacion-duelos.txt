@@ -1,0 +1,11 @@
+¡Nueva actualización del Dragón!
+
+⚔️ Duelos más justos: ahora gana quien consiga más aciertos. El tiempo de respuesta ya no influye en el resultado.
+
+🏆 Si hay empate, se juegan tres rondas extra de desempate. Si seguís empatados, el duelo termina en empate y nadie gana ni pierde XP.
+
+🔮 Memoria de Cristales y Caza de Runas: mejoramos la selección; las opciones elegidas dejan de quedarse marcadas y las respuestas múltiples se envían automáticamente al completar la selección.
+
+📡 Más estabilidad: se comprueba la conexión entre rondas. Si falla la red al enviar una respuesta, esa ronda se anula y se repite con una pregunta nueva.
+
+🔴 El indicador de tus duelos muestra en rojo cuando están activos y en gris cuando están pausados o bloqueados.

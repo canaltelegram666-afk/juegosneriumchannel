@@ -166,7 +166,7 @@ duel = replaceOnce(
 );
 duel = replaceOnce(
   duel,
-  "  if(round.wait||!round.task)return <><small>Duelo · sincronización</small><h2>Esperando al rival</h2><p>Tu respuesta está guardada. La siguiente ronda se abrirá cuando el otro jugador termine y pase la comprobación de conexión.</p><p>No se consumen puntos ni tiempo mientras esperas.</p></>\n  return <><small>{idx<5?'Ronda '+(idx+1)+' de 5':'Desempate · Ronda '+(idx-4)+' de 3'} · Hasta el {expiry(round.expires)} · hora local</small><h2>{q.title}</h2><p>{q.prompt}</p>",
+  "  return <><small>Ronda {idx+1} de 5 · Hasta el {expiry(round.expires)} · hora local</small><h2>{q.title}</h2><p>{q.prompt}</p>",
   "  if(round.wait||!round.task)return <><small>Duelo · sincronización</small><h2>Esperando al rival</h2><p>Tu respuesta está guardada. La siguiente ronda se abrirá cuando el otro jugador termine y pase la comprobación de conexión.</p><p>No se consumen puntos ni tiempo mientras esperas.</p></>\n  return <><small>{idx<5?'Ronda '+(idx+1)+' de 5':'Desempate · Ronda '+(idx-4)+' de 3'} · Hasta el {expiry(round.expires)} · hora local</small><h2>{q.title}</h2><p>{q.prompt}</p>",
   "vista de ronda y desempate"
 );

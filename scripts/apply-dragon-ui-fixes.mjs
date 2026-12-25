@@ -76,6 +76,43 @@ if(!i.includes("   fill(data);last.current=Date.now()\n   if(data.key&&renewed.c
   if(!i.includes("   fill(data);last.current=Date.now()"))throw new Error('No se encontró el punto de actualización de avisos.');
   i=i.replace("   fill(data);last.current=Date.now()","   fill(data);last.current=Date.now()\n   if(data.key&&renewed.current!==player+':'+data.key){renewed.current=player+':'+data.key;void refreshExistingDevice(data.key,player).catch(()=>{})}");
 }
+
+const releaseReplace = (before, after, label) => {
+  if (i.includes(after)) return;
+  const count = i.split(before).length - 1;
+  if (count !== 1) throw new Error(`No se encontró exactamente una vez el cambio de novedades: ${label} (${count}).`);
+  i = i.replace(before, after);
+};
+releaseReplace(
+  "const tourVersion='2026-12-24'",
+  "const tourVersion='2026-12-25'",
+  "versión del aviso de entrada"
+);
+releaseReplace(
+  "const tour=[\n",
+  "const tour=[\n ['¡Nueva actualización del Dragón!','Hemos mejorado los duelos y las pruebas de Memoria y Runas. Pulsa «Ver actualización» para consultar todos los cambios.'],\n",
+  "aviso inicial de actualización"
+);
+releaseReplace(
+  "['Cinco rondas al azar','Jugáis las mismas cinco rondas. En cada una pueden salir preguntas, Memoria de Cristales, Caza de Runas o Cocina. Todas tienen la misma probabilidad y pueden repetirse, incluso cinco veces seguidas.'],",
+  "['Cinco rondas al azar','El duelo comienza con cinco rondas compartidas. Pueden salir preguntas, Memoria de Cristales, Caza de Runas o Cocina. Si hay empate en aciertos, se juegan tres rondas extra de desempate.'],",
+  "explicación de las rondas"
+);
+releaseReplace(
+  "['¿Quién gana el duelo?','Gana quien consiga más aciertos. Si igualáis, gana quien sume menos tiempo activo. Los 3 segundos de preparación y las pausas quedan fuera del cálculo. Si también empatáis en tiempo, ambos recibís 0 XP.'],",
+  "['¿Quién gana el duelo?','Gana quien consiga más aciertos. Si igualáis, jugáis tres rondas extra de desempate. Si seguís empatados, el duelo termina en empate y nadie gana ni pierde XP. El tiempo de respuesta no influye.'],",
+  "reglas actualizadas del duelo"
+);
+releaseReplace(
+  "{panel==='tour'&&<><h2>{tour[slide][0]}</h2><p>{tour[slide][1]}</p>{slide<tour.length-1?<button className=\"hot\" onClick={()=>next(slide+1)}>Siguiente</button>:<><Device serverKey={box.key} player={player}/><button onClick={close}>Entrar al juego</button></>}</>}",
+  "{panel==='tour'&&<><h2>{tour[slide][0]}</h2><p>{tour[slide][1]}</p><button className=\"hot\" onClick={()=>{save(prefix+'tour',tourVersion);show('news');fail('');void refresh()}}>Ver actualización</button>{slide<tour.length-1?<button onClick={()=>next(slide+1)}>Siguiente</button>:<><Device serverKey={box.key} player={player}/><button onClick={close}>Entrar al juego</button></>}</>}",
+  "botón que abre Actualizaciones"
+);
+releaseReplace(
+  "<article><h2>Una nueva forma de competir</h2><p>Desde el 24 de diciembre a las 00:00 UTC, cada duelo incluye cinco rondas al azar. Las modalidades pueden repetirse. A igualdad de aciertos, gana el menor tiempo activo. Si también coincide el tiempo, ambos recibís 0 XP.</p></article>",
+  "<article><h2>Duelos más justos · 25 de diciembre</h2><p>Gana quien consiga más aciertos, sin importar el tiempo de respuesta. Si hay empate, se juegan tres rondas extra. Si seguís empatados, el duelo termina en empate y nadie gana ni pierde XP.</p></article>",
+  "resumen estático de Actualizaciones"
+);
 writeFileSync(inbox, i);
 
 const fairnessInboxPath = path.join(root, 'dragon-gameboost/src/components/Inbox.tsx');

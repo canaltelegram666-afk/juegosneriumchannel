@@ -138,6 +138,12 @@ const replaceOnce = (source, oldValue, newValue, label) => {
 };
 duel = replaceOnce(
   duel,
+  "function Round({round,busy,submit}:{round:any,busy:boolean,submit:(v:any[],ms:number)=>void}){",
+  "function Round({round,busy,submit}:{round:any,busy:boolean,submit:(v:any[],ms:number,roundId:string)=>void}){",
+  "firma de envío"
+);
+duel = replaceOnce(
+  duel,
   " const {task:q,idx}=round\n const prep=useReady(round.mid+idx)",
   " const idx=round.idx\n const q=round.task||{kind:'wait',title:'Esperando al rival',prompt:'La ronda se sincronizará cuando ambos jugadores estén listos.',options:[],solution:[]}\n const prep=useReady(round.mid+(round.roundId||idx))",
   "inicio Round"

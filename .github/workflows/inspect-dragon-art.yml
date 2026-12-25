@@ -31,6 +31,10 @@ jobs:
           sed -n '1,180p' dragon-gameboost/index.html
           echo '===== Dragon stage calculation references ====='
           grep -R -n -E 'stageIndex|progressPct|stageProgress|stage:' dragon-gameboost/src | head -n 180 || true
+          echo '===== getDragonStage implementation ====='
+          sed -n '400,458p' dragon-gameboost/src/data/gameData.ts
+          echo '===== Dragon artwork CSS ====='
+          grep -R -n -A 24 -B 8 -E '\\.dragon-(ground|body|contact)' dragon-gameboost/src || true
           echo '===== Uploaded visual ZIP contents ====='
           unzip -l migration-source/dragon_nerium_assets_combinados.zip
           echo '===== Current public asset directories ====='

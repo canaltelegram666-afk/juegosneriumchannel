@@ -61,7 +61,7 @@ async function push(env,db,type,users,data){
    try{
     p=p||{}
     if(!allowed(s)||p._pushInvalid===true||p[type]===false||(['daily','streak','reward'].includes(type)&&p[type]!==true)){stats.skipped++;return}
-    if(p.from&&p.to&&p.from!==p.to){
+    if(type!=='challenge'&&p.from&&p.to&&p.from!==p.to){
      const t=new Intl.DateTimeFormat('es-ES',{timeZone:p.zone||'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())
      if(p.from<p.to?t>=p.from&&t<p.to:t>=p.from||t<p.to){stats.skipped++;return}
     }
@@ -114,8 +114,8 @@ async function alertPlayers(env,db,result,mid){
  }catch(e){console.warn('dragon push match lookup failed',e?.name||'Error')}
  const rival=uid=>match?(String(uid)===match.a?match.name_b:match.name_a):'Otro jugador'
  const name=uid=>String(rival(uid)).replace(/[\r\n]/g,' ').slice(0,60)
- if(result.notify)await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ Nuevo desafío',body:name(result.notify)+' te ha retado. ¡Entra para responder!'})
- if(result.remind)await push(env,db,'reminder',[result.remind],{mid,title:'⏳ Tu duelo está por terminar',body:'Te queda una hora o menos para responder al duelo contra '+name(result.remind)+'.'})
+ if(result.notify)await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ Nuevo desafío',body:name(result.notify)+' te ha retado. Tienes 1 hora para responder.'})
+ if(result.remind)await push(env,db,'reminder',[result.remind],{mid,title:'⏳ Tu duelo está por terminar',body:'Tu duelo contra '+name(result.remind)+' caduca en menos de 15 minutos. ¡Responde ahora!'})
  if(result.done)for(const uid of result.done){
   const mine=match&&String(uid)===match.a
   const delta=match?Number(mine?match.da:match.db):null

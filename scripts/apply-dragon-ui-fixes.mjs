@@ -171,12 +171,28 @@ duel = duel.slice(0, roundHeaderAt) + "{idx<5?'Ronda '+(idx+1)+' de 5':'Desempat
 const roundReturnAt = duel.lastIndexOf('return <><small>', roundHeaderAt);
 if (roundReturnAt < 0) throw new Error('No se encontró el retorno de la vista de ronda.');
 duel = duel.slice(0, roundReturnAt) + "if(round.wait||!round.task)return <><small>Duelo · sincronización</small><h2>Esperando al rival</h2><p>Tu respuesta está guardada. La siguiente ronda se abrirá cuando el otro jugador termine y pase la comprobación de conexión.</p><p>No se consumen puntos ni tiempo mientras esperas.</p></>;\n " + duel.slice(roundReturnAt);
-duel = replaceOnce(
-  duel,
-  "  {memory&&!prep&&<p>{watch?'Observa los cristales…':'Tu turno · '+picks.map(i=>MEMORY_CRYSTALS[i].name).join(' → ')}</p>}",
-  "  {memory&&!prep&&<p>{watch?'Observa los cristales…':'Repite la secuencia · '+picks.length+'/'+need}</p>}",
-  "texto de Memoria"
-);
+const memoryTextStart = duel.indexOf('{memory&&!prep&&<p>', roundFnStart);
+const memoryTextEnd = duel.indexOf('</p>}', memoryTextStart);
+if (memoryTextStart < 0 || memoryTextEnd < 0) throw new Error('No se encontró el texto de progreso de Memoria.');
+duel = duel.slice(0, memoryTextStart) + "{memory&&!prep&&<p>{watch?'Observa los cristales…':'Repite la secuencia · '+picks.length+'/'+need}</p>}" + duel.slice(memoryTextEnd + '</p>}'.length);
+const oldOptionPress = 'aria-pressed={picks.includes(i)}';
+const newOptionPress = 'aria-pressed={memory||run?false:picks.includes(i)} hidden={run&&picks.includes(i)||memory&&flash===i}';
+if (!duel.includes(newOptionPress)) {
+  if (!duel.includes(oldOptionPress)) throw new Error('No se encontró el estado visual de las opciones.');
+  duel = duel.replace(oldOptionPress, newOptionPress);
+}
+const oldChooseMemory = " function choose(i:number){\n  if(need===1){";
+const newChooseMemory = " function choose(i:number){\n  if(memory){flashAt(i);window.setTimeout(()=>flashAt(v=>v===i?-1:v),220)}\n  if(need===1){";
+if (!duel.includes(newChooseMemory)) {
+  if (!duel.includes(oldChooseMemory)) throw new Error('No se encontró el selector de Memoria.');
+  duel = duel.replace(oldChooseMemory, newChooseMemory);
+}
+const oldFlashState = " const [lit,light]=useState(-1),[watch,setWatch]=useState(memory)";
+const newFlashState = " const [lit,light]=useState(-1),[watch,setWatch]=useState(memory),[flash,flashAt]=useState(-1)";
+if (!duel.includes(newFlashState)) {
+  if (!duel.includes(oldFlashState)) throw new Error('No se encontró el estado de luces de Memoria.');
+  duel = duel.replace(oldFlashState, newFlashState);
+}
 duel = replaceOnce(
   duel,
   "  {q.options.map((v:any,i:number)=><button key={i} aria-pressed={picks.includes(i)} disabled={busy||!!prep||watch} style={lit===i?{background:MEMORY_CRYSTALS[i].hex,boxShadow:'0 0 18px '+MEMORY_CRYSTALS[i].hex,opacity:1}:undefined} onClick={()=>choose(i)}>",

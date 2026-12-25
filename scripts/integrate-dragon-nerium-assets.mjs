@@ -38,11 +38,14 @@ try {
   const stageDirectory = path.join(dragonPublic, 'stages');
   mkdirSync(stageDirectory, { recursive: true });
 
-  const backgroundSource = path.join(root, 'migration-source', 'dragon-lair-volcanic.webp.b64');
-  if (!existsSync(backgroundSource)) throw new Error('Missing illustrated volcanic lair background source.');
-  const backgroundBytes = Buffer.from(readFileSync(backgroundSource, 'utf8').trim(), 'base64');
+  const backgroundPartsDir = path.join(root, 'migration-source', 'dragon-lair-final-parts');
+  if (!existsSync(backgroundPartsDir)) throw new Error('Missing final illustrated Dragon lair background parts.');
+  const backgroundParts = readdirSync(backgroundPartsDir).filter((name) => /^part-\\d+\\.b64$/.test(name)).sort();
+  if (backgroundParts.length !== 6) throw new Error('Expected six parts for the final illustrated Dragon lair background.');
+  const backgroundBase64 = backgroundParts.map((name) => readFileSync(path.join(backgroundPartsDir, name), 'utf8').trim()).join('');
+  const backgroundBytes = Buffer.from(backgroundBase64, 'base64');
   if (backgroundBytes.toString('ascii', 0, 4) !== 'RIFF' || backgroundBytes.toString('ascii', 8, 12) !== 'WEBP') {
-    throw new Error('The illustrated Dragon lair background is not a valid WebP image.');
+    throw new Error('The final illustrated Dragon lair background is not a valid WebP image.');
   }
   writeFileSync(path.join(dragonPublic, 'dragon-lair-volcanic.webp'), backgroundBytes);
 
@@ -176,13 +179,53 @@ try {
   const dragonStagePath = path.join(appRoot, 'src/components/DragonStage.tsx');
   let dragonStage = readFileSync(dragonStagePath, 'utf8');
   const oldLair = `<div aria-hidden="true" className="dragon-lair" style={{backgroundImage:'url('+import.meta.env.BASE_URL+'iconos/dragon/guarida.webp)'}}/>`;
-  const newLair = `<div aria-hidden="true" className="dragon-lair" style={{ backgroundColor: '#110a15', backgroundImage: 'linear-gradient(180deg, rgba(14,7,18,.02) 0%, rgba(14,7,18,.04) 54%, rgba(9,4,8,.35) 100%), url(' + import.meta.env.BASE_URL + 'iconos/dragon/dragon-lair-volcanic.webp?v=1)', backgroundSize: 'cover', backgroundPosition: 'center 55%' }} />`;
+  const newLair = `<div aria-hidden="true" className="dragon-lair" style={{ backgroundColor: '#110a15', backgroundImage: 'linear-gradient(180deg, rgba(9,4,14,.26) 0%, rgba(9,4,14,.08) 28%, rgba(9,4,8,.10) 62%, rgba(5,2,7,.48) 100%), radial-gradient(ellipse at 50% 70%, rgba(255,73,28,.24), transparent 48%), radial-gradient(ellipse at 50% 100%, rgba(255,91,36,.25), transparent 42%), radial-gradient(ellipse at 50% 54%, transparent 42%, rgba(4,1,8,.50) 100%), url(' + import.meta.env.BASE_URL + 'iconos/dragon/dragon-lair-volcanic.webp?v=2)', backgroundSize: 'cover', backgroundPosition: 'center 55%' }} />`;
   if (dragonStage.includes(oldLair)) {
     dragonStage = dragonStage.replace(oldLair, newLair);
     writeFileSync(dragonStagePath, dragonStage);
   } else if (!dragonStage.includes(newLair)) {
     throw new Error('Could not locate the existing Dragon lair background for the volcanic scene refresh.');
   }
+  const lairStylesPath = path.join(appRoot, 'src/index.css');
+  let lairStyles = readFileSync(lairStylesPath, 'utf8');
+  const lairFx = `
+/* NERIUM VOLCANIC LAIR ATMOSPHERE */
+.dragon-lair {
+  background-size: cover !important;
+  background-position: center 55% !important;
+  filter: saturate(1.12) contrast(1.06);
+}
+.dragon-lair::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 13% 69%, rgba(255,127,62,.9) 0 1px, transparent 2px),
+    radial-gradient(circle at 23% 82%, rgba(255,75,35,.76) 0 1px, transparent 2px),
+    radial-gradient(circle at 79% 74%, rgba(255,145,69,.82) 0 1px, transparent 2px),
+    radial-gradient(circle at 89% 84%, rgba(255,79,34,.72) 0 1px, transparent 2px),
+    radial-gradient(ellipse at 50% 96%, rgba(255,75,28,.2), transparent 45%);
+  mix-blend-mode: screen;
+  opacity: .46;
+  animation: nerium-lair-embers 9s ease-in-out infinite alternate;
+}
+@keyframes nerium-lair-embers {
+  from { opacity: .28; filter: brightness(.92); }
+  to { opacity: .66; filter: brightness(1.1); }
+}
+@media (max-width: 640px) {
+  .dragon-lair { background-position: center 55% !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dragon-lair::after { animation: none; }
+}
+`;
+  if (!lairStyles.includes('/* NERIUM VOLCANIC LAIR ATMOSPHERE */')) {
+    lairStyles += '\\n' + lairFx + '\\n';
+    writeFileSync(lairStylesPath, lairStyles);
+  }
+
   const stageCall = '          stageIndex={stage.stageIndex}\n          progressPct={stage.progressPct}';
   const updatedStageCall = '          stageIndex={stage.stageIndex}\n          level={stage.level}\n          progressPct={stage.progressPct}';
   if (!dragonStage.includes(updatedStageCall)) {

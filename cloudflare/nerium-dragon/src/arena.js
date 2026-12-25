@@ -11,28 +11,32 @@ function shuffle(items){
 }
 export function generate(){
  const topics=shuffle([...new Set(cards.map(q=>q.category))])
- const quiz=()=>{const category=topics.pop(),q=shuffle(cards.filter(c=>c.category===category&&c.tier===0&&c.others.length>1))[0]
+ const quiz=()=>{const category=topics.length?topics.pop():cards[sample(cards.length)].category,q=shuffle(cards.filter(c=>c.category===category&&c.tier===0&&c.others.length>1))[0]
  return {kind:'quiz',title:category,prompt:q.prompt,options:shuffle([q.answer,...shuffle(q.others).slice(0,3)]),solution:[q.answer]}}
  const targets=shuffle(Array.from({length:12},(_,i)=>i))
- const levels=shuffle([1,2,3,4,5,6,7])
+ const levels=shuffle([1,2,3,4,5,6,7,8,9,10,11,12])
  const day=new Date().toISOString().slice(0,10)
- return Array.from({length:5},()=>{
+ const one=()=>{
+  let round
   switch(sample(4)){
-   case 0:return quiz()
+   case 0:round=quiz();break
    case 1:{
     const sequence=Array.from({length:3+sample(2)},()=>sample(4))
-    return {kind:'memory',title:'Memoria de Cristales',prompt:'Observa los destellos y repite la secuencia.',options:[0,1,2,3],sequence,solution:sequence}
+    round={kind:'memory',title:'Memoria de Cristales',prompt:'Observa los destellos y repite la secuencia.',options:[0,1,2,3],sequence,solution:sequence};break
    }
    case 2:{
     const target=targets.pop()
-    return {kind:'runes',title:'Caza de Runas',prompt:'Marca las tres runas iguales al modelo.',target,options:shuffle([target,target,target,...shuffle(Array.from({length:12},(_,i)=>i).filter(v=>v!==target)).slice(0,6)]),solution:[target,target,target]}
+    round={kind:'runes',title:'Caza de Runas',prompt:'Marca las tres runas iguales al modelo.',target,options:shuffle([target,target,target,...shuffle(Array.from({length:12},(_,i)=>i).filter(v=>v!==target)).slice(0,6)]),solution:[target,target,target]};break
    }
    default:{
     const kitchen=makeRound(day,sample(2)?1:3,levels.pop(),0)
-    return {kind:'food',title:kitchen.title,prompt:kitchen.hint,options:kitchen.options,names:kitchen.options.map(label),solution:kitchen.goal.sort((x,y)=>x-y)}
+    round={kind:'food',title:kitchen.title,prompt:kitchen.hint,options:kitchen.options,names:kitchen.options.map(label),solution:kitchen.goal.sort((x,y)=>x-y)};break
    }
   }
- })
+  round.id=crypto.randomUUID()
+  return round
+ }
+ return Array.from({length:8},one)
 }
 function allowed(s){
  try{const u=new URL(s.endpoint);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&
@@ -186,17 +190,26 @@ export async function arena(env,db,id,b,ctx){
  }
  if(!live||!/^\w{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(b.mid))return {error:'inactive'}
  const mid=b.mid
- if(b.action==='start'||b.action==='answer'){
-  const opening=b.action==='start'
-  if(!opening&&(!Number.isInteger(b.ms)||b.ms<1||b.ms>43200000||!Array.isArray(b.answer)||b.answer.length>5||!Number.isInteger(b.idx)||b.idx<0||b.idx>4||JSON.stringify(b.answer).length>600))return {error:'invalid'}
-  const args=opening?{rival:String(b.rival),rounds:generate()}:{idx:b.idx,answer:b.answer,ms:b.ms}
+ if(b.action==='start'||b.action==='answer'||b.action==='network'){
+  const opening=b.action==='start',network=b.action==='network'
+  if(!opening&&!network&&(!Number.isInteger(b.ms)||b.ms<1||b.ms>43200000||!Array.isArray(b.answer)||b.answer.length>5||!Number.isInteger(b.idx)||b.idx<0||b.idx>7||JSON.stringify(b.answer).length>600||typeof b.roundId!=='string'))return {error:'invalid'}
+  if(network&&(!Number.isInteger(b.idx)||b.idx<0||b.idx>7||typeof b.roundId!=='string'))return {error:'invalid'}
+  const args=opening?{rival:String(b.rival),rounds:generate()}:network?{idx:b.idx,roundId:b.roundId,round:generate()[0]}:{idx:b.idx,answer:b.answer,ms:b.ms,roundId:b.roundId}
   const [row]=await db.query('SELECT community.dragon_round($1,$2,$3,$4) AS reply',[id,b.action,mid,JSON.stringify(args)])
   if(row.reply.error)return row.reply
   if(row.reply.notify||row.reply.done)ctx.waitUntil(alertPlayers(env,db,row.reply,mid))
  }
- const [item]=await db.query(`SELECT a=$1 AS mine, expires,CASE WHEN a=$1 THEN aa ELSE bb END AS idx,
-   (rounds->(CASE WHEN a=$1 THEN aa ELSE bb END))-'solution' AS task FROM community.dragon_matches
+ const [item]=await db.query(`SELECT a=$1 AS mine,expires,
+   CASE WHEN a=$1 THEN aa ELSE bb END AS idx,
+   CASE WHEN a=$1 THEN bb ELSE aa END AS rival_idx,
+   round_pause_until,tiebreaker_started,
+   rounds->(CASE WHEN a=$1 THEN aa ELSE bb END)->>'id' AS round_id,
+   (rounds->(CASE WHEN a=$1 THEN aa ELSE bb END))-'solution' AS task
+   FROM community.dragon_matches
    WHERE mid=$2 AND (a=$1 OR (b=$1 AND sent IS NOT NULL)) AND finished IS NULL AND expires>now()`,[id,mid])
- if(item?.task&&!item.mine&&item.task.kind==='quiz')item.task.options.reverse()
- return {ok:true,mid,...item}
+ if(!item)return {ok:true,mid,finished:true}
+ const waiting=Number(item.idx)>Number(item.rival_idx)||(item.round_pause_until&&Date.now()<Date.parse(item.round_pause_until))
+ if(waiting)return {ok:true,mid,wait:true,idx:Math.min(Number(item.idx),Number(item.rival_idx)),waitUntil:item.round_pause_until||null,tiebreaker:!!item.tiebreaker_started}
+ if(item.task&&!item.mine&&item.task.kind==='quiz')item.task.options.reverse()
+ return {ok:true,mid,...item,roundId:item.round_id,tiebreaker:!!item.tiebreaker_started}
 }

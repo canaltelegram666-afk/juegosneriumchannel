@@ -25,5 +25,13 @@ jobs:
           sed -n '1,260p' dragon-gameboost/src/components/DragonArtwork.tsx
           echo '===== Existing stage and icon asset references ====='
           grep -R -n -E 'DragonArtwork|stage-[0-9]|dragon.*(png|webp)|favicon|logo-nacimiento' dragon-gameboost/src dragon-gameboost/index.html | head -n 120 || true
+          echo '===== DragonStage.tsx ====='
+          sed -n '1,240p' dragon-gameboost/src/components/DragonStage.tsx
+          echo '===== Dragon index HTML ====='
+          sed -n '1,180p' dragon-gameboost/index.html
+          echo '===== Dragon stage calculation references ====='
+          grep -R -n -E 'stageIndex|progressPct|stageProgress|stage:' dragon-gameboost/src | head -n 180 || true
+          echo '===== Uploaded visual ZIP contents ====='
+          unzip -l migration-source/dragon_nerium_assets_combinados.zip
           echo '===== Current public asset directories ====='
           find dragon-gameboost/public -maxdepth 3 -type f | sort | head -n 120

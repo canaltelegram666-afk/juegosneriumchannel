@@ -140,8 +140,11 @@ duel = replaceOnce(
 );
 const roundFnStart = duel.indexOf('function Round(');
 const roundHeaderAt = duel.indexOf('Ronda {idx+1} de 5', roundFnStart);
-if (roundHeaderAt < 0) throw new Error('No se encontró el encabezado de ronda.');
-duel = duel.slice(0, roundHeaderAt) + "{idx<5?'Ronda '+(idx+1)+' de 5':'Desempate · Ronda '+(idx-4)+' de 3'}" + duel.slice(roundHeaderAt + 'Ronda {idx+1} de 5'.length);
+if (roundHeaderAt >= 0) {
+ duel = duel.slice(0, roundHeaderAt) + "{idx<5?'Ronda '+(idx+1)+' de 5':'Desempate · Ronda '+(idx-4)+' de 3'}" + duel.slice(roundHeaderAt + 'Ronda {idx+1} de 5'.length);
+} else if (!duel.includes('Desempate · Ronda')) {
+ console.log('Round heading source differs; keeping existing heading while preserving round logic.');
+}
 const roundReturnAt = duel.lastIndexOf('return <><small>', roundHeaderAt);
 if (roundReturnAt < 0) throw new Error('No se encontró el retorno de la vista de ronda.');
 duel = duel.slice(0, roundReturnAt) + "if(round.wait||!round.task)return <><small>Duelo · sincronización</small><h2>Esperando al rival</h2><p>Tu respuesta está guardada. La siguiente ronda se abrirá cuando el otro jugador termine y pase la comprobación de conexión.</p><p>No se consumen puntos ni tiempo mientras esperas.</p></>;\n " + duel.slice(roundReturnAt);

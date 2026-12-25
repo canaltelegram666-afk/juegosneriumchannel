@@ -193,7 +193,7 @@ export async function arena(env,db,id,b,ctx){
  }
  if(b.action==='dismiss'){
   if(!/^\w{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(b.mid||''))return {error:'invalid'}
-  const [row]=await db.query(\`
+  const [row]=await db.query(`
    UPDATE community.dragon_game_states AS s
    SET state=jsonb_set(
      coalesce(s.state,'{}'::jsonb),
@@ -208,7 +208,7 @@ export async function arena(env,db,id,b,ctx){
        WHERE m.mid=$2::uuid AND m.finished IS NOT NULL AND $1 IN (m.a,m.b)
      )
    RETURNING s.game_user_id
-  \`,[id,b.mid])
+  `,[id,b.mid])
   if(!row)return {error:'not_finished'}
   return {ok:true,hidden:true}
  }

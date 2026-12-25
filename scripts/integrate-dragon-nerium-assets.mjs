@@ -167,7 +167,15 @@ try {
 
   const dragonStagePath = path.join(appRoot, 'src/components/DragonStage.tsx');
   let dragonStage = readFileSync(dragonStagePath, 'utf8');
-  const stageCall = '          stageIndex={stage.stageIndex}\n          progressPct={stage.progressPct}';
+  const oldLair = `<div aria-hidden="true" className="dragon-lair" style={{backgroundImage:'url('+import.meta.env.BASE_URL+'iconos/dragon/guarida.webp)'}}/>`;
+  const newLair = `<div aria-hidden="true" className="dragon-lair" style={{ backgroundColor: '#160d20', backgroundImage: 'radial-gradient(ellipse at 50% 88%, rgba(255,91,36,.58) 0%, rgba(177,37,48,.22) 23%, transparent 48%), radial-gradient(ellipse at 50% 4%, rgba(220,54,92,.42) 0%, transparent 46%), linear-gradient(180deg, #35142f 0%, #74243c 38%, #e34b3c 72%, #ff8a43 100%), linear-gradient(135deg, #160d20, #3a172b)', backgroundSize: 'cover', backgroundPosition: 'center' }} />`;
+  if (dragonStage.includes(oldLair)) {
+    dragonStage = dragonStage.replace(oldLair, newLair);
+    writeFileSync(dragonStagePath, dragonStage);
+  } else if (!dragonStage.includes(newLair)) {
+    throw new Error('Could not locate the existing Dragon lair background for the volcanic scene refresh.');
+  }
+  const stageCall = '          stageIndex={stage.stageIndex}\\n          progressPct={stage.progressPct}';
   const updatedStageCall = '          stageIndex={stage.stageIndex}\n          level={stage.level}\n          progressPct={stage.progressPct}';
   if (!dragonStage.includes(updatedStageCall)) {
     if (dragonStage.split(stageCall).length - 1 !== 1) {

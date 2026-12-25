@@ -37,6 +37,16 @@ jobs:
           sed -n '650,700p' dragon-gameboost/src/App.tsx
           echo "===== INBOX CSS ====="
           sed -n '1,260p' dragon-gameboost/src/components/inbox.css
+          echo "===== DRAGON STAGE COMPONENT ====="
+          sed -n '1,320p' dragon-gameboost/src/components/DragonStage.tsx
+          echo "===== APP DRAGON REFERENCES ====="
+          grep -n -C 12 -E "DragonStage|GameBoost Dragon|dragon-logo|Nerium" dragon-gameboost/src/App.tsx | head -n 260
+          echo "===== PUBLIC VISUAL ASSETS ====="
+          find dragon-gameboost/public -maxdepth 3 -type f | sort | sed -n '1,240p'
+          echo "===== HTML HEAD ====="
+          sed -n '1,130p' dragon-gameboost/index.html
+          echo "===== PWA MANIFEST ====="
+          cat dragon-gameboost/public/manifest.webmanifest
       - name: Apply Dragon UI fixes and rebuild source archive
         run: |
           node scripts/apply-dragon-ui-fixes.mjs

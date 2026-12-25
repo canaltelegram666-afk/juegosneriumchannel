@@ -182,6 +182,8 @@ export async function arena(env,db,id,b,ctx){
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN sb ELSE sa END END against,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN ta ELSE tb END END AS ms,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN tb ELSE ta END END AS rival_ms,
+    CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN dice_a ELSE dice_b END END AS dice,
+    CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN dice_b ELSE dice_a END END AS rival_dice,
     CASE WHEN a=$1 THEN da ELSE db END AS xp
     FROM community.dragon_matches m JOIN community.dragon_accounts p ON p.game_user_id=CASE WHEN a=$1 THEN b ELSE a END
     WHERE (a=$1 OR (b=$1 AND sent IS NOT NULL)) AND (sent IS NOT NULL OR finished IS NULL)

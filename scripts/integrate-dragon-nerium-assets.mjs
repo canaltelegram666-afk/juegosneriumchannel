@@ -38,6 +38,14 @@ try {
   const stageDirectory = path.join(dragonPublic, 'stages');
   mkdirSync(stageDirectory, { recursive: true });
 
+  const backgroundSource = path.join(root, 'migration-source', 'dragon-lair-volcanic.webp.b64');
+  if (!existsSync(backgroundSource)) throw new Error('Missing illustrated volcanic lair background source.');
+  const backgroundBytes = Buffer.from(readFileSync(backgroundSource, 'utf8').trim(), 'base64');
+  if (backgroundBytes.toString('ascii', 0, 4) !== 'RIFF' || backgroundBytes.toString('ascii', 8, 12) !== 'WEBP') {
+    throw new Error('The illustrated Dragon lair background is not a valid WebP image.');
+  }
+  writeFileSync(path.join(dragonPublic, 'dragon-lair-volcanic.webp'), backgroundBytes);
+
   const copiedStageNumbers = new Set();
   for (const stage of bundleManifest.stages) {
     const number = Number(stage.number);
@@ -168,7 +176,7 @@ try {
   const dragonStagePath = path.join(appRoot, 'src/components/DragonStage.tsx');
   let dragonStage = readFileSync(dragonStagePath, 'utf8');
   const oldLair = `<div aria-hidden="true" className="dragon-lair" style={{backgroundImage:'url('+import.meta.env.BASE_URL+'iconos/dragon/guarida.webp)'}}/>`;
-  const newLair = `<div aria-hidden="true" className="dragon-lair" style={{ backgroundColor: '#160d20', backgroundImage: 'radial-gradient(ellipse at 50% 88%, rgba(255,91,36,.58) 0%, rgba(177,37,48,.22) 23%, transparent 48%), radial-gradient(ellipse at 50% 4%, rgba(220,54,92,.42) 0%, transparent 46%), linear-gradient(180deg, #35142f 0%, #74243c 38%, #e34b3c 72%, #ff8a43 100%), linear-gradient(135deg, #160d20, #3a172b)', backgroundSize: 'cover', backgroundPosition: 'center' }} />`;
+  const newLair = `<div aria-hidden="true" className="dragon-lair" style={{ backgroundColor: '#110a15', backgroundImage: 'linear-gradient(180deg, rgba(14,7,18,.02) 0%, rgba(14,7,18,.04) 54%, rgba(9,4,8,.35) 100%), url(' + import.meta.env.BASE_URL + 'iconos/dragon/dragon-lair-volcanic.webp?v=1)', backgroundSize: 'cover', backgroundPosition: 'center 55%' }} />`;
   if (dragonStage.includes(oldLair)) {
     dragonStage = dragonStage.replace(oldLair, newLair);
     writeFileSync(dragonStagePath, dragonStage);
@@ -247,6 +255,10 @@ try {
   }
   for (const name of ['logo-nacimiento.png', 'favicon.ico', 'favicon-16.png', 'favicon-32.png', 'favicon-48.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) {
     if (!existsSync(path.join(publicRoot, name))) throw new Error('Dragon branding asset ' + name + ' is missing.');
+  }
+
+  if (!existsSync(path.join(dragonPublic, 'dragon-lair-volcanic.webp'))) {
+    throw new Error('The illustrated volcanic Dragon lair background was not installed.');
   }
 
   const sourceRoot = path.join(appRoot, 'src');

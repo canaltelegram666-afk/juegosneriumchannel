@@ -1,0 +1,29 @@
+name: Inspect Dragon artwork source
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Restore Dragon source archive
+        run: node scripts/extract-dragon-gameboost.mjs
+      - name: Print Dragon artwork component for private inspection
+        run: |
+          echo '===== DragonArtwork.tsx ====='
+          sed -n '1,260p' dragon-gameboost/src/components/DragonArtwork.tsx
+          echo '===== Existing stage and icon asset references ====='
+          grep -R -n -E 'DragonArtwork|stage-[0-9]|dragon.*(png|webp)|favicon|logo-nacimiento' dragon-gameboost/src dragon-gameboost/index.html | head -n 120 || true
+          echo '===== Current public asset directories ====='
+          find dragon-gameboost/public -maxdepth 3 -type f | sort | head -n 120

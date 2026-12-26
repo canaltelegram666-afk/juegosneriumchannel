@@ -105,7 +105,7 @@ BEGIN
       args->'rounds',
       now(),
       now() + interval '1 hour',
-      other
+      uid
     );
 
     RETURN jsonb_build_object('ok', true, 'notify', other::text);

@@ -1,17 +1,14 @@
--- Fix the opening turn: the challenger spends their opportunity and answers first.
--- Subsequent answers continue to alternate, each with a fresh one-hour deadline.
--- Strict alternating turns for Dragon duels. The challenged player starts.
--- Only the player named by turn_uid can answer; each saved answer gives the
--- opponent a fresh one-hour response window. The same applies to tie-break rounds.
-
-ALTER TABLE community.dragon_matches
-  ADD COLUMN IF NOT EXISTS turn_uid bigint;
-
+-- The challenger spends the duel opportunity and answers first.
+-- Existing unanswered duels also pass to the challenger with a fresh one-hour window.
 UPDATE community.dragon_matches
-SET turn_uid = CASE WHEN aa >= bb THEN b ELSE a END,
+SET turn_uid = a,
     expires = now() + interval '1 hour',
     reminded = false
-WHERE finished IS NULL AND sent IS NOT NULL AND turn_uid IS NULL;
+WHERE sent IS NOT NULL
+  AND finished IS NULL
+  AND aa = 0
+  AND bb = 0
+  AND turn_uid IS DISTINCT FROM a;
 
 CREATE OR REPLACE FUNCTION community.dragon_round(uid bigint, op text, keyid uuid, args jsonb)
  RETURNS jsonb
@@ -108,7 +105,7 @@ BEGIN
       args->'rounds',
       now(),
       now() + interval '1 hour',
-      uid
+      other
     );
 
     RETURN jsonb_build_object('ok', true, 'notify', other::text);
@@ -474,4 +471,3 @@ BEGIN
  RETURN messages;
 END $function$
 ;
-

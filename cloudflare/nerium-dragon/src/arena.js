@@ -1,6 +1,5 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push'
 import {cards} from '../../../dragon-gameboost/src/data/trivia.ts'
-import {makeRound,label} from '../../../dragon-gameboost/src/data/kitchen.ts'
 const start='2026-12-24'
 const enabled=()=>new Date().toISOString().slice(0,10)>=start
 const sample=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n
@@ -9,34 +8,38 @@ function shuffle(items){
  for(let n=a.length;n>1;n--){const j=sample(n);[a[n-1],a[j]]=[a[j],a[n-1]]}
  return a
 }
-export function generate(){
- const topics=shuffle([...new Set(cards.map(q=>q.category))])
- const quiz=()=>{const category=topics.length?topics.pop():cards[sample(cards.length)].category,q=shuffle(cards.filter(c=>c.category===category&&c.tier===0&&c.others.length>1))[0]
- return {kind:'quiz',title:category,prompt:q.prompt,options:shuffle([q.answer,...shuffle(q.others).slice(0,3)]),solution:[q.answer]}}
- const targets=shuffle(Array.from({length:12},(_,i)=>i))
- const levels=shuffle([1,2,3,4,5,6,7,8,9,10,11,12])
- const day=new Date().toISOString().slice(0,10)
- const one=()=>{
-  let round
-  switch(sample(4)){
-   case 0:round=quiz();break
-   case 1:{
-    const sequence=Array.from({length:3+sample(2)},()=>sample(4))
-    round={kind:'memory',title:'Memoria de Cristales',prompt:'Observa los destellos y repite la secuencia.',options:[0,1,2,3],sequence,solution:sequence};break
-   }
-   case 2:{
-    const target=targets.pop()
-    round={kind:'runes',title:'Caza de Runas',prompt:'Marca las tres runas iguales al modelo.',target,options:shuffle([target,target,target,...shuffle(Array.from({length:12},(_,i)=>i).filter(v=>v!==target)).slice(0,6)]),solution:[target,target,target]};break
-   }
-   default:{
-    const kitchen=makeRound(day,sample(2)?1:3,levels.pop(),0)
-    round={kind:'food',title:kitchen.title,prompt:kitchen.hint,options:kitchen.options,names:kitchen.options.map(label),solution:kitchen.goal.sort((x,y)=>x-y)};break
-   }
-  }
+const DUEL_MODES = [
+ {id:'classic',label:'Duelo clásico',timeLimitSeconds:0},
+ {id:'random',label:'Duelo aleatorio',timeLimitSeconds:0},
+ {id:'thematic',label:'Duelo temático',timeLimitSeconds:0},
+ {id:'timed',label:'Duelo contrarreloj',timeLimitSeconds:15},
+ {id:'survival',label:'Duelo supervivencia',timeLimitSeconds:20}
+]
+const eligibleCards=cards.filter(q=>(q.tier===0||q.tier===1)&&Array.isArray(q.others)&&q.others.length>=3)
+function pickQuestion(category){
+ const pool=eligibleCards.filter(q=>!category||q.category===category)
+ const q=pool[sample(pool.length)]
+ if(!q)throw new Error('No hay preguntas suficientes para la categoría seleccionada')
+ const distractors=shuffle(q.others).slice(0,3)
+ return {kind:'quiz',title:q.category,prompt:q.prompt,options:shuffle([q.answer,...distractors]),solution:[q.answer],category:q.category,difficulty:q.tier===0?'Fácil':'Intermedia'}
+}
+export function generate(count=8,preset=null){
+ const mode=preset?.mode||DUEL_MODES[sample(DUEL_MODES.length)]
+ const categories=shuffle([...new Set(eligibleCards.map(q=>q.category))])
+ if(!categories.length)throw new Error('No hay preguntas disponibles')
+ const fixedCategory=mode.id==='thematic'?(preset?.category||categories[0]):preset?.category||null
+ const rounds=[]
+ for(let i=0;i<count;i++){
+  const category=fixedCategory||(categories.length?categories[i%categories.length]:eligibleCards[sample(eligibleCards.length)].category)
+  const round=pickQuestion(category)
   round.id=crypto.randomUUID()
-  return round
+  round.mode=mode.id
+  round.modeLabel=mode.label
+  round.timeLimitSeconds=mode.timeLimitSeconds
+  if(i===0&&!preset)round.prompt=mode.label.toUpperCase()+'\\n'+round.prompt
+  rounds.push(round)
  }
- return Array.from({length:8},one)
+ return rounds
 }
 function allowed(s){
  try{const u=new URL(s.endpoint);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&

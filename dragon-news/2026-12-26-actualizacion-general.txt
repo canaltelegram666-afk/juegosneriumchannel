@@ -1,7 +1,7 @@
 ¡NERIUM se ha actualizado! · 26 de diciembre
 
 DUELOS POR TURNOS, al estilo Preguntados
-Empieza el jugador retado y después los jugadores alternan una respuesta cada uno. Cada turno dispone de una hora completa desde que se habilita. Al responder, el turno pasa al rival y el plazo se reinicia. Solo puede contestar quien tiene el turno activo. Hay notificación al recibir el turno y recordatorio cuando quedan 15 minutos.
+Empieza el jugador retador, que consume su oportunidad y responde primero. Después responde el retado y, a partir de ahí, se alterna una respuesta cada uno. Cada turno dispone de una hora completa desde que se habilita. Al responder, el turno pasa al rival y el plazo se reinicia. Solo puede contestar quien tiene el turno activo. Hay notificación al recibir el turno y recordatorio cuando quedan 15 minutos.
 
 DESEMPATE POR ACIERTOS
 Gana quien consiga más respuestas correctas, sin que el tiempo influya. Si hay empate tras las cinco rondas, se juegan tres rondas extra. Si continúa el empate, cada jugador tira un dado de seis caras; el número mayor gana. Si coinciden, se repite la tirada. El resultado se decide y guarda en el servidor y se muestra con una animación de rodillos numéricos.

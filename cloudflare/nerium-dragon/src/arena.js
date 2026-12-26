@@ -2,7 +2,13 @@ import {buildPushPayload} from '@block65/webcrypto-web-push'
 import {cards} from '../../../dragon-gameboost/src/data/trivia.ts'
 const start='2026-12-24'
 const enabled=()=>new Date().toISOString().slice(0,10)>=start
-const sample=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n
+function sample(n){
+ if(!Number.isInteger(n)||n<1)throw new Error('Invalid random range')
+ const limit=Math.floor(0x100000000/n)*n
+ let value
+ do{value=crypto.getRandomValues(new Uint32Array(1))[0]}while(value>=limit)
+ return value%n
+}
 function shuffle(items){
  const a=items.slice()
  for(let n=a.length;n>1;n--){const j=sample(n);[a[n-1],a[j]]=[a[j],a[n-1]]}
@@ -278,9 +284,17 @@ export async function arena(env,db,id,b,ctx){
   }
   let answer=b.answer,elapsed=b.ms
   if(!opening&&!network){
-   const [current]=await db.query("SELECT (rounds->($2::int)->>'timeLimitSeconds')::int AS seconds FROM community.dragon_matches WHERE mid=$1 AND finished IS NULL",[mid,b.idx])
+   const [current]=await db.query(`SELECT
+    coalesce((rounds->($2::int)->>'timeLimitSeconds')::int,0) AS seconds,
+    (answer_started_uid=$3 AND answer_started_idx=$2 AND answer_started_round_id=rounds->($2::int)->>'id' AND answer_started_at IS NOT NULL) AS timer_started,
+    greatest(1,floor(extract(epoch FROM (clock_timestamp()-answer_started_at))*1000))::bigint AS server_elapsed
+    FROM community.dragon_matches WHERE mid=$1 AND finished IS NULL`,[mid,b.idx,id])
    const limit=Number(current?.seconds||0)*1000
-   if(limit>0&&elapsed>limit){answer=[];elapsed=limit}
+   if(limit>0){
+    elapsed=Number(current?.server_elapsed||limit)
+    if(!current?.timer_started||elapsed>limit)answer=[]
+    elapsed=Math.min(limit,Math.max(1,elapsed))
+   }
   }
   const args=opening?{rival:String(b.rival),rounds:generate()}:network?{idx:b.idx,roundId:b.roundId,round:generate(1,preset)[0]}:{idx:b.idx,answer,ms:elapsed,roundId:b.roundId}
   const [row]=await db.query('SELECT community.dragon_round($1,$2,$3,$4) AS reply',[id,b.action,mid,JSON.stringify(args)])
@@ -299,5 +313,12 @@ export async function arena(env,db,id,b,ctx){
  const waiting=String(item.turn_uid)!==String(id)||(item.round_pause_until&&Date.now()<Date.parse(item.round_pause_until))
  if(waiting)return {ok:true,mid,wait:true,idx:Math.min(Number(item.idx),Number(item.rival_idx)),waitUntil:item.expires,turnUid:item.turn_uid,tiebreaker:!!item.tiebreaker_started}
  if(item.task&&!item.mine&&item.task.kind==='quiz')item.task.options.reverse()
+ if(Number(item.task?.timeLimitSeconds||0)>0){
+  await db.query(`UPDATE community.dragon_matches SET
+   answer_started_at=CASE WHEN answer_started_uid IS DISTINCT FROM $2 OR answer_started_idx IS DISTINCT FROM $3 OR answer_started_round_id IS DISTINCT FROM $4 THEN clock_timestamp() ELSE answer_started_at END,
+   answer_started_uid=$2,answer_started_idx=$3,answer_started_round_id=$4
+   WHERE mid=$1 AND finished IS NULL AND turn_uid=$2
+    AND (CASE WHEN a=$2 THEN aa ELSE bb END)=$3`,[mid,id,item.idx,item.round_id])
+ }
  return {ok:true,mid,...item,roundId:item.round_id,tiebreaker:!!item.tiebreaker_started}
 }

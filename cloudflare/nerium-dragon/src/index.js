@@ -259,6 +259,7 @@ async function game(request,env,ctx){
   const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,"dragon"),u=auth?.user,isAccount=auth?.account===true;
   if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
+  // Merge persistent messages and reward claims into the player notification inbox.
   if(b.action==="inbox"){
    const data=await arena(env,sql(env),id,b,ctx);
    if(!data?.ok)return json(data||{ok:false,error:"inbox_unavailable"},503);

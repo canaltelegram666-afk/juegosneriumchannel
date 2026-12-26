@@ -1,6 +1,6 @@
 ¡NERIUM se ha actualizado! · 26 de diciembre
 
-DUelos por turnos, al estilo Preguntados
+DUELOS POR TURNOS, al estilo Preguntados
 Empieza el jugador retado y después los jugadores alternan una respuesta cada uno. Cada turno dispone de una hora completa desde que se habilita. Al responder, el turno pasa al rival y el plazo se reinicia. Solo puede contestar quien tiene el turno activo. Hay notificación al recibir el turno y recordatorio cuando quedan 15 minutos.
 
 DESEMPATE POR ACIERTOS

@@ -93,15 +93,18 @@ export async function publish(request,env,db,ctx){
  if(!env.DRAGON_ACHIEVEMENT_SECRET||request.headers.get('authorization')!=='Bearer '+env.DRAGON_ACHIEVEMENT_SECRET)return new Response('Forbidden',{status:403})
  const {id,body,test}=await request.json()
  if(!/^staff-\d+$/.test(id)||typeof body!=='string'||!body.trim()||body.length>900)return new Response('Invalid',{status:400})
- if(test===true){
-  const delivery=await push(env,db,'news',[],{title:'NERIUM DRAGÓN · Prueba',body:body.slice(0,140)})
-  return Response.json({ok:true,published:false,test:true,push:delivery})
- }
- const added=await db.query('INSERT INTO community.dragon_news(id,body) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[id,body])
- if(!added.length)return Response.json({ok:true,published:false,duplicate:true,push:null})
- const delivery=await push(env,db,'news',[],{title:'NERIUM DRAGÓN',body:body.slice(0,140)})
- return Response.json({ok:true,published:true,duplicate:false,push:delivery})
+ // Updates are shown in-app on next entry; never send a push or retain an old announcement.
+ if(test===true)return Response.json({ok:true,published:false,test:true,inApp:true,push:null})
+ const added=await db.query(`WITH removed AS (
+  DELETE FROM community.dragon_news WHERE id<>$1
+ ), published AS (
+  INSERT INTO community.dragon_news(id,body) VALUES($1,$2)
+  ON CONFLICT(id) DO UPDATE SET body=EXCLUDED.body,published=now()
+  RETURNING id
+ ) SELECT id FROM published`,[id,body])
+ return Response.json({ok:true,published:added.length>0,duplicate:false,inApp:true,push:null})
 }
+
 async function alertPlayers(env,db,result,mid){
  let match
  try{

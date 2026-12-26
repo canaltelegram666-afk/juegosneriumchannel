@@ -30,13 +30,14 @@ export function generate(count=8,preset=null){
  const fixedCategory=mode.id==='thematic'?(preset?.category||categories[0]):preset?.category||null
  const rounds=[]
  for(let i=0;i<count;i++){
-  const category=fixedCategory||(categories.length?categories[i%categories.length]:eligibleCards[sample(eligibleCards.length)].category)
+  const category=fixedCategory||(mode.id==='random'?categories[sample(categories.length)]:categories[i%categories.length])
   const round=pickQuestion(category)
   round.id=crypto.randomUUID()
   round.mode=mode.id
   round.modeLabel=mode.label
   round.timeLimitSeconds=mode.timeLimitSeconds
-  if(i===0&&!preset)round.prompt=mode.label.toUpperCase()+'\\n'+round.prompt
+  if(i===0&&!preset)round.prompt=mode.label.toUpperCase()+(mode.timeLimitSeconds?' · '+mode.timeLimitSeconds+' SEGUNDOS POR PREGUNTA':'')+'\\n'+round.prompt
+  else if(mode.timeLimitSeconds)round.prompt='TIEMPO LÍMITE: '+mode.timeLimitSeconds+' SEGUNDOS\\n'+round.prompt
   rounds.push(round)
  }
  return rounds
@@ -241,7 +242,18 @@ export async function arena(env,db,id,b,ctx){
   const opening=b.action==='start',network=b.action==='network'
   if(!opening&&!network&&(!Number.isInteger(b.ms)||b.ms<1||b.ms>43200000||!Array.isArray(b.answer)||b.answer.length>5||!Number.isInteger(b.idx)||b.idx<0||b.idx>7||JSON.stringify(b.answer).length>600||typeof b.roundId!=='string'))return {error:'invalid'}
   if(network&&(!Number.isInteger(b.idx)||b.idx<0||b.idx>7||typeof b.roundId!=='string'))return {error:'invalid'}
-  const args=opening?{rival:String(b.rival),rounds:generate()}:network?{idx:b.idx,roundId:b.roundId,round:generate()[0]}:{idx:b.idx,answer:b.answer,ms:b.ms,roundId:b.roundId}
+  let preset=null
+  if(network){
+   const [current]=await db.query("SELECT rounds->($2::int)->>'mode' AS mode,rounds->($2::int)->>'modeLabel' AS label,(rounds->($2::int)->>'timeLimitSeconds')::int AS seconds,rounds->($2::int)->>'category' AS category FROM community.dragon_matches WHERE mid=$1 AND finished IS NULL",[mid,b.idx])
+   if(current?.mode)preset={mode:{id:current.mode,label:current.label||'Duelo',timeLimitSeconds:current.seconds||0},category:current.category||null}
+  }
+  let answer=b.answer,elapsed=b.ms
+  if(!opening&&!network){
+   const [current]=await db.query("SELECT (rounds->($2::int)->>'timeLimitSeconds')::int AS seconds FROM community.dragon_matches WHERE mid=$1 AND finished IS NULL",[mid,b.idx])
+   const limit=Number(current?.seconds||0)*1000
+   if(limit>0&&elapsed>limit){answer=[];elapsed=limit}
+  }
+  const args=opening?{rival:String(b.rival),rounds:generate()}:network?{idx:b.idx,roundId:b.roundId,round:generate(1,preset)[0]}:{idx:b.idx,answer,ms:elapsed,roundId:b.roundId}
   const [row]=await db.query('SELECT community.dragon_round($1,$2,$3,$4) AS reply',[id,b.action,mid,JSON.stringify(args)])
   if(row.reply.error)return row.reply
   if(row.reply.notify||row.reply.turn||row.reply.done)ctx.waitUntil(alertPlayers(env,db,row.reply,mid))

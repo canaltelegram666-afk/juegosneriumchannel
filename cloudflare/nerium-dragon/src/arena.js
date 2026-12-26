@@ -115,7 +115,8 @@ async function alertPlayers(env,db,result,mid){
  const rival=uid=>match?(String(uid)===match.a?match.name_b:match.name_a):'Otro jugador'
  const name=uid=>String(rival(uid)).replace(/[\r\n]/g,' ').slice(0,60)
  if(result.notify)await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ Nuevo desafío',body:name(result.notify)+' te ha retado. Tienes 1 hora para responder.'})
- if(result.remind)await push(env,db,'reminder',[result.remind],{mid,title:'⏳ Tu duelo está por terminar',body:'Tu duelo contra '+name(result.remind)+' caduca en menos de 15 minutos. ¡Responde ahora!'})
+ if(result.turn)await push(env,db,'turn',[result.turn],{mid,title:'⚔️ Tu turno en el duelo',body:'Tu rival ha respondido. Tienes 1 hora para responder tu turno.'})
+ if(result.remind)await push(env,db,'reminder',[result.remind],{mid,title:'⏳ Tu turno está por terminar',body:'Tu turno contra '+name(result.remind)+' caduca en menos de 15 minutos. ¡Responde ahora!'})
  if(result.done)for(const uid of result.done){
   const mine=match&&String(uid)===match.a
   const delta=match?Number(mine?match.da:match.db):null
@@ -174,7 +175,7 @@ export async function arena(env,db,id,b,ctx){
   const [row]=await db.query(`SELECT
    (SELECT jsonb_agg(n ORDER BY published DESC) FROM (SELECT * FROM community.dragon_news ORDER BY published DESC LIMIT 25)n) news,
    (SELECT jsonb_agg(x ORDER BY x.updated DESC) FROM (
-    SELECT mid, a=$1 AS mine, p.display_name AS name,p.username, sent,expires,finished,tiebreaker_started,CASE WHEN tiebreaker_started THEN 8 ELSE 5 END AS total_steps,coalesce(finished,sent,created) updated,
+    SELECT mid, a=$1 AS mine, p.display_name AS name,p.username, sent,expires,finished,tiebreaker_started,turn_uid=$1 AS my_turn,CASE WHEN tiebreaker_started THEN 8 ELSE 5 END AS total_steps,coalesce(finished,sent,created) updated,
     CASE WHEN a=$1 THEN aa ELSE bb END AS step,
     CASE WHEN a=$1 THEN bb ELSE aa END AS rival_step,
     round_pause_until,
@@ -223,9 +224,9 @@ export async function arena(env,db,id,b,ctx){
   const args=opening?{rival:String(b.rival),rounds:generate()}:network?{idx:b.idx,roundId:b.roundId,round:generate()[0]}:{idx:b.idx,answer:b.answer,ms:b.ms,roundId:b.roundId}
   const [row]=await db.query('SELECT community.dragon_round($1,$2,$3,$4) AS reply',[id,b.action,mid,JSON.stringify(args)])
   if(row.reply.error)return row.reply
-  if(row.reply.notify||row.reply.done)ctx.waitUntil(alertPlayers(env,db,row.reply,mid))
+  if(row.reply.notify||row.reply.turn||row.reply.done)ctx.waitUntil(alertPlayers(env,db,row.reply,mid))
  }
- const [item]=await db.query(`SELECT a=$1 AS mine,expires,
+ const [item]=await db.query(`SELECT a=$1 AS mine,expires,turn_uid::text AS turn_uid,
    CASE WHEN a=$1 THEN aa ELSE bb END AS idx,
    CASE WHEN a=$1 THEN bb ELSE aa END AS rival_idx,
    round_pause_until,tiebreaker_started,
@@ -234,8 +235,8 @@ export async function arena(env,db,id,b,ctx){
    FROM community.dragon_matches
    WHERE mid=$2 AND (a=$1 OR (b=$1 AND sent IS NOT NULL)) AND finished IS NULL AND expires>now()`,[id,mid])
  if(!item)return {ok:true,mid,finished:true}
- const waiting=Number(item.idx)>Number(item.rival_idx)||(item.round_pause_until&&Date.now()<Date.parse(item.round_pause_until))
- if(waiting)return {ok:true,mid,wait:true,idx:Math.min(Number(item.idx),Number(item.rival_idx)),waitUntil:item.round_pause_until||null,tiebreaker:!!item.tiebreaker_started}
+ const waiting=String(item.turn_uid)!==String(id)||(item.round_pause_until&&Date.now()<Date.parse(item.round_pause_until))
+ if(waiting)return {ok:true,mid,wait:true,idx:Math.min(Number(item.idx),Number(item.rival_idx)),waitUntil:item.expires,turnUid:item.turn_uid,tiebreaker:!!item.tiebreaker_started}
  if(item.task&&!item.mine&&item.task.kind==='quiz')item.task.options.reverse()
  return {ok:true,mid,...item,roundId:item.round_id,tiebreaker:!!item.tiebreaker_started}
 }

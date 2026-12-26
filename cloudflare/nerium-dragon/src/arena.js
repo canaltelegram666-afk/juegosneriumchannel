@@ -15,23 +15,49 @@ const DUEL_MODES = [
  {id:'timed',label:'Duelo contrarreloj',timeLimitSeconds:15},
  {id:'survival',label:'Duelo supervivencia',timeLimitSeconds:20}
 ]
-const eligibleCards=cards.filter(q=>(q.tier===0||q.tier===1)&&Array.isArray(q.others)&&q.others.length>=3)
-function pickQuestion(category){
- const pool=eligibleCards.filter(q=>!category||q.category===category)
+const questionKey=q=>String(q.id??(q.prompt+'\\u0000'+q.answer))
+const eligibleCards=cards.filter(q=>{
+ const distractors=Array.isArray(q.others)?[...new Set(q.others.filter(x=>x!==q.answer))]:[]
+ return (q.tier===0||q.tier===1)&&typeof q.prompt==='string'&&typeof q.answer==='string'&&distractors.length>=3
+})
+function availableCards(category,used){
+ return eligibleCards.filter(q=>(!category||q.category===category)&&!used.has(questionKey(q)))
+}
+function pickQuestion(category,used){
+ const pool=availableCards(category,used)
+ if(!pool.length)throw new Error('No hay preguntas suficientes sin repetir')
  const q=pool[sample(pool.length)]
- if(!q)throw new Error('No hay preguntas suficientes para la categoría seleccionada')
- const distractors=shuffle(q.others).slice(0,3)
- return {kind:'quiz',title:q.category,prompt:q.prompt,options:shuffle([q.answer,...distractors]),solution:[q.answer],category:q.category,difficulty:q.tier===0?'Fácil':'Intermedia'}
+ const distractors=shuffle([...new Set(q.others.filter(x=>x!==q.answer))]).slice(0,3)
+ if(distractors.length!==3)throw new Error('La pregunta no tiene cuatro respuestas distintas')
+ const key=questionKey(q)
+ used.add(key)
+ return {kind:'quiz',title:q.category,prompt:q.prompt,options:shuffle([q.answer,...distractors]),solution:[q.answer],category:q.category,difficulty:q.tier===0?'Fácil':'Intermedia',questionKey:key}
 }
 export function generate(count=8,preset=null){
  const mode=preset?.mode||DUEL_MODES[sample(DUEL_MODES.length)]
- const categories=shuffle([...new Set(eligibleCards.map(q=>q.category))])
+ const categories=shuffle([...new Set(eligibleCards.map(q=>q.category).filter(Boolean))])
  if(!categories.length)throw new Error('No hay preguntas disponibles')
- const fixedCategory=mode.id==='thematic'?(preset?.category||categories[0]):preset?.category||null
+ const used=new Set(preset?.excludeKeys||[])
+ const retryCategory=count===1?preset?.category||null:null
+ let fixedCategory=null
+ if(mode.id==='thematic'){
+  const candidates=categories.filter(category=>availableCards(category,used).length>=count)
+  fixedCategory=preset?.category||candidates[sample(candidates.length)]
+  if(!fixedCategory||availableCards(fixedCategory,used).length<count)throw new Error('No hay ocho preguntas temáticas distintas para esta categoría')
+ }
  const rounds=[]
+ const classicOrder=shuffle(categories)
  for(let i=0;i<count;i++){
-  const category=fixedCategory||(mode.id==='random'?categories[sample(categories.length)]:categories[i%categories.length])
-  const round=pickQuestion(category)
+  let category=retryCategory||fixedCategory
+  if(!category&&mode.id==='random'){
+   const available=categories.filter(c=>availableCards(c,used).length>0)
+   category=available[sample(available.length)]
+  }else if(!category){
+   const available=classicOrder.filter(c=>availableCards(c,used).length>0)
+   category=available.length?available[i%available.length]:null
+  }
+  if(!category)throw new Error('No hay suficientes preguntas distintas para completar el duelo')
+  const round=pickQuestion(category,used)
   round.id=crypto.randomUUID()
   round.mode=mode.id
   round.modeLabel=mode.label
@@ -244,8 +270,11 @@ export async function arena(env,db,id,b,ctx){
   if(network&&(!Number.isInteger(b.idx)||b.idx<0||b.idx>7||typeof b.roundId!=='string'))return {error:'invalid'}
   let preset=null
   if(network){
-   const [current]=await db.query("SELECT rounds->($2::int)->>'mode' AS mode,rounds->($2::int)->>'modeLabel' AS label,(rounds->($2::int)->>'timeLimitSeconds')::int AS seconds,rounds->($2::int)->>'category' AS category FROM community.dragon_matches WHERE mid=$1 AND finished IS NULL",[mid,b.idx])
-   if(current?.mode)preset={mode:{id:current.mode,label:current.label||'Duelo',timeLimitSeconds:current.seconds||0},category:current.category||null}
+   const [current]=await db.query("SELECT rounds,rounds->($2::int)->>'mode' AS mode,rounds->($2::int)->>'modeLabel' AS label,(rounds->($2::int)->>'timeLimitSeconds')::int AS seconds,rounds->($2::int)->>'category' AS category FROM community.dragon_matches WHERE mid=$1 AND finished IS NULL",[mid,b.idx])
+   if(current?.mode){
+    const used=(Array.isArray(current.rounds)?current.rounds:[]).filter((_,i)=>i!==b.idx).map(r=>r?.questionKey).filter(Boolean)
+    preset={mode:{id:current.mode,label:current.label||'Duelo',timeLimitSeconds:current.seconds||0},category:current.category||null,excludeKeys:used}
+   }
   }
   let answer=b.answer,elapsed=b.ms
   if(!opening&&!network){

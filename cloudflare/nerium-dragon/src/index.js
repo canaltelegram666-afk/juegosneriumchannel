@@ -173,9 +173,20 @@ async function accountApi(request,env,game) {
 async function awardDragonRankFrames(env) {
  const top=await sql(env).query("WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),ranked AS (SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY points DESC,created_at ASC,id ASC) AS place FROM deduplicated WHERE duplicate_rank=1) SELECT game_user_id,place FROM ranked WHERE place<=3 ORDER BY place");
  const frames=["gold","silver","bronze"];
+ const weekStartUtc=utcWeekStartKey();
  for(const row of top){
   const frame=frames[Number(row.place)-1];
-  await sql(env).query("UPDATE community.dragon_accounts SET unlocked_rank_frames=CASE WHEN unlocked_rank_frames ? $2 THEN unlocked_rank_frames ELSE unlocked_rank_frames || to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=now() WHERE game_user_id=$1",[Number(row.game_user_id),frame]);
+  const query = [
+   "WITH previous AS MATERIALIZED (SELECT game_user_id,COALESCE(unlocked_rank_frames,'[]'::jsonb) ? $2::text AS had_frame FROM community.dragon_accounts WHERE game_user_id=$1),",
+   "updated AS (UPDATE community.dragon_accounts SET unlocked_rank_frames=CASE WHEN COALESCE(unlocked_rank_frames,'[]'::jsonb) ? $2::text THEN COALESCE(unlocked_rank_frames,'[]'::jsonb) ELSE COALESCE(unlocked_rank_frames,'[]'::jsonb)||to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=now() WHERE game_user_id=$1 RETURNING game_user_id)",
+   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata)",
+   "SELECT 'ranking-frame:'||$3::text||':'||$2::text,u.game_user_id,'message',",
+   "CASE $2::text WHEN 'gold' THEN '¡Primer puesto en la clasificación!' WHEN 'silver' THEN '¡Segundo puesto en la clasificación!' ELSE '¡Tercer puesto en la clasificación!' END,",
+   "CASE $2::text WHEN 'gold' THEN 'Has conseguido el marco Oro por quedar en el puesto 1 de la clasificación. Ya puedes equiparlo en tu perfil.' WHEN 'silver' THEN 'Has conseguido el marco Plata por quedar en el puesto 2 de la clasificación. Ya puedes equiparlo en tu perfil.' ELSE 'Has conseguido el marco Bronce por quedar en el puesto 3 de la clasificación. Ya puedes equiparlo en tu perfil.' END,",
+   "0,jsonb_build_object('source','ranking','frame',$2::text,'place',$4::int,'seasonStartUtc',$3::text)",
+   "FROM updated u JOIN previous p USING(game_user_id) WHERE NOT p.had_frame ON CONFLICT(item_key,game_user_id) DO NOTHING"
+  ].join(' ');
+  await sql(env).query(query,[Number(row.game_user_id),frame,weekStartUtc,Number(row.place)]);
  }
 }
 function utcWeekStartKey(date=new Date()) {

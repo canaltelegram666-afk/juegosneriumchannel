@@ -127,6 +127,19 @@ async function alertPlayers(env,db,result,mid){
 export async function tick(env,db){
  const [row]=await db.query('SELECT community.dragon_tick() AS events')
  for(const e of row.events)await alertPlayers(env,db,e,e.mid)
+ // One-time queued holiday push. It is processed independently of the daily activity window.
+ if(readPushKeys(env)){
+  const [announcement]=await db.query(`UPDATE community.dragon_push_announcements
+   SET claimed_at=now()
+   WHERE id='navidad-2026' AND sent_at IS NULL
+    AND (claimed_at IS NULL OR claimed_at<now()-interval '20 minutes')
+   RETURNING id,title,body`)
+  if(announcement){
+   const delivery=await push(env,db,'news',[],{title:announcement.title,body:announcement.body})
+   await db.query("UPDATE community.dragon_push_announcements SET sent_at=now(),delivery=$2::jsonb WHERE id=$1",[announcement.id,JSON.stringify(delivery)])
+   console.log('dragon holiday announcement processed',JSON.stringify({id:announcement.id,registered:delivery.registered,attempted:delivery.attempted,accepted:delivery.accepted,skipped:delivery.skipped,failed:delivery.failed}))
+  }
+ }
  // Como máximo un aviso de actividad por jugador y día, solo con consentimiento explícito.
  const hour=new Date().getUTCHours()
  if(hour<18||hour>=21||!readPushKeys(env))return

@@ -114,7 +114,7 @@ async function alertPlayers(env,db,result,mid){
  }catch(e){console.warn('dragon push match lookup failed',e?.name||'Error')}
  const rival=uid=>match?(String(uid)===match.a?match.name_b:match.name_a):'Otro jugador'
  const name=uid=>String(rival(uid)).replace(/[\r\n]/g,' ').slice(0,60)
- if(result.notify)await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ Nuevo desafío',body:name(result.notify)+' te ha retado. Tienes 1 hora para responder.'})
+ if(result.notify)await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ Nuevo desafío',body:name(result.notify)+' te ha retado. El retador responde primero; te avisaremos cuando sea tu turno.'})
  if(result.turn)await push(env,db,'turn',[result.turn],{mid,title:'⚔️ Tu turno en el duelo',body:'Tu rival ha respondido. Tienes 1 hora para responder tu turno.'})
  if(result.remind)await push(env,db,'reminder',[result.remind],{mid,title:'⏳ Tu turno está por terminar',body:'Tu turno contra '+name(result.remind)+' caduca en menos de 15 minutos. ¡Responde ahora!'})
  if(result.done)for(const uid of result.done){

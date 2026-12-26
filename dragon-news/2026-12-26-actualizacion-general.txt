@@ -1,0 +1,16 @@
+¡NERIUM se ha actualizado! · 26 de diciembre
+
+DUelos por turnos, al estilo Preguntados
+Empieza el jugador retado y después los jugadores alternan una respuesta cada uno. Cada turno dispone de una hora completa desde que se habilita. Al responder, el turno pasa al rival y el plazo se reinicia. Solo puede contestar quien tiene el turno activo. Hay notificación al recibir el turno y recordatorio cuando quedan 15 minutos.
+
+DESEMPATE POR ACIERTOS
+Gana quien consiga más respuestas correctas, sin que el tiempo influya. Si hay empate tras las cinco rondas, se juegan tres rondas extra. Si continúa el empate, cada jugador tira un dado de seis caras; el número mayor gana. Si coinciden, se repite la tirada. El resultado se decide y guarda en el servidor y se muestra con una animación de rodillos numéricos.
+
+TARJETAS DE DUELO
+La franja rojiza muestra TU TURNO o ESPERANDO AL RIVAL, con el número de ronda y el plazo. Después de guardar una respuesta puedes salir con la X. Los duelos terminados se pueden quitar de tu lista con la papelera, sin borrar el historial ni la vista del rival.
+
+MEMORIA DE CRISTALES Y CAZA DE RUNAS
+Los destellos de selección duran 400 ms, las opciones permanecen siempre en su sitio y las selecciones múltiples se envían automáticamente al completar la respuesta.
+
+MEJORAS VISUALES
+Icono y logotipo del Dragón con esquinas redondeadas, favicons renovados e indicador del estado de tus duelos en rojo cuando están activos y en gris cuando están bloqueados.

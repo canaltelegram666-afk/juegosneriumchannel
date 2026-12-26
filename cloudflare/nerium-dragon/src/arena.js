@@ -93,7 +93,7 @@ export async function publish(request,env,db,ctx){
  if(!env.DRAGON_ACHIEVEMENT_SECRET||request.headers.get('authorization')!=='Bearer '+env.DRAGON_ACHIEVEMENT_SECRET)return new Response('Forbidden',{status:403})
  const {id,body,test}=await request.json()
  if(!/^staff-\d+$/.test(id)||typeof body!=='string'||!body.trim()||body.length>900)return new Response('Invalid',{status:400})
- // Updates are shown in-app on next entry; never send a push or retain an old announcement.
+ // Keep the in-app announcement and send a push to registered devices that have not disabled updates.
  if(test===true)return Response.json({ok:true,published:false,test:true,inApp:true,push:null})
  const added=await db.query(`WITH removed AS (
   DELETE FROM community.dragon_news WHERE id<>$1
@@ -102,7 +102,8 @@ export async function publish(request,env,db,ctx){
   ON CONFLICT(id) DO UPDATE SET body=EXCLUDED.body,published=now()
   RETURNING id
  ) SELECT id FROM published`,[id,body])
- return Response.json({ok:true,published:added.length>0,duplicate:false,inApp:true,push:null})
+ if(added.length>0)ctx.waitUntil(push(env,db,'news',[],{title:'📢 Nueva actualización de NERIUM',body:'Hay una nueva actualización. Entra en NERIUM y pulsa «Ir a ver» para consultar los cambios.'}))
+ return Response.json({ok:true,published:added.length>0,duplicate:false,inApp:true,push:added.length>0?'queued':null})
 }
 
 async function alertPlayers(env,db,result,mid){

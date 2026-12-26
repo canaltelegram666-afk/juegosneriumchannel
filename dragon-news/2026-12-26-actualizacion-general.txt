@@ -1,16 +1,7 @@
-¡NERIUM se ha actualizado! · 26 de diciembre
+¡NERIUM DRAGÓN · Actualización general · 26 de diciembre!
 
-DUELOS POR TURNOS, al estilo Preguntados
-Empieza el jugador retador, que consume su oportunidad y responde primero. Después responde el retado y, a partir de ahí, se alterna una respuesta cada uno. Cada turno dispone de una hora completa desde que se habilita. Al responder, el turno pasa al rival y el plazo se reinicia. Solo puede contestar quien tiene el turno activo. Hay notificación al recibir el turno y recordatorio cuando quedan 15 minutos.
+⚔️ Duelos por turnos: quien reta gasta una de sus cinco oportunidades diarias y responde primero. Después responde el retado; los turnos alternan. Solo contesta quien tiene el turno activo. Cada turno dura una hora desde que se habilita y, al responder, la hora se reinicia para el rival.
 
-DESEMPATE POR ACIERTOS
-Gana quien consiga más respuestas correctas, sin que el tiempo influya. Si hay empate tras las cinco rondas, se juegan tres rondas extra. Si continúa el empate, cada jugador tira un dado de seis caras; el número mayor gana. Si coinciden, se repite la tirada. El resultado se decide y guarda en el servidor y se muestra con una animación de rodillos numéricos.
+🏆 Gana quien consiga más aciertos, nunca por rapidez: cinco rondas iniciales, tres extra si hay empate y, si continúa, dados de seis caras hasta decidir ganador. Victoria: +85 XP y el 2 % de los XP actuales del perdedor. Derrota: hasta −15 XP, sin bajar de cero.
 
-TARJETAS DE DUELO
-La franja rojiza muestra TU TURNO o ESPERANDO AL RIVAL, con el número de ronda y el plazo. Después de guardar una respuesta puedes salir con la X. Los duelos terminados se pueden quitar de tu lista con la papelera, sin borrar el historial ni la vista del rival.
-
-MEMORIA DE CRISTALES Y CAZA DE RUNAS
-Los destellos de selección duran 400 ms, las opciones permanecen siempre en su sitio y las selecciones múltiples se envían automáticamente al completar la respuesta.
-
-MEJORAS VISUALES
-Icono y logotipo del Dragón con esquinas redondeadas, favicons renovados e indicador del estado de tus duelos en rojo cuando están activos y en gris cuando están bloqueados.
+🔔 Avisos de retos, turnos y resultados, con recordatorio 15 minutos antes. Configura tus notificaciones desde la campana; el recordatorio diario es opcional.

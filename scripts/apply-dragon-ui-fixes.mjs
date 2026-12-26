@@ -84,13 +84,13 @@ const releaseReplace = (before, after, label) => {
   i = i.replace(before, after);
 };
 releaseReplace(
-  "const tourVersion='2026-12-24'",
   "const tourVersion='2026-12-25'",
+  "const tourVersion='2026-12-26'",
   "versión del aviso de entrada"
 );
 releaseReplace(
   "const tour=[\n",
-  "const tour=[\n ['¡Nueva actualización del Dragón!','Hemos mejorado los duelos y las pruebas de Memoria y Runas. Pulsa «Ver actualización» para consultar todos los cambios.'],\n",
+  "const tour=[\n ['¡NERIUM se ha actualizado!','Hemos renovado los duelos, el desempate y varias funciones visuales. Pulsa «Ver actualización» para descubrir todas las novedades de hoy.'],\n",
   "aviso inicial de actualización"
 );
 releaseReplace(
@@ -110,7 +110,7 @@ releaseReplace(
 );
 releaseReplace(
   "<article><h2>Una nueva forma de competir</h2><p>Desde el 24 de diciembre a las 00:00 UTC, cada duelo incluye cinco rondas al azar. Las modalidades pueden repetirse. A igualdad de aciertos, gana el menor tiempo activo. Si también coincide el tiempo, ambos recibís 0 XP.</p></article>",
-  "<article><h2>Duelos más justos · 25 de diciembre</h2><p>Gana quien consiga más aciertos, sin importar el tiempo de respuesta. Si hay empate, se juegan tres rondas extra. Si seguís empatados, el duelo termina en empate y nadie gana ni pierde XP.</p></article>",
+  "<article><h2>Actualización general · 26 de diciembre</h2><p><strong>Duelos por turnos, al estilo Preguntados:</strong> empieza el jugador retado y después vais alternando una respuesta cada uno. Cada turno dispone de una hora completa desde que se habilita; al responder, el reloj pasa al rival y se reinicia. Solo puede contestar quien tiene el turno activo. Hay aviso al recibir el turno y recordatorio cuando quedan 15 minutos.</p><p><strong>Desempate por aciertos:</strong> gana quien consiga más respuestas correctas, sin que el tiempo influya. Si hay empate tras las cinco rondas, se juegan tres rondas extra. Si continúa el empate, cada jugador tira un dado de seis caras; el número mayor gana y, si coinciden, se repite la tirada. El resultado se decide y guarda en el servidor, y se muestra con una animación de rodillos numéricos.</p><p><strong>Tarjetas de duelo más claras:</strong> una franja rojiza muestra «TU TURNO» o «ESPERANDO AL RIVAL», con el número de ronda y el plazo. Después de guardar una respuesta puedes salir con la X. Los duelos terminados se pueden quitar de tu lista con la papelera, sin borrar el historial ni la vista del rival.</p><p><strong>Memoria de Cristales y Caza de Runas:</strong> los destellos de selección duran 400 ms, las opciones permanecen siempre en su sitio y las selecciones múltiples se envían automáticamente al completar la respuesta.</p><p><strong>Mejoras visuales:</strong> icono y logotipo del Dragón con esquinas redondeadas, favicons renovados e indicador del estado de tus duelos en rojo cuando están activos y en gris cuando están bloqueados.</p></article><article><h2>Cómo se juega el desempate</h2><p>Primero se comparan los aciertos de las tres rondas extra. Si seguís igualados, aparece la tirada final animada: un dado para ti y otro para tu rival. El número más alto decide la victoria; si sale el mismo número, se vuelve a tirar. El tiempo de respuesta nunca desempata.</p></article>",
   "resumen estático de Actualizaciones"
 );
 writeFileSync(inbox, i);

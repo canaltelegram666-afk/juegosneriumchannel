@@ -259,6 +259,30 @@ async function game(request,env,ctx){
   const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,"dragon"),u=auth?.user,isAccount=auth?.account===true;
   if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
+  if(b.action==="inbox"){
+   const data=await arena(env,sql(env),id,b,ctx);
+   if(!data?.ok)return json(data||{ok:false,error:"inbox_unavailable"},503);
+   const rewards=await sql(env).query("SELECT item_key,kind,title,body,reward_xp,created_at,read_at,claimed_at,metadata FROM community.dragon_inbox_items WHERE game_user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50",[id]);
+   return json({...data,rewards});
+  }
+  if(b.action==="claimInboxReward"){
+   const itemKey=String(b.itemKey||"").trim();
+   if(!/^[A-Za-z0-9._:-]{1,100}$/.test(itemKey))return json({ok:false,error:"invalid_inbox_item"},400);
+   await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+   const claimed=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND reward_xp>0 AND claimed_at IS NULL RETURNING reward_xp), updated AS (UPDATE community.dragon_game_states s SET state=jsonb_set(COALESCE(s.state,'{}'::jsonb),'{points}',to_jsonb(COALESCE((s.state->>'points')::bigint,0)+c.reward_xp),true),updated_at=now() FROM claimed c WHERE s.game_user_id=$1 RETURNING (s.state->>'points')::bigint AS points) SELECT c.reward_xp,u.points FROM claimed c CROSS JOIN updated u",[id,itemKey]);
+   if(claimed.length)return json({ok:true,claimed:true,rewardXp:Number(claimed[0].reward_xp)||0,points:Number(claimed[0].points)||0});
+   const rows=await sql(env).query("SELECT i.reward_xp,i.claimed_at,i.read_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_inbox_items i LEFT JOIN community.dragon_game_states s ON s.game_user_id=i.game_user_id WHERE i.game_user_id=$1 AND i.item_key=$2 LIMIT 1",[id,itemKey]);
+   const item=rows[0];if(!item)return json({ok:false,error:"inbox_item_not_found"},404);
+   if(item.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true,rewardXp:Number(item.reward_xp)||0,points:Number(item.points)||0});
+   return json({ok:false,error:"reward_not_claimable"},409);
+  }
+  if(b.action==="readInboxItem"){
+   const itemKey=String(b.itemKey||"").trim();
+   if(!/^[A-Za-z0-9._:-]{1,100}$/.test(itemKey))return json({ok:false,error:"invalid_inbox_item"},400);
+   const rows=await sql(env).query("UPDATE community.dragon_inbox_items SET read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 RETURNING read_at",[id,itemKey]);
+   if(!rows.length)return json({ok:false,error:"inbox_item_not_found"},404);
+   return json({ok:true,readAt:rows[0].read_at});
+  }
   if(b.action==="christmasGift"){
    await sql(env).query("INSERT INTO community.dragon_gifts(gift_key,game_user_id,xp) SELECT 'navidad-2026',game_user_id,1000 FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(gift_key,game_user_id) DO NOTHING",[id]);
    const rows=await sql(env).query("SELECT g.xp,g.claimed_at,g.seen_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_gifts g LEFT JOIN community.dragon_game_states s USING(game_user_id) WHERE g.gift_key='navidad-2026' AND g.game_user_id=$1 LIMIT 1",[id]);
@@ -277,7 +301,7 @@ async function game(request,env,ctx){
    const rows=await sql(env).query("UPDATE community.dragon_gifts SET seen_at=COALESCE(seen_at,now()) WHERE gift_key='navidad-2026' AND game_user_id=$1 AND claimed_at IS NOT NULL RETURNING game_user_id",[id]);
    return json({ok:true,seen:rows.length>0});
   }
-  if(['inbox','device','start','answer','resume','network'].includes(b.action))return json(await arena(env,sql(env),id,b,ctx));
+  if(['device','start','answer','resume','network'].includes(b.action))return json(await arena(env,sql(env),id,b,ctx));
   if(b.action==="duel_history"){
    const weekStartUtc=utcWeekStartKey();
    const duels=await sql(env).query(
@@ -483,7 +507,8 @@ export default {async fetch(request,env,ctx){
    await sql(env).query("SELECT 1 FROM community.dragon_duel_history LIMIT 0");
    await sql(env).query("SELECT mid FROM community.dragon_matches LIMIT 0");
    await sql(env).query("SELECT gift_key FROM community.dragon_gifts LIMIT 0");
-   return json({arenaReady:!!env.DRAGON_PUSH_KEYS,arenaLive:new Date().toISOString().slice(0,10)>="2026-12-24",ok:true,service:"NERIUM DRAGON",configured:true,ready:true,database:true,accountSchema:true,duelHistory:true});
+   await sql(env).query("SELECT item_key FROM community.dragon_inbox_items LIMIT 0");
+   return json({arenaReady:!!env.DRAGON_PUSH_KEYS,arenaLive:new Date().toISOString().slice(0,10)>="2026-12-24",ok:true,service:"NERIUM DRAGON",configured:true,ready:true,database:true,accountSchema:true,duelHistory:true,rewardInbox:true});
   }catch(error){
    console.error("[NERIUM HEALTH] database schema check failed",error?.message||"service error");
    return json({ok:false,service:"NERIUM DRAGON",configured:true,ready:false,database:false,accountSchema:false},503);

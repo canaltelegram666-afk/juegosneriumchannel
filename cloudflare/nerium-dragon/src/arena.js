@@ -69,7 +69,7 @@ export function generate(count=8,preset=null){
   round.modeLabel=mode.label
   round.timeLimitSeconds=mode.timeLimitSeconds
   if(i===0&&!preset)round.prompt=mode.label.toUpperCase()+(mode.timeLimitSeconds?' · '+mode.timeLimitSeconds+' SEGUNDOS POR PREGUNTA':'')+'\n'+round.prompt
-  else if(mode.timeLimitSeconds)round.prompt='TIEMPO LÍMITE: '+mode.timeLimitSeconds+' SEGUNDOS\\n'+round.prompt
+  else if(mode.timeLimitSeconds)round.prompt='TIEMPO LÍMITE: '+mode.timeLimitSeconds+' SEGUNDOS\n'+round.prompt
   rounds.push(round)
  }
  return rounds

@@ -12,7 +12,6 @@ on:
     paths:
       - "cloudflare/**"
       - "scripts/extract-dragon-gameboost.mjs"
-      - "scripts/inspect-dragon-duel-ui.mjs"
       - "migration-source/**"
       - ".github/workflows/cloudflare-workers.yml"
   workflow_dispatch:

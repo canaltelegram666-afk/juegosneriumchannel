@@ -7,9 +7,12 @@ function neonSqlUrl(connectionString){
  return "https://api."+u.hostname.slice(u.hostname.indexOf(".")+1)+"/sql";
 }
 function sql(env){
- if(!env.DATABASE_URL)throw new Error("DATABASE_URL is not configured");
  return {query:async(query,params=[])=>{
-  const response=await fetch(neonSqlUrl(env.DATABASE_URL),{method:"POST",headers:{"content-type":"application/json","accept":"application/json","Neon-Connection-String":env.DATABASE_URL},body:JSON.stringify({query,params})});
+  const usesDragon= /\\bcommunity\\.(?:dragon_[a-z0-9_]+|record_dragon_duel)\\b/i.test(query);
+  const connectionString=usesDragon?env.DRAGON_DATABASE_URL:env.DATABASE_URL;
+  if(!connectionString)throw new Error(usesDragon?"DRAGON_DATABASE_URL is not configured":"DATABASE_URL is not configured");
+  const routedQuery=usesDragon?query.replace(/\\bcommunity\\.(?=(?:dragon_[a-z0-9_]+|record_dragon_duel)\\b)/gi,"dragon."):query;
+  const response=await fetch(neonSqlUrl(connectionString),{method:"POST",headers:{"content-type":"application/json","accept":"application/json","Neon-Connection-String":connectionString},body:JSON.stringify({query:routedQuery,params})});
   const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw new Error("Invalid database response")}
   if(!response.ok||(data?.message&&!Array.isArray(data?.rows)))throw new Error("Database request failed");
   return Array.isArray(data)?data:(Array.isArray(data?.rows)?data.rows:[]);
@@ -523,7 +526,7 @@ export default {async fetch(request,env,ctx){
  const p=new URL(request.url).pathname;
  if(p==='/api/internal/news'&&request.method==='POST')return publish(request,env,sql(env),ctx);
  if(p==="/health"){
-  const configured=Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET);
+  const configured=Boolean(env.DATABASE_URL&&env.DRAGON_DATABASE_URL&&env.ACCOUNT_SESSION_SECRET);
   if(!configured)return json({ok:false,service:"NERIUM DRAGON",configured:false,ready:false,database:false,accountSchema:false},503);
   try{
    await sql(env).query("SELECT 1 FROM community.dragon_accounts LIMIT 0");

@@ -12,13 +12,16 @@ const read=(k:string)=>{try{return localStorage.getItem(k)||''}catch{return ''}}
 const save=(k:string,v:string)=>{try{localStorage.setItem(k,v)}catch{}}
 const expiry=(v:string)=>new Date(v).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
 const timeLabel=(ms:number)=>ms?(ms/1000).toFixed(3).replace('.',',')+' s':'Sin respuestas'
-const tourVersion='2026-12-25'
+const modeNames:Record<string,string>={classic:'Duelo clásico',random:'Duelo aleatorio',thematic:'Duelo temático',timed:'Duelo contrarreloj',survival:'Duelo supervivencia'};
+const modeName=(mode:string)=>modeNames[mode]||'Modalidad por asignar';
+const tourVersion='2026-12-27';
 const tour=[
- ['¡Nueva actualización del Dragón!','Hemos mejorado los duelos y las pruebas de Memoria y Runas. Pulsa «Ver actualización» para consultar todos los cambios.'],
- ['Duelos a tu ritmo','Desde el reinicio del 24 de diciembre, ambos podéis jugar en cuanto se envía el desafío. Tenéis hasta 12 horas o hasta el próximo reinicio, lo que ocurra antes. Puedes pausar y continuar desde la campana, en Duelos.'],
- ['Cinco rondas al azar','El duelo comienza con cinco rondas compartidas. Pueden salir preguntas, Memoria de Cristales, Caza de Runas o Cocina. Si hay empate en aciertos, se juegan tres rondas extra de desempate.'],
- ['¿Quién gana el duelo?','Gana quien consiga más aciertos. Si igualáis, jugáis tres rondas extra de desempate. Si seguís empatados, el duelo termina en empate y nadie gana ni pierde XP. El tiempo de respuesta no influye.'],
- ['Activa las notificaciones','Recibe avisos de nuevos desafíos, recordatorios, resultados y actualizaciones. También puedes activar un recordatorio diario si llevas un día sin entrar. Elige qué quieres recibir y en qué horario. Si estás ocupado, puedes dejar de recibir desafíos desde tu perfil.']]
+ ['¡Nueva actualización de los duelos!','Ahora todos los enfrentamientos usan preguntas de cuatro opciones, con cinco modalidades que el servidor asigna al azar.'],
+ ['Cinco modalidades','Clásico: categorías variadas. Aleatorio: cinco categorías sorpresa. Temático: todas las preguntas de una categoría. Contrarreloj: 25 segundos por pregunta. Supervivencia: cinco categorías distintas, preguntas fáciles y 25 segundos por pregunta.'],
+ ['La modalidad se asigna automáticamente','Al iniciar el duelo, el servidor elige una de las cinco modalidades con la misma probabilidad. Ningún participante puede escogerla ni cambiarla. La modalidad se muestra al comenzar el enfrentamiento.'],
+ ['Cinco preguntas y un ganador','Cada respuesta correcta suma un acierto. Nadie queda eliminado antes del final. Gana quien consiga más aciertos; si hay empate, ambos jugadores participan en un tragamonedas del 1 al 9. Si sale el mismo número, el servidor repite la tirada.'],
+ ['Recompensas y notificaciones','Se mantienen las recompensas: +85 XP y el 2 % de los puntos del rival para el ganador; el perdedor puede perder hasta 15 XP. Recibe avisos de nuevos desafíos, turnos y resultados.']
+]
 const types={news:'Actualizaciones',challenge:'Retos recibidos',result:'Resultados',reminder:'Recordatorio una hora antes',daily:'Recordatorio diario',streak:'Racha en peligro',reward:'Recompensa diaria'}
 async function prepareSubscription(reg:ServiceWorkerRegistration,serverKey:string,config:any){
  let sub=await reg.pushManager.getSubscription()
@@ -83,15 +86,16 @@ function Device({serverKey,player}:{serverKey:string,player:string}){
  {active&&<button disabled={busy} onClick={()=>update(true)}>Desactivar avisos en este dispositivo</button>}</>
 }
 function Round({round,busy,submit}:{round:any,busy:boolean,submit:(v:any[],ms:number,roundId:string)=>void}){
- const idx=round.idx
- const q=round.task||{kind:'wait',title:'Esperando al rival',prompt:'La ronda se sincronizará cuando ambos jugadores estén listos.',options:[],solution:[]}
+ const idx=Number(round.idx)||0
+ const q=round.task||{kind:'wait',title:'Esperando al rival',prompt:'La ronda se sincronizará cuando ambos jugadores estén listos.',options:[]}
  const prep=useReady(round.mid+(round.roundId||idx))
- const memory=q.kind==='memory',run=q.kind==='runes',food=q.kind==='food'
- const [lit,light]=useState(-1),[watch,setWatch]=useState(memory),[flash,flashAt]=useState(-1)
+ const timeLimit=Number(q.timeLimitMs)||0
+ const [remaining,setRemaining]=useState(Math.ceil(timeLimit/1000))
  const draft='arena.'+round.mid+'.'+(round.roundId||round.idx)+'.'+round.idx+'.'+round.mine
  const clock=draft+'.ms'
  const elapsed=useRef(Number(read(clock))||0)
  const since=useRef<number|null>(null)
+ const sent=useRef(false)
  function stop(){
   if(since.current!==null){
    elapsed.current+=performance.now()-since.current
@@ -101,7 +105,7 @@ function Round({round,busy,submit}:{round:any,busy:boolean,submit:(v:any[],ms:nu
   return Math.max(1,Math.round(elapsed.current))
  }
  useEffect(()=>{
-  if(prep||watch||busy)return
+  if(prep||busy||sent.current)return
   function sync(){
    if(document.hidden)stop()
    else if(since.current===null)since.current=performance.now()
@@ -116,46 +120,75 @@ function Round({round,busy,submit}:{round:any,busy:boolean,submit:(v:any[],ms:nu
    window.removeEventListener('pagehide',stop)
    window.removeEventListener('pageshow',sync)
   }
- },[prep,watch,busy])
- const [picks,update]=useState<number[]>(()=>{try{return JSON.parse(sessionStorage.getItem(draft)||'[]')}catch{return []}})
- function set(a:number[]){update(a);try{sessionStorage.setItem(draft,JSON.stringify(a))}catch{}}
- useEffect(()=>{
-  if(!memory||prep)return
-  const ids:number[]=[]
-  q.sequence.forEach((v:number,i:number)=>{
-   ids.push(window.setTimeout(()=>{light(v);soundEngine.playTone(MEMORY_CRYSTALS[v].noteHz,.25)},i*850))
-   ids.push(window.setTimeout(()=>light(-1),i*850+600))
-  })
-  ids.push(window.setTimeout(()=>setWatch(false),q.sequence.length*850))
-  return ()=>ids.forEach(clearTimeout)
- },[prep])
- const need=memory?q.sequence.length:run||food&&q.options.length===9?3:1
- const rune=(id:number)=><img src={root+'iconos/runas/'+id+'.svg'} alt={'Runa '+(id+1)}/>
- function choose(i:number){
-  if(memory){flashAt(i);window.setTimeout(()=>flashAt(v=>v===i?-1:v),220)}
-  if(need===1){
-   const answer=[i]
-   set(answer)
-   submit(answer,stop(),round.roundId)
-   return
-  }
-  if(!memory&&picks.includes(i))return set(picks.filter(x=>x!==i))
-  if(picks.length<need)set([...picks,i])
+ },[prep,busy])
+ function send(answer:any[]){
+  if(sent.current||busy||prep)return
+  sent.current=true
+  submit(answer,stop(),round.roundId)
  }
- if(round.wait||!round.task)return <><small>Duelo · sincronización</small><h2>Esperando al rival</h2><p>Tu respuesta está guardada. La siguiente ronda se abrirá cuando el otro jugador termine y pase la comprobación de conexión.</p><p>No se consumen puntos ni tiempo mientras esperas.</p></>;
- return <><small>{idx<5?'Ronda '+(idx+1)+' de 5':'Desempate · Ronda '+(idx-4)+' de 3'} · Hasta el {expiry(round.expires)} · hora local</small><h2>{q.title}</h2><p>{q.prompt}</p>
- {run&&<div className="model">{rune(q.target)}</div>}
- <Ready seconds={prep}/>
- {memory&&!prep&&<p>{watch?'Observa los cristales…':'Repite la secuencia · '+picks.length+'/'+need}</p>}
- <div className={'tiles '+(q.options.length===9?'nine':'')}>
- {q.options.map((v:any,i:number)=><button key={i} aria-pressed={memory||run?false:picks.includes(i)} hidden={run&&picks.includes(i)||memory&&flash===i} disabled={busy||!!prep||watch} style={lit===i?{background:MEMORY_CRYSTALS[i].hex,boxShadow:'0 0 18px '+MEMORY_CRYSTALS[i].hex,opacity:1}:undefined} onClick={()=>choose(i)}>
- {run?rune(v):memory?<><img src={root+'iconos/cristales/'+MEMORY_CRYSTALS[v].id+'.svg'} alt=""/>{MEMORY_CRYSTALS[v].name}</>:food?<><img src={icon(v)} alt=""/>{q.names[i]}</>:v}</button>)}
- </div>
- {memory&&<button disabled={!picks.length||busy} onClick={()=>set(picks.slice(0,-1))}>Deshacer</button>}
-   {need===1&&busy&&<p role="status">Guardando respuesta…</p>}
-  {need>1&&(<button className="hot" disabled={!!prep||busy||watch||picks.length!==need} onClick={()=>{
- const values=picks.map(i=>q.options[i]);submit(food?values.sort((a,b)=>a-b):values,stop(),round.roundId)
- }}>{busy?'Guardando…':idx<4?'Confirmar respuesta':'Terminar mis rondas'} · {picks.length}/{need}</button>)}</>
+ useEffect(()=>{
+  if(!timeLimit||prep||busy||sent.current)return
+  const update=()=>{
+   const running=elapsed.current+(since.current===null?0:performance.now()-since.current)
+   const left=Math.max(0,timeLimit-running)
+   setRemaining(Math.ceil(left/1000))
+   if(left<=0&&!sent.current)send([])
+  }
+  update()
+  const timer=window.setInterval(update,100)
+  return ()=>window.clearInterval(timer)
+ },[timeLimit,prep,busy,round.roundId])
+ function choose(i:number){send([i])}
+ if(round.wait||!round.task)return <><small>Duelo · sincronización</small><h2>Esperando al rival</h2><p>Tu respuesta está guardada. La siguiente pregunta se abrirá cuando el otro jugador termine y el servidor confirme el turno.</p><p>No se consumen puntos ni tiempo mientras esperas.</p></>;
+ const mode=String(q.mode||round.mode||'')
+ const title=modeName(mode)
+ const level=q.level===1?'Nivel I · Fácil':'Nivel II · Intermedio'
+ const timed=timeLimit>0
+ return <>
+  <small>Pregunta {Math.min(idx+1,5)} de 5 · Hasta el {expiry(round.expires)} · hora local</small>
+  {mode&&<article className="border border-amber-500/40 bg-amber-950/30 text-center">
+   {idx===0?<><b className="block text-amber-300">⚔️ ¡NUEVO DUELO INICIADO!</b><strong className="mt-1 block">MODALIDAD ASIGNADA: {title.toUpperCase()}</strong></>:<strong>Modalidad: {title}</strong>}
+  </article>}
+  <Ready seconds={prep}/>
+  {timed&&<div className="my-3 rounded-xl border border-red-500/40 bg-red-950/30 p-3" role="timer" aria-live="off">
+   <div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold text-red-100">Tiempo restante</span><strong className="font-mono-num text-xl text-amber-200">{remaining} s</strong></div>
+   <div className="mt-2 h-2 overflow-hidden rounded-full bg-black/50"><div className="h-full rounded-full bg-red-500 transition-[width] duration-100" style={{width:Math.max(0,Math.min(100,(remaining/(timeLimit/1000))*100))+'%'}}/></div>
+  </div>}
+  <h2>{q.title}</h2><p>{q.prompt}</p>
+  <small>{level} · Una respuesta correcta suma un acierto.</small>
+  <div className="tiles">
+   {(q.options||[]).map((value:any,i:number)=><button key={i} disabled={busy||prep>0||sent.current} onClick={()=>choose(i)} className="flex items-center gap-2 text-left">
+    <b className="shrink-0 text-amber-300">{String.fromCharCode(65+i)}.</b><span>{value}</span>
+   </button>)}
+  </div>
+  {busy&&<p role="status">Guardando respuesta…</p>}
+  {timed&&remaining===0&&busy&&<p role="status">Tiempo agotado. La respuesta cuenta como fallo.</p>}
+ </>
+}
+function SlotReveal({mine,rival}:{mine:number,rival:number}){
+ const [left,setLeft]=useState(1),[right,setRight]=useState(1),[rolling,setRolling]=useState(true)
+ useEffect(()=>{
+  let spins=0
+  const timer=window.setInterval(()=>{
+   spins+=1
+   setLeft(1+Math.floor(Math.random()*9))
+   setRight(1+Math.floor(Math.random()*9))
+   if(spins>=16){
+    window.clearInterval(timer)
+    setLeft(mine);setRight(rival);setRolling(false)
+   }
+  },85)
+  return ()=>window.clearInterval(timer)
+ },[mine,rival])
+ return <article className="border border-amber-500/40 bg-amber-950/25 text-center">
+  <b className="text-amber-300">🎰 DESEMPATE · TRAGAMONEDAS 1–9</b>
+  <div className="my-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+   <div><small>Tu número</small><div className="rounded-xl border border-amber-400/50 bg-black/40 py-3 font-mono-num text-4xl font-black text-amber-200">{left}</div></div>
+   <b className="text-lg text-amber-100">VS.</b>
+   <div><small>Rival</small><div className="rounded-xl border border-amber-400/50 bg-black/40 py-3 font-mono-num text-4xl font-black text-amber-200">{right}</div></div>
+  </div>
+  <p className="text-sm">{rolling?'Girando…':mine>rival?'Tu número es más alto. ¡Has ganado!':'El número del rival es más alto.'}</p>
+ </article>
 }
 type Props={player:string,day:string,tutorial:boolean,rival:any,clear:()=>void,onStats:(stats:any,used:number)=>void}
 export function Inbox({player,day,tutorial,rival,clear,onStats}:Props){
@@ -185,7 +218,7 @@ export function Inbox({player,day,tutorial,rival,clear,onStats}:Props){
    if(deep.current){
     const m=data.matches?.find((x:any)=>x.mid===deep.current)
     deep.current=''
-    if(m&&!m.finished&&m.step<8&&Date.parse(m.expires)>Date.now())void request('resume',{mid:m.mid})
+    if(m&&!m.finished&&m.step<5&&Date.parse(m.expires)>Date.now())void request('resume',{mid:m.mid})
    }
    if(data.live&&data.stats)onStats(data.stats,Number(data.used))
   }catch{fail('No se pudieron cargar los avisos. Pulsa actualizar.')}
@@ -215,7 +248,7 @@ export function Inbox({player,day,tutorial,rival,clear,onStats}:Props){
   wait(true);fail('')
   try{
    const data=await playRequest(action,payload)
-   if(action==='answer'){try{const draft='arena.'+payload.mid+'.'+payload.idx+'.'+round.mine;localStorage.removeItem(draft+'.ms');sessionStorage.removeItem(draft)}catch{}}
+   if(action==='answer'){try{const draft='arena.'+payload.mid+'.'+(payload.roundId||payload.idx)+'.'+payload.idx+'.'+round.mine;localStorage.removeItem(draft+'.ms');sessionStorage.removeItem(draft)}catch{}}
    if(data.wait){play(data);show('round')}
    else if(data.task){play(data);show('round');if(action==='start')void refresh()}
    else{play(null);show('duels');clear();await refresh()}
@@ -251,102 +284,6 @@ export function Inbox({player,day,tutorial,rival,clear,onStats}:Props){
  return ()=>{active=false;window.clearTimeout(timer)}
 },[panel,round?.wait,round?.mid])
 useEffect(()=>{
- if(panel!=='round'||!round?.wait||!round?.mid)return
- let active=true,timer=0
- const poll=async()=>{
-  try{
-   const data=await playRequest('resume',{mid:round.mid})
-   if(!active)return
-   if(data.task){play(data);return}
-   if(data.finished){play(null);show('duels');void refresh();return}
-   play(data)
-  }catch{}
-  if(active)timer=window.setTimeout(poll,900)
- }
- timer=window.setTimeout(poll,500)
- return ()=>{active=false;window.clearTimeout(timer)}
-},[panel,round?.wait,round?.mid])
-useEffect(()=>{
- if(panel!=='round'||!round?.wait||!round?.mid)return
- let active=true,timer=0
- const poll=async()=>{
-  try{
-   const data=await playRequest('resume',{mid:round.mid})
-   if(!active)return
-   if(data.task){play(data);return}
-   if(data.finished){play(null);show('duels');void refresh();return}
-   play(data)
-  }catch{}
-  if(active)timer=window.setTimeout(poll,900)
- }
- timer=window.setTimeout(poll,500)
- return ()=>{active=false;window.clearTimeout(timer)}
-},[panel,round?.wait,round?.mid])
-useEffect(()=>{
- if(panel!=='round'||!round?.wait||!round?.mid)return
- let active=true,timer=0
- const poll=async()=>{
-  try{
-   const data=await playRequest('resume',{mid:round.mid})
-   if(!active)return
-   if(data.task){play(data);return}
-   if(data.finished){play(null);show('duels');void refresh();return}
-   play(data)
-  }catch{}
-  if(active)timer=window.setTimeout(poll,900)
- }
- timer=window.setTimeout(poll,500)
- return ()=>{active=false;window.clearTimeout(timer)}
-},[panel,round?.wait,round?.mid])
-useEffect(()=>{
- if(panel!=='round'||!round?.wait||!round?.mid)return
- let active=true,timer=0
- const poll=async()=>{
-  try{
-   const data=await playRequest('resume',{mid:round.mid})
-   if(!active)return
-   if(data.task){play(data);return}
-   if(data.finished){play(null);show('duels');void refresh();return}
-   play(data)
-  }catch{}
-  if(active)timer=window.setTimeout(poll,900)
- }
- timer=window.setTimeout(poll,500)
- return ()=>{active=false;window.clearTimeout(timer)}
-},[panel,round?.wait,round?.mid])
-useEffect(()=>{
- if(panel!=='round'||!round?.wait||!round?.mid)return
- let active=true,timer=0
- const poll=async()=>{
-  try{
-   const data=await playRequest('resume',{mid:round.mid})
-   if(!active)return
-   if(data.task){play(data);return}
-   if(data.finished){play(null);show('duels');void refresh();return}
-   play(data)
-  }catch{}
-  if(active)timer=window.setTimeout(poll,900)
- }
- timer=window.setTimeout(poll,500)
- return ()=>{active=false;window.clearTimeout(timer)}
-},[panel,round?.wait,round?.mid])
-useEffect(()=>{
- if(panel!=='round'||!round?.wait||!round?.mid)return
- let active=true,timer=0
- const poll=async()=>{
-  try{
-   const data=await playRequest('resume',{mid:round.mid})
-   if(!active)return
-   if(data.task){play(data);return}
-   if(data.finished){play(null);show('duels');void refresh();return}
-   play(data)
-  }catch{}
-  if(active)timer=window.setTimeout(poll,900)
- }
- timer=window.setTimeout(poll,500)
- return ()=>{active=false;window.clearTimeout(timer)}
-},[panel,round?.wait,round?.mid])
-useEffect(()=>{
   if(panel!=='round'||!round?.expires)return
   const stop=window.setTimeout(()=>{show('duels');clear();play(null);void refresh()},Math.max(0,Date.parse(round.expires)-Date.now()))
   return ()=>clearTimeout(stop)
@@ -363,23 +300,28 @@ useEffect(()=>{
  {panel==='tour'&&<><h2>{tour[slide][0]}</h2><p>{tour[slide][1]}</p><button className="hot" onClick={()=>{save(prefix+'tour',tourVersion);show('news');fail('');void refresh()}}>Ver actualización</button>{slide<tour.length-1?<button onClick={()=>next(slide+1)}>Siguiente</button>:<><Device serverKey={box.key} player={player}/><button onClick={close}>Entrar al juego</button></>}</>}
  {panel==='prefs'&&<Device serverKey={box.key} player={player}/>}
  {panel==='news'&&<>{news.map(n=><article key={n.id}><small>{expiry(n.published)}</small><p>{n.body}</p></article>)}
- <article><h2>Duelos más justos · 25 de diciembre</h2><p>Gana quien consiga más aciertos, sin importar el tiempo de respuesta. Si hay empate, se juegan tres rondas extra. Si seguís empatados, el duelo termina en empate y nadie gana ni pierde XP.</p></article>
+ <article><h2>Nuevo sistema de duelos · 27 de diciembre</h2><p>Hay cinco modalidades de preguntas, asignadas al azar por el servidor: clásico, aleatorio, temático, contrarreloj y supervivencia. Cada duelo tiene cinco preguntas con cuatro opciones. Contrarreloj y supervivencia dan 25 segundos por pregunta. Si los aciertos terminan empatados, el servidor resuelve el desempate con un tragamonedas del 1 al 9. Las recompensas de XP se mantienen.</p></article>
  <button onClick={()=>{next(0);show('tour')}}>Repetir recorrido</button></>}
  {panel==='duels'&&<>{!matches.length&&<p>{box.live?'Aquí verás tus retos enviados, recibidos y terminados. Desafía a alguien desde la clasificación.':'Los nuevos duelos comienzan el 24 de diciembre a las 00:00 UTC.'}</p>}
  {matches.map(m=>{
  const done=!!m.finished,ready=!done&&m.step<5&&Date.parse(m.expires)>Date.now()
+ const outcome=Number(m.xp)>0?'Victoria':Number(m.xp)<0?'Derrota':'Empate'
  return <article key={m.mid}><small>{m.mine?m.sent?'Enviado':'En preparación':'Recibido'} · {expiry(m.updated)}</small>
  <h2>{m.name||m.username}</h2>
- {done?<><p>{m.xp>0?'Victoria':m.score===m.against&&m.ms===m.rival_ms?'Empate':'Derrota'} · {m.score} – {m.against} · {m.xp>0?'+':''}{m.xp} XP</p><p>Tiempo activo · Tú {timeLabel(m.ms)} · Rival {timeLabel(m.rival_ms)}</p><button onClick={()=>challenge({username:m.username,displayName:m.name})}>Revancha</button></>
- :<><p>{Date.parse(m.expires)<=Date.now()?'Plazo cerrado · calculando resultado':m.step===5?'Esperando al rival':m.step+' de 5 rondas'} · Hasta el {expiry(m.expires)}</p>
- {ready&&<button className="hot" disabled={busy} onClick={()=>request('resume',{mid:m.mid})}>{m.step?'Continuar duelo':m.mine?'Jugar mis rondas':'Responder desafío'}</button>}</>}
+ {done?<><p><b>{outcome}</b> · {m.score}–{m.against} aciertos · {Number(m.xp)>0?'+':''}{m.xp} XP</p>
+ <p>Modalidad: {modeName(String(m.mode||''))}</p>
+ {m.dice&&m.rival_dice&&<SlotReveal mine={Number(m.dice)} rival={Number(m.rival_dice)}/>}
+ <button onClick={()=>challenge({username:m.username,displayName:m.name})}>Revancha</button></>
+ :<><p>{Date.parse(m.expires)<=Date.now()?'Plazo cerrado · calculando resultado':m.step===5?'Esperando al rival':m.step+' de 5 preguntas'} · Hasta el {expiry(m.expires)}</p>
+ {m.mode&&<p>Modalidad asignada: {modeName(String(m.mode))}</p>}
+ {ready&&<button className="hot" disabled={busy} onClick={()=>request('resume',{mid:m.mid})}>{m.step?'Continuar duelo':m.mine?'Jugar mis preguntas':'Responder desafío'}</button>}</>}
  </article>})}</>}
  {panel==='start'&&target&&<><h2>Desafiar a {target.displayName}</h2>
  <small>Si empiezas ahora, el plazo termina el {expiry(new Date(Math.min(Date.now()+43200000,(Math.floor(Date.now()/86400000)+1)*86400000)).toISOString())} (hora local).</small>
- <p>Al empezar, ambos recibís las mismas cinco rondas al azar. Cada ronda tiene un 25 % de probabilidad de ser preguntas, memoria, runas o cocina. Cualquier modalidad puede repetirse las cinco veces.</p>
- <p>Compartís 12 horas desde el inicio, con el reinicio diario como límite. Gana quien más aciertos tenga cuando ambos terminéis o se agote el plazo.</p>
- <p>Si igualáis en aciertos, gana quien sume menos tiempo activo en sus respuestas. Pausar detiene tu tiempo, pero el plazo sigue corriendo. Sin respuestas no puedes ganar.</p>
- <article>Victoria · +85 XP y el 2 % de los puntos del rival al finalizar.<br/>Derrota · Hasta −15 XP.<br/>Mismos aciertos y tiempo · 0 XP para ambos.</article>
+ <p>El servidor asignará al azar una de cinco modalidades, todas con la misma probabilidad. No podrás escogerla ni cambiarla después de empezar.</p>
+ <article><b>🎯 Clásico</b> · Preguntas de categorías variadas.<br/><b>🎲 Aleatorio</b> · Cinco categorías sorpresa.<br/><b>📚 Temático</b> · Todas las preguntas de una misma categoría.<br/><b>⏳ Contrarreloj</b> · 25 segundos por pregunta.<br/><b>💀 Supervivencia</b> · Cinco categorías distintas, nivel fácil y 25 segundos por pregunta.</article>
+ <p>Cada duelo tiene cinco preguntas de cuatro opciones y una respuesta correcta. Cada acierto suma 1. Nadie queda eliminado antes del final y el tiempo no da puntos adicionales. Si empatáis en aciertos, el servidor lanza un tragamonedas del 1 al 9 para cada jugador y repite si coinciden.</p>
+ <article>Victoria · +85 XP y el 2 % de los puntos del rival.<br/>Derrota · Hasta −15 XP.<br/>El sistema de XP se mantiene.</article>
  <p>Empezar consume un desafío. Puedes cerrar y reanudarlo desde la campana. Responder a uno recibido es gratis.</p>
  <button className="hot" disabled={busy} onClick={()=>request('start',{rival:target.username,mid:target.mid})}>Empezar duelo</button></>}
  {panel==='round'&&round&&<Round key={round.mid+round.idx+(round.roundId||'')} round={round} busy={busy} submit={(answer,ms,roundId)=>request('answer',{mid:round.mid,idx:round.idx,answer,ms,roundId})}/>}

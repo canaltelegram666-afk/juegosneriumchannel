@@ -8,16 +8,16 @@
   "theme_color": "#110C0E",
   "icons": [
     {
-      "src": "dragon-app-icon.svg?v=8",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
+      "src": "logo-nacimiento.png?v=9",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "dragon-app-icon.svg?v=8",
+      "src": "logo-nacimiento.png?v=9",
       "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "maskable"
+      "type": "image/png",
+      "purpose": "any"
     }
   ],
   "description": "Cuida y acompaña la evolución de tu dragón."

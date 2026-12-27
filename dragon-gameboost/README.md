@@ -2,19 +2,13 @@
 
 Frontend independiente del juego Dragón, servido por Railway.
 
-## Estructura
+## Estructura activa
 
-- `src/`: aplicación React/Vite original y componentes editables.
-- `public/`: versión publicada y autónoma del juego, con sus imágenes, iconos, runas, cristales y notificaciones.
-- `server.js`: servidor HTTP que entrega `dist/`.
-- `build-static.js`: copia el paquete autónomo de `public/` a `dist/` sin depender de GitHub Pages.
+- `public/`: paquete autónomo publicado: aplicación, estilos, imágenes, iconos, runas, cristales y notificaciones.
+- `index.html`: carga exclusivamente el bundle autónomo versionado de `public/`.
+- `build-static.js`: copia el paquete autónomo de `public/` a `dist/`.
+- `server.js`: sirve únicamente `dist/`.
 
-## Desarrollo
+La compilación de producción usa `npm run build` y ejecuta `node build-static.js`. No hay una segunda aplicación React/Vite en paralelo.
 
-```bash
-npm install
-npm run lint
-npm run build
-```
-
-La API activa es `https://nerium-dragon.canaltelegram666.workers.dev`. No introducir secretos en el frontend.
+La API activa es `https://nerium-dragon.canaltelegram666.workers.dev`. No introducir secretos en el frontend. Los datos de jugadores permanecen en los servicios de backend.

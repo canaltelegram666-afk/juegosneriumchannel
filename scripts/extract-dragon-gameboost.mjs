@@ -18,3 +18,5 @@ if (!encoded || encoded.length % 4 !== 0) {
 writeFileSync(archive, brotliDecompressSync(Buffer.from(encoded, 'base64')));
 execFileSync('tar', ['-xf', archive, '-C', root], { stdio: 'inherit' });
 rmSync(archive, { force: true });
+
+await import('./apply-dragon-duel-update.mjs');

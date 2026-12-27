@@ -1,43 +1,6 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push'
-import {cards} from '../dragon-gameboost/src/data/trivia.ts'
-import {makeRound,label} from '../dragon-gameboost/src/data/kitchen.ts'
 const start='2026-12-24'
 const enabled=()=>new Date().toISOString().slice(0,10)>=start
-const sample=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n
-function shuffle(items){
- const a=items.slice()
- for(let n=a.length;n>1;n--){const j=sample(n);[a[n-1],a[j]]=[a[j],a[n-1]]}
- return a
-}
-export function generate(){
- const topics=shuffle([...new Set(cards.map(q=>q.category))])
- const quiz=()=>{const category=topics.length?topics.pop():cards[sample(cards.length)].category,q=shuffle(cards.filter(c=>c.category===category&&c.tier===0&&c.others.length>1))[0]
- return {kind:'quiz',title:category,prompt:q.prompt,options:shuffle([q.answer,...shuffle(q.others).slice(0,3)]),solution:[q.answer]}}
- const targets=shuffle(Array.from({length:12},(_,i)=>i))
- const levels=shuffle([1,2,3,4,5,6,7,8,9,10,11,12])
- const day=new Date().toISOString().slice(0,10)
- const one=()=>{
-  let round
-  switch(sample(4)){
-   case 0:round=quiz();break
-   case 1:{
-    const sequence=Array.from({length:3+sample(2)},()=>sample(4))
-    round={kind:'memory',title:'Memoria de Cristales',prompt:'Observa los destellos y repite la secuencia.',options:[0,1,2,3],sequence,solution:sequence};break
-   }
-   case 2:{
-    const target=targets.pop()
-    round={kind:'runes',title:'Caza de Runas',prompt:'Marca las tres runas iguales al modelo.',target,options:shuffle([target,target,target,...shuffle(Array.from({length:12},(_,i)=>i).filter(v=>v!==target)).slice(0,6)]),solution:[target,target,target]};break
-   }
-   default:{
-    const kitchen=makeRound(day,sample(2)?1:3,levels.pop(),0)
-    round={kind:'food',title:kitchen.title,prompt:kitchen.hint,options:kitchen.options,names:kitchen.options.map(label),solution:kitchen.goal.sort((x,y)=>x-y)};break
-   }
-  }
-  round.id=crypto.randomUUID()
-  return round
- }
- return Array.from({length:8},one)
-}
 function allowed(s){
  try{const u=new URL(s.endpoint);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&
  /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|(?:[\w-]+\.)*push\.apple\.com|(?:[\w-]+\.)*notify\.windows\.com|(?:[\w-]+\.)*push\.services\.mozilla\.com)$/.test(u.hostname)&&s.endpoint.length<2048&&/^[\w-]{87}$/.test(s.keys.p256dh)&&/^[\w-]{22}$/.test(s.keys.auth)}catch{return false}
@@ -109,7 +72,7 @@ export async function publish(request,env,db,ctx){
 async function alertPlayers(env,db,result,mid){
  let match
  try{
-  const rows=await db.query(`SELECT m.a::text AS a,m.b::text AS b,m.sa,m.sb,m.da,m.db,m.expires,
+  const rows=await db.query(`SELECT m.a::text AS a,m.b::text AS b,m.sa,m.sb,m.da,m.db,m.mode,m.expires,
    coalesce(nullif(a.display_name,''),a.username,'Un jugador') AS name_a,
    coalesce(nullif(b.display_name,''),b.username,'Un jugador') AS name_b
    FROM community.dragon_matches m JOIN community.dragon_accounts a ON a.game_user_id=m.a
@@ -118,7 +81,11 @@ async function alertPlayers(env,db,result,mid){
  }catch(e){console.warn('dragon push match lookup failed',e?.name||'Error')}
  const rival=uid=>match?(String(uid)===match.a?match.name_b:match.name_a):'Otro jugador'
  const name=uid=>String(rival(uid)).replace(/[\r\n]/g,' ').slice(0,60)
- if(result.notify)await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ Nuevo desafío',body:name(result.notify)+' te ha retado. El retador responde primero; te avisaremos cuando sea tu turno.'})
+ if(result.notify){
+  const modes={classic:'Duelo clásico',random:'Duelo aleatorio',thematic:'Duelo temático',timed:'Duelo contrarreloj',survival:'Duelo supervivencia'}
+  const assigned=modes[match?.mode]||'modalidad asignada por el servidor'
+  await push(env,db,'challenge',[result.notify],{mid,title:'⚔️ ¡Nuevo duelo iniciado!',body:name(result.notify)+' te ha retado. Modalidad asignada: '+assigned+'. El retador responde primero; te avisaremos cuando sea tu turno.'})
+ }
  if(result.turn)await push(env,db,'turn',[result.turn],{mid,title:'⚔️ Tu turno en el duelo',body:'Tu rival ha respondido. Tienes 1 hora para responder tu turno.'})
  if(result.remind)await push(env,db,'reminder',[result.remind],{mid,title:'⏳ Tu turno está por terminar',body:'Tu turno contra '+name(result.remind)+' caduca en menos de 15 minutos. ¡Responde ahora!'})
  if(result.done)for(const uid of result.done){
@@ -236,9 +203,9 @@ export async function arena(env,db,id,b,ctx){
  const mid=b.mid
  if(b.action==='start'||b.action==='answer'||b.action==='network'){
   const opening=b.action==='start',network=b.action==='network'
-  if(!opening&&!network&&(!Number.isInteger(b.ms)||b.ms<1||b.ms>43200000||!Array.isArray(b.answer)||b.answer.length>5||!Number.isInteger(b.idx)||b.idx<0||b.idx>7||JSON.stringify(b.answer).length>600||typeof b.roundId!=='string'))return {error:'invalid'}
-  if(network&&(!Number.isInteger(b.idx)||b.idx<0||b.idx>7||typeof b.roundId!=='string'))return {error:'invalid'}
-  const args=opening?{rival:String(b.rival),rounds:generate()}:network?{idx:b.idx,roundId:b.roundId,round:generate()[0]}:{idx:b.idx,answer:b.answer,ms:b.ms,roundId:b.roundId}
+  if(!opening&&!network&&(!Number.isInteger(b.ms)||b.ms<1||b.ms>43200000||!Array.isArray(b.answer)||b.answer.length>5||!Number.isInteger(b.idx)||b.idx<0||b.idx>4||JSON.stringify(b.answer).length>600||typeof b.roundId!=='string'))return {error:'invalid'}
+  if(network&&(!Number.isInteger(b.idx)||b.idx<0||b.idx>4||typeof b.roundId!=='string'))return {error:'invalid'}
+  const args=opening?{rival:String(b.rival)}:network?{idx:b.idx,roundId:b.roundId,round:{kind:'quiz'}}:{idx:b.idx,answer:b.answer,ms:b.ms,roundId:b.roundId}
   const [row]=await db.query('SELECT community.dragon_round($1,$2,$3,$4) AS reply',[id,b.action,mid,JSON.stringify(args)])
   if(row.reply.error)return row.reply
   if(row.reply.notify||row.reply.turn||row.reply.done)ctx.waitUntil(alertPlayers(env,db,row.reply,mid))

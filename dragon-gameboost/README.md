@@ -1,15 +1,13 @@
 # Dragón del Grupo · NERIUM
 
-Versión GameBoost del juego del Dragón, publicada como una página web adaptable dentro del portal NERIUM Games.
+Frontend independiente del juego Dragón, servido por Railway.
 
-## Arquitectura
+## Estructura
 
-- Frontend: React + Vite + Tailwind CSS.
-- Publicación: GitHub Pages en `/nerium-games-public/mascota/`.
-- Cuentas: nombre de usuario y contraseña gestionados por el Worker de NERIUM.
-- Persistencia: Neon PostgreSQL; el navegador conserva únicamente el token de sesión y una caché local.
-- Recuperación: código personal de un solo uso, sin correo electrónico.
-- Acceso: enlace web normal; no utiliza Telegram Mini Apps ni requiere Telegram.
+- `src/`: aplicación React/Vite original y componentes editables.
+- `public/`: versión publicada y autónoma del juego, con sus imágenes, iconos, runas, cristales y notificaciones.
+- `server.js`: servidor HTTP que entrega `dist/`.
+- `build-static.js`: copia el paquete autónomo de `public/` a `dist/` sin depender de GitHub Pages.
 
 ## Desarrollo
 
@@ -19,4 +17,4 @@ npm run lint
 npm run build
 ```
 
-La API de producción es `https://nerium-dragon.canaltelegram666.workers.dev`. No introducir secretos en el frontend.
+La API activa es `https://nerium-dragon.canaltelegram666.workers.dev`. No introducir secretos en el frontend.

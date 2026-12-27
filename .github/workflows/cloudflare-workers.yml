@@ -19,13 +19,12 @@ on:
   workflow_dispatch:
     inputs:
       worker:
-        description: Worker to deploy (validation always checks both remaining Workers)
+        description: Worker to deploy (validation checks the active Dragon Worker)
         required: true
         type: choice
         default: all
         options:
           - all
-          - cookie-defense-api
           - nerium-dragon
       deploy:
         description: Deploy the selected Worker to production
@@ -44,8 +43,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - worker: cookie-defense-api
-            directory: cloudflare/cookie-defense-api
           - worker: nerium-dragon
             directory: cloudflare/nerium-dragon
     steps:
@@ -75,8 +72,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - worker: cookie-defense-api
-            directory: cloudflare/cookie-defense-api
           - worker: nerium-dragon
             directory: cloudflare/nerium-dragon
     steps:

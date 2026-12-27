@@ -60,6 +60,41 @@
       })();
     </script>
     <div id="root"></div>
+    <script>
+      (() => {
+        let resumeQueued = false;
+        function restoreDragonScene() {
+          if (resumeQueued || document.visibilityState === 'hidden') return;
+          resumeQueued = true;
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            resumeQueued = false;
+            const root = document.getElementById('root');
+            if (!root) return;
+            // Reset the drawing surface after Android suspends a background tab.
+            root.querySelectorAll('canvas').forEach(canvas => {
+              if (!canvas.isConnected) return;
+              canvas.width = canvas.width || 1;
+              canvas.height = canvas.height || 1;
+            });
+            // Ask responsive canvases to recalculate their pixel dimensions and DPR.
+            window.dispatchEvent(new Event('resize'));
+            // Re-decode already-loaded artwork without changing its URL or game state.
+            root.querySelectorAll('img').forEach(img => {
+              if (img.complete && img.naturalWidth && typeof img.decode === 'function') {
+                img.decode().catch(() => {});
+              }
+            });
+            // Trigger a fresh compositor pass for the stage and its background layers.
+            void root.getBoundingClientRect().width;
+          }));
+        }
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') restoreDragonScene();
+        });
+        window.addEventListener('pageshow', restoreDragonScene);
+        window.addEventListener('focus', restoreDragonScene);
+      })();
+    </script>
     <script defer src="/regalos.js?v=20261227"></script>
   </body>
 </html>

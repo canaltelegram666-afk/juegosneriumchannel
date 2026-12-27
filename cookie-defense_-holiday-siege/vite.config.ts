@@ -8,7 +8,7 @@ import { defineConfig } from 'vite';
 const projectDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ command }) => ({
-  base: command === 'build' ? '/nerium-games-public/cookie-defense/' : '/',
+  base: command === 'build' ? (process.env.VITE_BASE_PATH ?? '/nerium-games-public/cookie-defense/') : '/',
   plugins: [
     react(),
     tailwindcss(),

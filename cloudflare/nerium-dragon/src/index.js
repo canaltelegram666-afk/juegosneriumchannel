@@ -8,10 +8,10 @@ function neonSqlUrl(connectionString){
 }
 function sql(env){
  return {query:async(query,params=[])=>{
-  const usesDragon= /\\bcommunity\\.(?:dragon_[a-z0-9_]+|record_dragon_duel)\\b/i.test(query);
+  const usesDragon= /\bcommunity\\.(?:dragon_[a-z0-9_]+|record_dragon_duel)\b/i.test(query);
   const connectionString=usesDragon?env.DRAGON_DATABASE_URL:env.DATABASE_URL;
   if(!connectionString)throw new Error(usesDragon?"DRAGON_DATABASE_URL is not configured":"DATABASE_URL is not configured");
-  const routedQuery=usesDragon?query.replace(/\\bcommunity\\.(?=(?:dragon_[a-z0-9_]+|record_dragon_duel)\\b)/gi,"dragon."):query;
+  const routedQuery=usesDragon?query.replace(/\bcommunity\\.(?=(?:dragon_[a-z0-9_]+|record_dragon_duel)\b)/gi,"dragon."):query;
   const response=await fetch(neonSqlUrl(connectionString),{method:"POST",headers:{"content-type":"application/json","accept":"application/json","Neon-Connection-String":connectionString},body:JSON.stringify({query:routedQuery,params})});
   const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw new Error("Invalid database response")}
   if(!response.ok||(data?.message&&!Array.isArray(data?.rows)))throw new Error("Database request failed");

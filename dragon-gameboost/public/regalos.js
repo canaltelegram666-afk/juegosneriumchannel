@@ -106,4 +106,5 @@ if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message
 const observer=new MutationObserver(()=>addTab());observer.observe(document.documentElement,{childList:true,subtree:true});
 setInterval(()=>{addTab();check()},4000);
 if(new URL(location.href).searchParams.get('aviso')==='rewards')setTimeout(()=>openGifts(false),500);
+document.documentElement.dataset.neriumGiftsReady='1';
 })();

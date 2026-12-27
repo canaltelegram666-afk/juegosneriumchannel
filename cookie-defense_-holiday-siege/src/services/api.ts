@@ -7,7 +7,7 @@ import type { LeaderboardEntry, MatchRecord, PlayerProfile, SkillId, TowerId } f
 
 const VALID_TOWER_IDS: TowerId[] = ['elf', 'dog', 'trap', 'snowman', 'bell', 'led'];
 
-const API_BASE_URL = 'https://cookie-defense-api.canaltelegram666.workers.dev';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'https://cookie-defense-api.canaltelegram666.workers.dev';
 const SESSION_KEY = 'nerium_cookie_defense_session';
 const SAVE_KEY = 'guardianes_del_polo_save_v1';
 

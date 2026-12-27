@@ -280,12 +280,25 @@ async function game(request,env,ctx){
   if(b.action==="claimInboxReward"){
    const itemKey=String(b.itemKey||"").trim();
    if(!/^[A-Za-z0-9._:-]{1,100}$/.test(itemKey))return json({ok:false,error:"invalid_inbox_item"},400);
-   await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
-   const claimed=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND reward_xp>0 AND claimed_at IS NULL RETURNING reward_xp), updated AS (UPDATE community.dragon_game_states s SET state=jsonb_set(COALESCE(s.state,'{}'::jsonb),'{points}',to_jsonb(COALESCE((s.state->>'points')::bigint,0)+c.reward_xp),true),updated_at=now() FROM claimed c WHERE s.game_user_id=$1 RETURNING (s.state->>'points')::bigint AS points) SELECT c.reward_xp,u.points FROM claimed c CROSS JOIN updated u",[id,itemKey]);
-   if(claimed.length)return json({ok:true,claimed:true,rewardXp:Number(claimed[0].reward_xp)||0,points:Number(claimed[0].points)||0});
-   const rows=await sql(env).query("SELECT i.reward_xp,i.claimed_at,i.read_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_inbox_items i LEFT JOIN community.dragon_game_states s ON s.game_user_id=i.game_user_id WHERE i.game_user_id=$1 AND i.item_key=$2 LIMIT 1",[id,itemKey]);
+   const rows=await sql(env).query("SELECT kind,reward_xp,claimed_at,metadata FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
    const item=rows[0];if(!item)return json({ok:false,error:"inbox_item_not_found"},404);
-   if(item.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true,rewardXp:Number(item.reward_xp)||0,points:Number(item.points)||0});
+   if(item.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
+   let metadata=item.metadata||{};if(typeof metadata==="string"){try{metadata=JSON.parse(metadata)}catch{metadata={}}}
+   const rewards=Array.isArray(metadata.rewards)?metadata.rewards:[];
+   const allowed=new Set(["points","xp","wheel_spins","extra_duels"]);
+   for(const reward of rewards){
+    const type=String(reward?.type||"");
+    const amount=Number(reward?.amount);
+    const max=type==="wheel_spins"?100:type==="extra_duels"?20:100000;
+    if(!allowed.has(type)||!Number.isSafeInteger(amount)||amount<1||amount>max)return json({ok:false,error:"unsupported_reward"},409);
+   }
+   const legacyXp=Math.max(0,Number(item.reward_xp)||0);
+   if(item.kind!=="reward"||(!rewards.length&&legacyXp<=0))return json({ok:false,error:"reward_not_claimable"},409);
+   await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+   const claimed=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND (reward_xp>0 OR jsonb_typeof(metadata->'rewards')='array') RETURNING reward_xp,metadata), totals AS (SELECT COALESCE((SELECT SUM(reward_xp) FROM claimed),0)+COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type' IN ('points','xp')),0) AS points,COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type'='wheel_spins'),0) AS spins,COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type'='extra_duels'),0) AS duels), updated AS (UPDATE community.dragon_game_states s SET state=jsonb_set(jsonb_set(jsonb_set(COALESCE(s.state,'{}'::jsonb),'{points}',to_jsonb(COALESCE((s.state->>'points')::bigint,0)+t.points),true),'{wheelExtraSpins}',to_jsonb(COALESCE((s.state->>'wheelExtraSpins')::bigint,0)+t.spins),true),'{bonusDuels}',to_jsonb(COALESCE((s.state->>'bonusDuels')::bigint,0)+t.duels),true),updated_at=now() FROM totals t WHERE s.game_user_id=$1 AND EXISTS(SELECT 1 FROM claimed) RETURNING (s.state->>'points')::bigint AS points,(s.state->>'wheelExtraSpins')::bigint AS wheel_extra_spins,(s.state->>'bonusDuels')::bigint AS bonus_duels) SELECT t.points AS points_added,t.spins AS spins_added,t.duels AS duels_added,u.points,u.wheel_extra_spins,u.bonus_duels FROM totals t JOIN updated u ON true",[id,itemKey]);
+   if(claimed.length)return json({ok:true,claimed:true,pointsAdded:Number(claimed[0].points_added)||0,spinsAdded:Number(claimed[0].spins_added)||0,duelsAdded:Number(claimed[0].duels_added)||0,points:Number(claimed[0].points)||0,wheelExtraSpins:Number(claimed[0].wheel_extra_spins)||0,bonusDuels:Number(claimed[0].bonus_duels)||0});
+   const check=await sql(env).query("SELECT claimed_at FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
+   if(check[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
    return json({ok:false,error:"reward_not_claimable"},409);
   }
   if(b.action==="readInboxItem"){

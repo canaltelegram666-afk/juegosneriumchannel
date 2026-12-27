@@ -7,7 +7,7 @@
     "build": "vite build",
     "clean": "rm -rf dist",
     "start": "node server.js",
-    "prebuild": "node restore-source.mjs && node ../scripts/apply-dragon-duel-update.mjs"
+    "prebuild": "node restore-source.mjs"
   },
   "engines": {
     "node": ">=22"

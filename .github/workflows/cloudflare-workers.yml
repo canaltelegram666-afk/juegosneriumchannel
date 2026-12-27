@@ -48,8 +48,6 @@ jobs:
             directory: cloudflare/cookie-defense-api
           - worker: nerium-dragon
             directory: cloudflare/nerium-dragon
-          - worker: nerium-flor
-            directory: cloudflare/nerium-flor
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -81,8 +79,6 @@ jobs:
             directory: cloudflare/cookie-defense-api
           - worker: nerium-dragon
             directory: cloudflare/nerium-dragon
-          - worker: nerium-flor
-            directory: cloudflare/nerium-flor
     steps:
       - name: Skip unselected Worker
         if: inputs.worker != 'all' && inputs.worker != matrix.worker

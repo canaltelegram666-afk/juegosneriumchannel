@@ -1,17 +1,13 @@
 import {useEffect,useRef,useState} from 'react'
 import {Bell,X,Settings,RefreshCw} from 'lucide-react'
 import {playRequest} from '../utils/neriumSync'
-import {MEMORY_CRYSTALS} from '../data/gameData'
-import {icon} from '../data/kitchen'
 import {Ready,useReady} from './Ready'
-import {soundEngine} from '../utils/sound'
 import './inbox.css'
 
 const root=import.meta.env.BASE_URL
 const read=(k:string)=>{try{return localStorage.getItem(k)||''}catch{return ''}}
 const save=(k:string,v:string)=>{try{localStorage.setItem(k,v)}catch{}}
 const expiry=(v:string)=>new Date(v).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
-const timeLabel=(ms:number)=>ms?(ms/1000).toFixed(3).replace('.',',')+' s':'Sin respuestas'
 const modeNames:Record<string,string>={classic:'Duelo clásico',random:'Duelo aleatorio',thematic:'Duelo temático',timed:'Duelo contrarreloj',survival:'Duelo supervivencia'};
 const modeName=(mode:string)=>modeNames[mode]||'Modalidad por asignar';
 const tourVersion='2026-12-27';
@@ -94,31 +90,21 @@ function Round({round,busy,submit}:{round:any,busy:boolean,submit:(v:any[],ms:nu
  const draft='arena.'+round.mid+'.'+(round.roundId||round.idx)+'.'+round.idx+'.'+round.mine
  const clock=draft+'.ms'
  const elapsed=useRef(Number(read(clock))||0)
- const since=useRef<number|null>(null)
+ const startedKey=clock+'.started'
+ const startedAt=useRef<number|null>(Number(read(startedKey))||null)
  const sent=useRef(false)
  function stop(){
-  if(since.current!==null){
-   elapsed.current+=performance.now()-since.current
-   since.current=null
+  if(startedAt.current!==null){
+   elapsed.current=Math.max(elapsed.current,Date.now()-startedAt.current)
    save(clock,String(elapsed.current))
   }
   return Math.max(1,Math.round(elapsed.current))
  }
  useEffect(()=>{
   if(prep||busy||sent.current)return
-  function sync(){
-   if(document.hidden)stop()
-   else if(since.current===null)since.current=performance.now()
-  }
-  sync()
-  document.addEventListener('visibilitychange',sync)
-  window.addEventListener('pagehide',stop)
-  window.addEventListener('pageshow',sync)
-  return ()=>{
-   stop()
-   document.removeEventListener('visibilitychange',sync)
-   window.removeEventListener('pagehide',stop)
-   window.removeEventListener('pageshow',sync)
+  if(startedAt.current===null){
+   startedAt.current=Date.now()
+   save(startedKey,String(startedAt.current))
   }
  },[prep,busy])
  function send(answer:any[]){
@@ -129,7 +115,7 @@ function Round({round,busy,submit}:{round:any,busy:boolean,submit:(v:any[],ms:nu
  useEffect(()=>{
   if(!timeLimit||prep||busy||sent.current)return
   const update=()=>{
-   const running=elapsed.current+(since.current===null?0:performance.now()-since.current)
+   const running=startedAt.current===null?0:Date.now()-startedAt.current
    const left=Math.max(0,timeLimit-running)
    setRemaining(Math.ceil(left/1000))
    if(left<=0&&!sent.current)send([])
@@ -248,7 +234,7 @@ export function Inbox({player,day,tutorial,rival,clear,onStats}:Props){
   wait(true);fail('')
   try{
    const data=await playRequest(action,payload)
-   if(action==='answer'){try{const draft='arena.'+payload.mid+'.'+(payload.roundId||payload.idx)+'.'+payload.idx+'.'+round.mine;localStorage.removeItem(draft+'.ms');sessionStorage.removeItem(draft)}catch{}}
+   if(action==='answer'){try{const draft='arena.'+payload.mid+'.'+(payload.roundId||payload.idx)+'.'+payload.idx+'.'+round.mine;localStorage.removeItem(draft+'.ms');localStorage.removeItem(draft+'.ms.started');sessionStorage.removeItem(draft)}catch{}}
    if(data.wait){play(data);show('round')}
    else if(data.task){play(data);show('round');if(action==='start')void refresh()}
    else{play(null);show('duels');clear();await refresh()}

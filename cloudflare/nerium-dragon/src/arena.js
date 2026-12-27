@@ -1,6 +1,6 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push'
-import {cards} from '../../../dragon-gameboost/src/data/trivia.ts'
-import {makeRound,label} from '../../../dragon-gameboost/src/data/kitchen.ts'
+import {cards} from '../dragon-gameboost/src/data/trivia.ts'
+import {makeRound,label} from '../dragon-gameboost/src/data/kitchen.ts'
 const start='2026-12-24'
 const enabled=()=>new Date().toISOString().slice(0,10)>=start
 const sample=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n

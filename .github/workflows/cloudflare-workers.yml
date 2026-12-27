@@ -6,7 +6,6 @@ on:
     paths:
       - "cloudflare/**"
       - "scripts/extract-dragon-gameboost.mjs"
-      - "scripts/inspect-dragon-duel-ui.mjs"
       - "migration-source/**"
       - ".github/workflows/cloudflare-workers.yml"
   pull_request:
@@ -52,9 +51,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Inspect Dragon duel UI source
-        if: matrix.worker == 'nerium-dragon'
-        run: node scripts/inspect-dragon-duel-ui.mjs
       - name: Install dependencies
         working-directory: ${{ matrix.directory }}
         run: npm install --no-audit --no-fund

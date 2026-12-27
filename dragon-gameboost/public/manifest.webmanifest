@@ -1,0 +1,16 @@
+{
+  "name": "NERIUM · Dragón del Grupo",
+  "short_name": "NERIUM",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#130b0e",
+  "theme_color": "#200e11",
+  "icons": [
+    {
+      "src": "iconos/dragon/sello.webp?v=5",
+      "sizes": "any",
+      "type": "image/webp"
+    }
+  ]
+}

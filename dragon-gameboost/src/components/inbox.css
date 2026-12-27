@@ -1,0 +1,21 @@
+.mail{position:fixed;inset:0;display:grid;place-items:center;background:#050306df;z-index:110;padding:12px;backdrop-filter:blur(7px);color:#fff3ec;font-size:15px;line-height:1.55;white-space:normal}
+.letter{max-height:92dvh;overflow:auto;overscroll-behavior:contain;width:min(100%,480px);min-width:0;background:linear-gradient(145deg,#32171d,#130b0f 45%);border:1px solid #884031;border-radius:20px;padding:18px;box-shadow:0 12px 65px #000b}
+.mail header,.mail nav,.mail label{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.mail header b{flex:1;color:#ffca85}
+.mail label{min-height:44px;border-bottom:1px solid #ffffff15}
+.mail input{accent-color:#ef4451;color-scheme:dark;min-width:20px;height:24px}
+.mail h2{font:bold 23px Georgia,serif;margin:14px 0 8px;overflow-wrap:anywhere}
+.mail p{margin:12px 0;color:#ead6d3;white-space:pre-line;overflow-wrap:anywhere}
+.mail small,.mail [role=alert]{color:#ffbd80}
+.mail article{background:#ffffff07;border:1px solid #613333;padding:12px;border-radius:14px;margin:12px 0}
+.mail button{padding:10px;border-radius:11px;background:#351c23;border:1px solid #683642;min-height:44px;font-weight:600;cursor:pointer}
+.mail button:disabled{opacity:.55}
+.mail .hot,.mail [aria-pressed=true]{background:#ab2032;border-color:#ff997e;color:white}
+.mail .hot,.letter>button{width:100%;margin-top:12px}
+.mail nav{margin:12px 0;font-size:14px;flex-wrap:wrap}
+.mail nav button{flex:auto;display:grid;place-items:center}
+.mail .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+.mail .nine{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mail .tiles button{padding:8px 3px;overflow-wrap:anywhere;min-height:64px;font-size:14px}
+.mail img{width:42px;height:42px;margin:2px auto}
+.mail .model img{width:54px;height:54px}

@@ -1,0 +1,8 @@
+{
+  "name": "Dragón del Grupo · NERIUM",
+  "description": "Cuida tu dragón, supera retos contrarreloj, compite en duelos directos y escala ligas en la clasificación de NERIUM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

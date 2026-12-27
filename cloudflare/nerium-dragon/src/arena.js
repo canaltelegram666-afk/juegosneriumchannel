@@ -210,7 +210,7 @@ export async function arena(env,db,id,b,ctx){
   if(row.reply.error)return row.reply
   if(row.reply.notify||row.reply.turn||row.reply.done)ctx.waitUntil(alertPlayers(env,db,row.reply,mid))
  }
- const [item]=await db.query(`SELECT a=$1 AS mine,expires,turn_uid::text AS turn_uid,
+ const [item]=await db.query(`SELECT a=$1 AS mine,mode,expires,turn_uid::text AS turn_uid,
    CASE WHEN a=$1 THEN aa ELSE bb END AS idx,
    CASE WHEN a=$1 THEN bb ELSE aa END AS rival_idx,
    round_pause_until,tiebreaker_started,

@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       worker:
-        description: Worker to deploy (validation always checks all three)
+        description: Worker to deploy (validation always checks both remaining Workers)
         required: true
         type: choice
         default: all
@@ -27,7 +27,6 @@ on:
           - all
           - cookie-defense-api
           - nerium-dragon
-          - nerium-flor
       deploy:
         description: Deploy the selected Worker to production
         required: true

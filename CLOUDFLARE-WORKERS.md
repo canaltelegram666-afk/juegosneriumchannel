@@ -1,25 +1,21 @@
 # Cloudflare Workers del proyecto
 
-Este repositorio mantiene el código fuente de tres Workers de la cuenta Cloudflare:
+Este repositorio conserva el código fuente del Worker de NERIUM que se mantiene aquí:
 
 | Worker | Código fuente | Responsabilidad |
 |---|---|---|
-| `cookie-defense-api` | `cloudflare/cookie-defense-api` | API de Cookie Defense |
-| `nerium-dragon` | `cloudflare/nerium-dragon` | Backend de Dragón del Grupo |
-| `nerium-flor` | `cloudflare/nerium-flor` | Backend de Flor de la Muerte |
+| `nerium-dragon` | `cloudflare/nerium-dragon` | Backend del juego Dragón del Grupo |
 
-## Worker pendiente de asignación
-
-La metadata actual de Cloudflare para `game-strategist-api` declara como repositorio de origen `canaltelegram666-afk/STRATEGIST-SUPERCARD`. Ese repositorio no aparece entre los repositorios accesibles de esta conexión de GitHub, y no se encontró su código fuente aquí. Por seguridad, no se modifica esa asociación ni se despliega desde este repositorio hasta verificar el origen correcto.
-
-## Desarrollo y despliegue
-
-Cada uno de los tres Workers listados tiene su propio `package.json` y `wrangler.jsonc`. El workflow `.github/workflows/cloudflare-workers.yml` valida los tres Workers en cambios de código y permite un despliegue manual selectivo. Los pushes no despliegan producción automáticamente.
+## Dependencia comunitaria
 
 El Worker `nerium-dragon` utiliza el Service Binding `COMMUNITY`, que apunta al Worker independiente `nerium-community`. No se debe sustituir ni duplicar ese servicio.
 
-Los secretos y credenciales permanecen en Cloudflare y/o en GitHub Actions Secrets. Nunca deben guardarse en archivos versionados. El despliegue conserva las variables existentes mediante la configuración Wrangler `keep_vars`.
+## Desarrollo y despliegue
+
+El workflow `.github/workflows/cloudflare-workers.yml` valida `nerium-dragon` en los cambios relevantes y permite su despliegue manual. Los pushes no despliegan producción automáticamente.
+
+Los secretos y credenciales permanecen en Cloudflare y GitHub Actions Secrets. Nunca deben guardarse en archivos versionados.
 
 ## Publicación web
 
-El portal público continúa publicándose mediante el flujo existente hacia `nerium-games-public`. Los sitios estáticos y los Workers son despliegues separados.
+El portal de juegos se sirve desde Railway. El frontend del Dragón también se sirve desde Railway; su API independiente está en el Worker `nerium-dragon`.

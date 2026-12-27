@@ -3,7 +3,7 @@ import { Kitchen } from './components/Kitchen';
 import { kitchenStart } from './data/kitchen';
 import { playSlots } from './utils/neriumSync';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchNeriumDuelHistory, recordNeriumDuel, shareNeriumAchievements } from './utils/neriumSync';
+import { fetchNeriumDuelHistory, shareNeriumAchievements } from './utils/neriumSync';
 import {
   Award,
   BookOpen,
@@ -25,7 +25,6 @@ import { AccountSetupModal } from './components/AccountSetupModal';
 import { AvatarBadge } from './components/AvatarBadge';
 import { DailyEngagementSection } from './components/DailyEngagementSection';
 import { DragonStage } from './components/DragonStage';
-import { DuelModal } from './components/DuelModal';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { MinigameArena } from './components/MinigameArena';
 import { ProfileModal } from './components/ProfileModal';
@@ -45,7 +44,6 @@ import {
   DailyActionId,
   DailyMissionDef,
   DuelHistoryEntry,
-  DuelSettlement,
   DragonAuraId,
   FloatingPopup,
   GameState,
@@ -583,37 +581,6 @@ export default function App() {
     [spawnPopup]
   );
 
-  const handleDuelFinished = async (rival: RivalPlayer, won: boolean, duelId: string): Promise<DuelSettlement> => {
-    if ((state.dailyMissions.duelsPlayedToday ?? 0) >= duelLimit) {
-      throw new Error('Has agotado tus duelos de hoy. Puedes ganar otro en el tragamonedas.');
-    }
-    const settlement = await recordNeriumDuel(rival.username, won, duelId);
-    spawnPopup(won ? 'Duelo ganado · +' + settlement.winnerXpAwarded + ' XP' : 'Duelo perdido · -' + settlement.loserXpLost + ' XP', 'duel');
-    setState((prev) =>
-      evaluateAchievements({
-        ...prev,
-        points: settlement.playerPoints,
-        weeklyPoints: settlement.playerWeeklyPoints,
-        duelsPlayed: settlement.playerDuelsPlayed,
-        duelsWon: settlement.playerDuelsWon,
-        fury: Math.min(100, prev.fury + (won ? 35 : 10)),
-        dailyMissions: {
-          ...prev.dailyMissions,
-          duelsPlayedToday: settlement.playerDuelsPlayedToday,
-          duelsWonToday: settlement.playerDuelsWonToday,
-        },
-        rivals: prev.rivals.map((entry) =>
-          entry.username.toLowerCase() === rival.username.toLowerCase()
-            ? { ...entry, points: settlement.rivalPoints, weeklyPoints: settlement.rivalWeeklyPoints, duelsWon: won ? entry.duelsWon : entry.duelsWon + 1 }
-            : entry
-        ),
-      })
-    );
-    const board = await fetchNeriumLeaderboard();
-    if (board) setState((prev) => ({ ...prev, rivals: board }));
-    await refreshDuelHistory();
-    return settlement;
-  };
   const handleShareAchievements = async () => {
     if (sharingAchievements) return;
     setSharingAchievements(true);
@@ -1175,13 +1142,6 @@ export default function App() {
         nextMultiplier={state.wheelNextMultiplier}
         onClose={() => setWheelOpen(false)}
         onSpin={spinSlots}
-      />
-
-      <DuelModal playerKey={state.username}
-        rival={today<kitchenStart?duelRival:null}
-        playerName={state.playerName}
-        onClose={() => setDuelRival(null)}
-        onDuelFinished={handleDuelFinished}
       />
 
       <ProfileModal

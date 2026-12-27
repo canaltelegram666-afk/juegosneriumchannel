@@ -1,0 +1,67 @@
+{
+  "source": "Combinación de las dos láminas transparentes proporcionadas",
+  "logo": "logo-nacimiento.png",
+  "favicon": "favicon.ico",
+  "stages": [
+    {
+      "number": 1,
+      "name": "huevo",
+      "file": "stages/stage-01-huevo.png"
+    },
+    {
+      "number": 2,
+      "name": "huevo-fisurado",
+      "file": "stages/stage-02-huevo-fisurado.png"
+    },
+    {
+      "number": 3,
+      "name": "huevo-agrietado",
+      "file": "stages/stage-03-huevo-agrietado.png"
+    },
+    {
+      "number": 4,
+      "name": "eclosion",
+      "file": "stages/stage-04-eclosion.png"
+    },
+    {
+      "number": 5,
+      "name": "nacimiento",
+      "file": "stages/stage-05-nacimiento.png"
+    },
+    {
+      "number": 6,
+      "name": "cria",
+      "file": "stages/stage-06-cria.png"
+    },
+    {
+      "number": 7,
+      "name": "bebe",
+      "file": "stages/stage-07-bebe.png"
+    },
+    {
+      "number": 8,
+      "name": "bebe-alado",
+      "file": "stages/stage-08-bebe-alado.png"
+    },
+    {
+      "number": 9,
+      "name": "pequeno",
+      "file": "stages/stage-09-pequeno.png"
+    },
+    {
+      "number": 10,
+      "name": "joven",
+      "file": "stages/stage-10-joven.png"
+    },
+    {
+      "number": 11,
+      "name": "adulto",
+      "file": "stages/stage-11-adulto.png"
+    },
+    {
+      "number": 12,
+      "name": "legendario",
+      "file": "stages/stage-12-legendario.png"
+    }
+  ]
+}

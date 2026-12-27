@@ -1,14 +1,18 @@
 # Cloudflare Workers del proyecto
 
-Este repositorio conserva el código fuente del Worker de NERIUM que se mantiene aquí:
+Este repositorio conserva únicamente el código fuente del Worker del juego Dragón:
 
 | Worker | Código fuente | Responsabilidad |
 |---|---|---|
-| `nerium-dragon` | `cloudflare/nerium-dragon` | Backend del juego Dragón del Grupo |
+| `nerium-dragon` | `cloudflare/nerium-dragon` | API y tareas programadas del juego Dragón |
 
-## Dependencia comunitaria
+## Integración con NERIUM COMMUNITY
 
-El Worker `nerium-dragon` utiliza el Service Binding `COMMUNITY`, que apunta al Worker independiente `nerium-community`. No se debe sustituir ni duplicar ese servicio.
+Dragon y Community tienen repositorios y despliegues independientes. Dragon ya no declara un Service Binding de Cloudflare hacia Community. Cuando necesita compartir un logro, utiliza la API HTTP pública de Community (`/api/internal/dragon-achievement`).
+
+Esta comunicación es una integración entre servicios, no una dependencia de código ni de despliegue: cada repositorio se valida y despliega por separado.
+
+**Pendiente de aislamiento completo de datos:** el backend Dragon todavía consulta y actualiza tablas del esquema PostgreSQL `community` (por ejemplo, `dragon_accounts`, `dragon_game_states` y `dragon_inbox_items`). No se debe eliminar ni renombrar ese esquema hasta migrar los datos, permisos y consultas a un esquema/base de datos propiedad de Dragon y verificarlo en producción.
 
 ## Desarrollo y despliegue
 
@@ -18,4 +22,4 @@ Los secretos y credenciales permanecen en Cloudflare y GitHub Actions Secrets. N
 
 ## Publicación web
 
-El portal de juegos se sirve desde Railway. El frontend del Dragón también se sirve desde Railway; su API independiente está en el Worker `nerium-dragon`.
+El portal de juegos y el frontend de Dragon se publican desde este repositorio mediante sus configuraciones de despliegue. El backend del juego es el Worker `nerium-dragon`.

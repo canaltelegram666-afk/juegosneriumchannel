@@ -159,7 +159,7 @@ export async function arena(env,db,id,b,ctx){
   const [row]=await db.query(`SELECT
    (SELECT jsonb_agg(n ORDER BY published DESC) FROM (SELECT * FROM community.dragon_news ORDER BY published DESC LIMIT 25)n) news,
    (SELECT jsonb_agg(x ORDER BY x.updated DESC) FROM (
-    SELECT mid, a=$1 AS mine, p.display_name AS name,p.username, sent,expires,finished,tiebreaker_started,turn_uid=$1 AS my_turn,CASE WHEN tiebreaker_started THEN 8 ELSE 5 END AS total_steps,coalesce(finished,sent,created) updated,
+    SELECT mid, mode, a=$1 AS mine, p.display_name AS name,p.username, sent,expires,finished,tiebreaker_started,turn_uid=$1 AS my_turn,5 AS total_steps,coalesce(finished,sent,created) updated,
     CASE WHEN a=$1 THEN aa ELSE bb END AS step,
     CASE WHEN a=$1 THEN bb ELSE aa END AS rival_step,
     round_pause_until,

@@ -207,3 +207,48 @@ main section#ligas, main section#recompensas {
 .mail { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 .letter { box-shadow: 0 22px 80px rgba(0,0,0,.72), inset 0 1px 0 rgba(245,210,138,.08); }
 .mail button { touch-action: manipulation; }
+
+
+/* Notification panel: keep the complete dialog inside the visible mobile viewport. */
+.mail {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  padding-top: max(12px, var(--mobile-safe-top)) !important;
+  padding-right: max(12px, var(--mobile-safe-right)) !important;
+  padding-bottom: max(12px, var(--mobile-safe-bottom)) !important;
+  padding-left: max(12px, var(--mobile-safe-left)) !important;
+}
+.mail > .letter {
+  flex: 0 1 480px;
+  width: min(100%, 480px) !important;
+  max-width: 480px;
+  max-height: calc(100vh - 24px - var(--mobile-safe-top) - var(--mobile-safe-bottom)) !important;
+  max-height: calc(100dvh - 24px - var(--mobile-safe-top) - var(--mobile-safe-bottom)) !important;
+  min-height: 0;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+}
+.mail > .letter > * { min-width: 0; }
+.mail nav { flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .mail { align-items: flex-start !important; }
+  .mail > .letter {
+    margin-top: 0;
+    margin-bottom: 0;
+    padding: 14px !important;
+    border-radius: 16px;
+  }
+}
+@media (max-height: 560px) {
+  .mail { align-items: flex-start !important; }
+  .mail > .letter {
+    max-height: calc(100vh - 16px - var(--mobile-safe-top) - var(--mobile-safe-bottom)) !important;
+    max-height: calc(100dvh - 16px - var(--mobile-safe-top) - var(--mobile-safe-bottom)) !important;
+  }
+}

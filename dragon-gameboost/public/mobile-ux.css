@@ -132,3 +132,76 @@ body { padding-left: var(--mobile-safe-left); padding-right: var(--mobile-safe-r
 @supports (overflow: clip) {
   body { overflow-x: clip; }
 }
+
+/* Visual finish: stronger hierarchy, depth and clear active states. */
+:root {
+  --nerium-glass: rgba(15, 9, 12, .88);
+  --nerium-line: rgba(232, 189, 98, .2);
+  --nerium-glow: 0 0 26px rgba(230, 46, 61, .18);
+}
+body { background-color: #080607; }
+button, [role="button"], a[href] { -webkit-user-select: none; user-select: none; }
+button:disabled, [aria-disabled="true"] { cursor: not-allowed; opacity: .58; }
+button:not(:disabled), [role="button"], a[href] { cursor: pointer; }
+header.sticky { isolation: isolate; }
+header.sticky nav { scrollbar-width: none; }
+header.sticky nav button[aria-pressed="true"] {
+  background: linear-gradient(180deg, rgba(230,46,61,.2), rgba(230,46,61,.06));
+  border-color: rgba(232,189,98,.32);
+  border-radius: 12px 12px 8px 8px;
+}
+main > section, main section#arena, main section#misiones,
+main section#minijuegos, main section#duelos, main section#clasificacion,
+main section#ligas, main section#recompensas {
+  position: relative;
+  overflow: clip;
+}
+.nerium-game-card {
+  isolation: isolate;
+  min-width: 0;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(232,189,98,.09), transparent 48%),
+    linear-gradient(155deg, rgba(35,18,24,.98), rgba(12,8,11,.99));
+}
+.nerium-game-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(245,210,138,.42), transparent);
+  pointer-events: none;
+}
+.nerium-game-card.is-active,
+.nerium-game-card.is-featured:not(.is-done) {
+  border-color: rgba(232,189,98,.55);
+  box-shadow: var(--nerium-glow), inset 0 1px 0 rgba(245,210,138,.12);
+}
+.nerium-cta-btn, .nerium-k-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 13px;
+  letter-spacing: .025em;
+  box-shadow: 0 6px 18px rgba(0,0,0,.24);
+}
+.nerium-cta-btn:active:not(:disabled), .nerium-k-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(.99);
+}
+.nerium-mg-arena {
+  min-width: 0;
+  border: 1px solid rgba(232,189,98,.16);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(160,27,45,.12), transparent 62%),
+    linear-gradient(180deg, rgba(25,14,18,.96), rgba(10,7,9,.98));
+}
+.nerium-timer-track { overflow: hidden; border-radius: 999px; }
+.nerium-timer-tick { border-radius: inherit; }
+.nerium-kitchen {
+  box-shadow: 0 18px 55px rgba(0,0,0,.48), inset 0 1px 0 rgba(245,210,138,.08);
+}
+.nerium-ing-btn { touch-action: manipulation; }
+.nerium-ing-btn:focus-visible, .nerium-k-btn:focus-visible,
+.nerium-cta-btn:focus-visible { outline: 3px solid #f5d28a; outline-offset: 3px; }
+.mail { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.letter { box-shadow: 0 22px 80px rgba(0,0,0,.72), inset 0 1px 0 rgba(245,210,138,.08); }
+.mail button { touch-action: manipulation; }

@@ -219,7 +219,7 @@ async function awardDragonMilestones(env,gameUserId) {
   ["points_30000","30.000 puntos",Number(state.points||0),30000,350],
   ["points_50000","50.000 puntos",Number(state.points||0),50000,600],
   ["streak_7","Racha de 7 días",Number(state.streak||0),7,300],
-  ["wins_streak_5","5 victorias consecutivas",Number(stats.consecutiveWins||0),5,250]
+  ["wins_streak_5","5 victorias consecutivas",Number(stats.bestConsecutiveWins||stats.consecutiveWins||0),5,250]
  ];
  for(const [key,label,value,threshold,xp] of checks) {
   if(value<threshold)continue;

@@ -521,6 +521,17 @@ async function game(request,env,ctx){
    if(!previousState.seasonStartUtc) delete clean.seasonStartUtc;
    if(Number(clean.slotVersion||0)!==Number(previousState.slotVersion||0)) return json({ok:false,error:"refresh_slots"},409);
    for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels"])clean[k]=previousState[k];
+   const milestoneCycle=dragonMilestoneCycleStartUtc();
+   const priorMilestones=String(previousState.milestoneCycleStartUtc||"")===milestoneCycle?(previousState.milestoneStats||{}):{};
+   clean.milestoneCycleStartUtc=milestoneCycle;
+   clean.milestoneStats={
+    duelsPlayed:Number(priorMilestones.duelsPlayed||0),
+    duelsWon:Number(priorMilestones.duelsWon||0),
+    consecutiveWins:Number(priorMilestones.consecutiveWins||0),
+    bestConsecutiveWins:Number(priorMilestones.bestConsecutiveWins||0),
+    pointsPeak:Math.max(Number(priorMilestones.pointsPeak||0),Number(clean.points||0)),
+    streakPeak:Math.max(Number(priorMilestones.streakPeak||0),Number(clean.streak||0))
+   };
    if(new Date().toISOString().slice(0,10)>='2026-12-24'){
     const balance=Number(previousState.duelBalance||0), diff=balance-Number(clean.duelBalance||0);
     clean.duelBalance=balance;

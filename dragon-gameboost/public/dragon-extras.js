@@ -32,43 +32,40 @@ css.textContent=`
 `;
 document.head.appendChild(css);
 let cachedForms=[];
+let equippedForm='';
 let lastFetch=0;
 let loading=null;
-async function unlockedForms(){
- if(Date.now()-lastFetch<12000)return cachedForms;
+const session=()=>{try{return localStorage.getItem('nerium.dragon.webSession.v1')||''}catch{return ''}};
+async function loadForms(force=false){
+ if(!force&&Date.now()-lastFetch<12000)return cachedForms;
  if(loading)return loading;
  loading=(async()=>{
   try{
-   const session=localStorage.getItem('nerium.dragon.webSession.v1');
-   if(!session){cachedForms=[];return cachedForms}
-   const response=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({game:'dragon',action:'load_state',webSession:session})});
+   const webSession=session();
+   if(!webSession){cachedForms=[];equippedForm='';return cachedForms}
+   const response=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json'},cache:'no-store',body:JSON.stringify({game:'dragon',action:'load_state',webSession})});
    const data=await response.json();
-   cachedForms=response.ok&&data?.ok&&Array.isArray(data.state?.unlockedDragonForms)?data.state.unlockedDragonForms.filter(id=>STAGES.some(stage=>stage.id===id)):[];
-  }catch{cachedForms=[]}
+   const allowed=Array.isArray(data?.state?.unlockedDragonForms)?data.state.unlockedDragonForms.filter(id=>STAGES.some(stage=>stage.id===id)):[];
+   cachedForms=allowed;
+   equippedForm=allowed.includes(data?.state?.equippedDragonForm)?data.state.equippedDragonForm:'';
+  }catch{cachedForms=[];equippedForm=''}
   lastFetch=Date.now();
   return cachedForms;
  })();
  try{return await loading}finally{loading=null}
 }
+async function equipForm(formId){
+ const webSession=session();
+ if(!webSession)throw new Error('Inicia sesión para cambiar la forma del dragón.');
+ const response=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json'},cache:'no-store',body:JSON.stringify({game:'dragon',action:'equipDragonForm',formId,webSession})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok||!data?.ok)throw new Error(data?.error==='dragon_form_not_claimed'?'Primero reclama esta forma desde el Buzón.':'No se pudo guardar la forma en tu perfil.');
+ cachedForms=Array.isArray(data.unlockedDragonForms)?data.unlockedDragonForms:cachedForms;
+ equippedForm=data.equippedDragonForm||'';
+ lastFetch=Date.now();
+}
 function profileDialog(){
  return Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).find(d=>Array.from(d.querySelectorAll('h3')).some(h=>h.textContent.trim()==='8 iconos predeterminados'))||null;
-}
-function findProfileSave(dialog){
- return Array.from(dialog.querySelectorAll('button')).find(b=>/guardar avatar y marco|guardar cambios de perfil/i.test(b.textContent.trim()));
-}
-async function selectStageAvatar(stage,dialog){
- const input=dialog.querySelector('input[type="file"][accept*="image/png"]');
- if(!input)throw new Error('No se encontró el selector de fotografía del perfil.');
- const response=await fetch(stage.file,{cache:'force-cache'});
- if(!response.ok)throw new Error('No se pudo cargar la forma del dragón.');
- const blob=await response.blob();
- const file=new File([blob],'nerium-dragon-stage-'+stage.number+'.png',{type:'image/png'});
- const transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files;
- input.dispatchEvent(new Event('change',{bubbles:true}));
- const save=findProfileSave(dialog);
- if(!save)throw new Error('Pulsa Guardar avatar y marco para aplicar la forma.');
- save.disabled=true;save.textContent='Preparando forma…';
- window.setTimeout(()=>{save.disabled=false;save.textContent='Guardar avatar y marco';},900);
 }
 async function addStageOptions(){
  const dialog=profileDialog();if(!dialog)return;
@@ -76,21 +73,39 @@ async function addStageOptions(){
  if(!title)return;
  const grid=title.parentElement?.parentElement?.querySelector('.grid.grid-cols-4');
  if(!grid)return;
- const unlocked=await unlockedForms();
- const key=unlocked.slice().sort().join(',');
+ await loadForms();
+ const key=cachedForms.slice().sort().join(',')+'|'+equippedForm;
  let section=dialog.querySelector('.nerium-stage-avatar-section');
  if(!section){section=document.createElement('section');section.className='nerium-stage-avatar-section';grid.parentElement.insertAdjacentElement('afterend',section)}
  if(section.dataset.renderedForms===key)return;
  section.dataset.renderedForms=key;
- section.innerHTML='<h3>Formas desbloqueadas del Dragón</h3><p>Las formas se habilitan con el XP total del grupo y llegan al Buzón. Reclama cada forma antes de seleccionarla y guarda el perfil para usarla como imagen.</p><div class="nerium-stage-avatar-grid"></div>';
+ section.innerHTML='<h3>Formas del Dragón</h3><p>La evolución depende de los puntos reales acumulados por el grupo. Las formas aparecen aquí después de reclamarlas en el Buzón. Tu forma equipada se guarda y valida en el servidor.</p><div class="nerium-stage-avatar-grid"></div>';
  const list=section.querySelector('.nerium-stage-avatar-grid');
+ const defaultButton=document.createElement('button');
+ defaultButton.type='button';defaultButton.className='nerium-stage-avatar-option';
+ defaultButton.setAttribute('aria-pressed',String(!equippedForm));
+ const defaultLabel=document.createElement('span');defaultLabel.textContent='Forma predeterminada';
+ defaultButton.append(defaultLabel);
+ defaultButton.addEventListener('click',async()=>{
+  defaultButton.disabled=true;
+  try{await equipForm('');await addStageOptions()}
+  catch(error){alert(error.message||'No se pudo guardar el perfil.');defaultButton.disabled=false}
+ });
+ list.append(defaultButton);
  for(const stage of STAGES){
-  const button=document.createElement('button');button.type='button';button.className='nerium-stage-avatar-option';button.disabled=!unlocked.includes(stage.id);button.setAttribute('aria-pressed','false');
+  const unlocked=cachedForms.includes(stage.id);
+  const button=document.createElement('button');button.type='button';button.className='nerium-stage-avatar-option';button.disabled=!unlocked;button.setAttribute('aria-pressed',String(equippedForm===stage.id));
   const img=document.createElement('img');img.src=stage.file;img.alt=stage.name;img.loading='lazy';
   const name=document.createElement('span');name.textContent=stage.name;
   button.append(img,name);
-  if(button.disabled){const lock=document.createElement('small');lock.className='nerium-stage-avatar-lock';lock.textContent='Reclama la forma en Buzón';button.append(lock)}
-  button.addEventListener('click',async()=>{if(button.disabled)return;list.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'));button.setAttribute('aria-pressed','true');try{await selectStageAvatar(stage,dialog)}catch(e){button.setAttribute('aria-pressed','false');alert(e.message||'No se pudo seleccionar la forma.')}});
+  if(!unlocked){const lock=document.createElement('small');lock.className='nerium-stage-avatar-lock';lock.textContent='Reclama esta forma en el Buzón';button.append(lock)}
+  else if(equippedForm===stage.id){const active=document.createElement('small');active.className='nerium-stage-avatar-lock';active.textContent='Forma equipada';button.append(active)}
+  button.addEventListener('click',async()=>{
+   if(!unlocked)return;
+   button.disabled=true;
+   try{await equipForm(stage.id);await addStageOptions()}
+   catch(error){button.disabled=false;alert(error.message||'No se pudo guardar la forma.')}
+  });
   list.append(button);
  }
 }

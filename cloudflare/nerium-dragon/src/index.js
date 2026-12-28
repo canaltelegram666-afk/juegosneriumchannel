@@ -408,10 +408,17 @@ async function game(request,env,ctx){
   if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
   // Merge persistent messages and reward claims into the player notification inbox.
+  if(b.action==="equipDragonForm"){
+   const formId=String(b.formId||"").trim();
+   if(formId&&!DRAGON_FORM_STAGES.some(([stageId])=>stageId===formId))return json({ok:false,error:"invalid_dragon_form"},400);
+   await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+   const updated=await sql(env).query("UPDATE community.dragon_game_states SET state=jsonb_set(COALESCE(state,'{}'::jsonb),'{equippedDragonForm}',to_jsonb($2::text),true),updated_at=now() WHERE game_user_id=$1 AND ($2='' OR COALESCE(state->'unlockedDragonForms','[]'::jsonb) ? $2::text) RETURNING state->>'equippedDragonForm' AS equipped_form,state->'unlockedDragonForms' AS unlocked_forms",[id,formId]);
+   if(!updated.length)return json({ok:false,error:"dragon_form_not_claimed"},403);
+   return json({ok:true,equippedDragonForm:updated[0].equipped_form||"",unlockedDragonForms:updated[0].unlocked_forms||[]});
+  }
   if(b.action==="inbox"){
    await awardDragonMilestones(env,id);
    await awardDragonForms(env,id);
-    await awardDragonForms(env,id);
    const data=await arena(env,sql(env),id,b,ctx);
    if(!data?.ok)return json(data||{ok:false,error:"inbox_unavailable"},503);
    const rewards=await sql(env).query("SELECT item_key,kind,title,body,reward_xp,created_at,read_at,claimed_at,metadata FROM community.dragon_inbox_items WHERE game_user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50",[id]);
@@ -612,7 +619,7 @@ async function game(request,env,ctx){
    if(Number(clean.slotVersion||0)!==Number(previousState.slotVersion||0)) return json({ok:false,error:"refresh_slots"},409);
    const activeMilestoneCycle=dragonMilestoneCycleStartUtc();
    if(previousState.milestoneCycleStartUtc&&previousState.milestoneCycleStartUtc!==activeMilestoneCycle)await awardDragonMilestones(env,id,previousState.milestoneCycleStartUtc);
-   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels","unlockedDragonForms"])clean[k]=previousState[k];
+   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels","unlockedDragonForms","equippedDragonForm"])clean[k]=previousState[k];
    const milestoneCycle=dragonMilestoneCycleStartUtc();
    const priorMilestones=String(previousState.milestoneCycleStartUtc||"")===milestoneCycle?(previousState.milestoneStats||{}):{};
    clean.milestoneCycleStartUtc=milestoneCycle;

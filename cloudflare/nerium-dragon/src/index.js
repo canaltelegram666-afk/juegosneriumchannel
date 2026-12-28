@@ -432,6 +432,15 @@ async function game(request,env,ctx){
     if(frameCheck[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
     return json({ok:false,error:"reward_not_claimable"},409);
    }
+   const formId=metadata.source==="dragon_form_unlock"?String(metadata.formId||""):"";
+   if(item.kind==="reward"&&DRAGON_FORM_STAGES.some(([id])=>id===formId)&&Number(item.reward_xp||0)<=0){
+    await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+    const formClaim=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='dragon_form_unlock' AND metadata->>'formId'=$3 RETURNING game_user_id),updated AS (UPDATE community.dragon_game_states s SET state=jsonb_set(COALESCE(s.state,'{}'::jsonb),'{unlockedDragonForms}',CASE WHEN COALESCE(s.state->'unlockedDragonForms','[]'::jsonb) ? $3::text THEN COALESCE(s.state->'unlockedDragonForms','[]'::jsonb) ELSE COALESCE(s.state->'unlockedDragonForms','[]'::jsonb)||jsonb_build_array($3::text) END,true),updated_at=now() FROM claimed c WHERE s.game_user_id=c.game_user_id RETURNING s.state->'unlockedDragonForms' AS forms) SELECT forms FROM updated",[id,itemKey,formId]);
+    if(formClaim.length)return json({ok:true,claimed:true,form:formId,unlockedDragonForms:formClaim[0].forms||[]});
+    const formCheck=await sql(env).query("SELECT claimed_at FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
+    if(formCheck[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
+    return json({ok:false,error:"reward_not_claimable"},409);
+   }
    const rewards=Array.isArray(metadata.rewards)?metadata.rewards:[];
    const allowed=new Set(["points","xp","wheel_spins","extra_duels"]);
    for(const reward of rewards){

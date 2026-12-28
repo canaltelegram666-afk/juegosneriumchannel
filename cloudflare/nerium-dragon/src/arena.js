@@ -107,7 +107,9 @@ async function alertPlayers(env,db,result,mid){
      'bestConsecutiveWins',GREATEST(
       CASE WHEN s.state->>'milestoneCycleStartUtc'=$2::text THEN COALESCE((s.state->'milestoneStats'->>'bestConsecutiveWins')::int,0) ELSE 0 END,
       CASE WHEN p.won THEN (CASE WHEN s.state->>'milestoneCycleStartUtc'=$2::text THEN COALESCE((s.state->'milestoneStats'->>'consecutiveWins')::int,0) ELSE 0 END)+1 ELSE 0 END
-     )
+     ),
+     'pointsPeak',GREATEST(CASE WHEN s.state->>'milestoneCycleStartUtc'=$2::text THEN COALESCE((s.state->'milestoneStats'->>'pointsPeak')::bigint,0) ELSE 0 END,COALESCE((s.state->>'points')::bigint,0)),
+     'streakPeak',GREATEST(CASE WHEN s.state->>'milestoneCycleStartUtc'=$2::text THEN COALESCE((s.state->'milestoneStats'->>'streakPeak')::int,0) ELSE 0 END,COALESCE((s.state->>'streak')::int,0))
     ),
     'milestoneProcessedDuels',COALESCE(s.state->'milestoneProcessedDuels','[]'::jsonb)||jsonb_build_array(duel.mid)
    )

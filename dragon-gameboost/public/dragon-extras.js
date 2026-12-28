@@ -1,59 +1,72 @@
 (() => {
 'use strict';
-const API='https://nerium-dragon.canaltelegram666.workers.dev/api/game';
-const STATE_KEY='nerium.dragon.competitive.v4',SESSION_KEY='nerium.dragon.webSession.v1';
-const icons=['dragon','phoenix','knight','mage','wolf','crown','blade','shield'];
-const labels=['Dragón Ígneo','Dragón Umbrío','Dragón Glacial','Dragón Esmeralda','Dragón Arcano','Dragón Ancestral','Dragón Solar','Dragón de Magma'];
-const palettes=[
- ['#e95736','#ffb64a','#ffe8a0','#84242b'],['#6950b9','#d1a2ff','#ffdbff','#201431'],
- ['#4abbd5','#bdf7ff','#efffff','#193c61'],['#278c64','#a2e8a9','#f4ffc0','#123c2d'],
- ['#9a4ac8','#e5a5ff','#fff0ff','#341346'],['#b17b35','#ffdc86','#fff2c4','#52341d'],
- ['#e3a72d','#ffec7a','#fff7cc','#8d2b24'],['#d85a2c','#ff9b42','#ffe1a0','#411a18']
-];
-let board=null,pending=null,active='global',loading=false,error='';
-function read(k){try{return localStorage.getItem(k)}catch(_){return null}}
-function state(){try{return JSON.parse(read(STATE_KEY)||'{}')}catch(_){return {}}}
-function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function call(action,extra={},auth=false){const body={game:'dragon',action,...extra};if(auth&&read(SESSION_KEY))body.webSession=read(SESSION_KEY);const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok||d.ok===false)throw Error(d.message||d.error||('HTTP '+r.status));return d}
-function rowsHtml(rows,weekly){if(!Array.isArray(rows)||!rows.length)return '<p class="nerium-reward-empty">Todavía no hay puntuaciones registradas.</p>';return rows.slice(0,10).map((r,i)=>'<div class="nerium-reward-rank-row"><span class="nerium-reward-rank-place">'+(Number(r.place)||i+1)+'</span><span class="nerium-reward-rank-name">'+esc(r.display_name||r.username||'Jugador')+'</span><strong>'+Number(weekly?r.weekly_points:r.points||0).toLocaleString('es-ES')+' puntos</strong></div>').join('')}
-function pos(rows){const u=String(state().username||state().neriumUsername||'').replace(/^@/,'').toLowerCase();if(!u)return 'Inicia sesión para ver tu puesto';const r=(rows||[]).find(x=>String(x.username||'').replace(/^@/,'').toLowerCase()===u);return r?'Puesto '+r.place:'Fuera del top 100 mostrado'}
-const prizes=[['1.º puesto','1.000 XP','5 giros'],['2.º puesto','750 XP','3 giros'],['3.º puesto','500 XP','2 giros'],['Resto elegible','100 XP','1 giro']];
-const milestones=[['15 duelos jugados','150 XP'],['30 duelos jugados','300 XP'],['15 victorias','200 XP'],['30 victorias','400 XP'],['50 victorias','700 XP'],['10.000 puntos','100 XP'],['20.000 puntos','200 XP'],['30.000 puntos','350 XP'],['50.000 puntos','600 XP'],['Racha de 7 días','300 XP'],['5 victorias consecutivas','250 XP']];
-function boardHtml(which){const w=which==='weekly',list=w?board?.weekly:board?.global;return '<div class="nerium-reward-board"><div class="nerium-reward-position"><span>Tu posición actual</span><strong>'+esc(pos(list))+'</strong></div><div class="nerium-reward-board-head"><div><span class="nerium-reward-kicker">CLASIFICACIÓN '+(w?'SEMANAL':'GLOBAL')+'</span><h3>'+(w?'Tabla semanal':'Tabla global')+'</h3></div><span class="nerium-reward-score-label">'+(w?'Puntos semanales':'Puntos globales')+'</span></div><div class="nerium-reward-rank-list">'+rowsHtml(list,w)+'</div><div class="nerium-reward-prizes"><h4>Premios del ciclo</h4>'+prizes.map(x=>'<div class="nerium-reward-prize-row"><span>'+x[0]+'</span><strong>'+x[1]+'</strong><span>'+x[2]+'</span></div>').join('')+'</div><p class="nerium-reward-note">Cada clasificación utiliza su propia tabla de puntuación. No exige duelos ni victorias de duelo.</p><p class="nerium-reward-note">El último lunes de cada mes, los premios de ambas clasificaciones se duplican.</p></div>'}
-function dateKey(d){return d.toISOString().slice(0,10)}
-function fortnight(){const base=Date.UTC(2026,11,28),n=new Date(),today=Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate());return dateKey(new Date(base+Math.max(0,Math.floor((today-base)/1209600000))*1209600000))}
-function milestonesHtml(){const start=fortnight(),end=dateKey(new Date(Date.parse(start+'T00:00:00Z')+13*86400000));return '<div class="nerium-reward-board"><div class="nerium-reward-board-head"><div><span class="nerium-reward-kicker">CICLO DE 14 DÍAS</span><h3>Hitos del Dragón</h3></div><span class="nerium-reward-cycle">'+start+' – '+end+'</span></div><p class="nerium-reward-note">Los hitos son independientes de las clasificaciones. Puedes completar varios; cada uno se premia una vez por ciclo.</p><div class="nerium-reward-milestones">'+milestones.map((x,i)=>'<div class="nerium-reward-milestone-row"><span class="nerium-reward-milestone-num">'+String(i+1).padStart(2,'0')+'</span><span>'+x[0]+'</span><strong>'+x[1]+'</strong></div>').join('')+'</div><p class="nerium-reward-note">El primer ciclo empezó el 28/12/2026 a las 00:00 UTC. No se reparten hitos de ciclos anteriores. Los premios se envían al Buzón al cerrar el ciclo.</p></div>'}
-function render(){const host=document.querySelector('#recompensas');if(!host)return;let panel=host.querySelector('[data-nerium-rewards-panel]');if(!panel){panel=document.createElement('div');panel.dataset.neriumRewardsPanel='1';host.appendChild(panel)};Array.from(host.children).forEach(x=>{if(x!==panel)x.style.display='none'});const pendingText=pending===null?'Consulta el Buzón para ver tus premios pendientes.':pending?('Tienes '+pending+' premios pendientes en el Buzón.'):'No tienes premios pendientes de reclamar.';const content=active==='milestones'?milestonesHtml():boardHtml(active);panel.className='nerium-rewards-panel';panel.innerHTML='<div class="nerium-reward-hero"><div class="nerium-reward-hero-icon">✦</div><div><span class="nerium-reward-kicker">NERIUM · RECOMPENSAS</span><h2>Premios del Dragón</h2><p>Clasificaciones y hitos con premios reclamables desde el Buzón.</p></div><button type="button" class="nerium-reward-refresh" data-refresh '+(loading?'disabled':'')+'>'+(loading?'Actualizando…':'Actualizar')+'</button></div><div class="nerium-reward-pending"><span>'+esc(pendingText)+'</span><button type="button" data-mail>Abrir Buzón</button></div><div class="nerium-reward-tabs"><button type="button" data-tab="global" aria-selected="'+(active==='global')+'">Global</button><button type="button" data-tab="weekly" aria-selected="'+(active==='weekly')+'">Semanal</button><button type="button" data-tab="milestones" aria-selected="'+(active==='milestones')+'">Hitos</button></div>'+(error?'<div class="nerium-reward-error">No se pudieron actualizar los datos: '+esc(error)+'. Se mantienen las reglas de premios.</div>':'')+content+'<p class="nerium-reward-footer">Los premios de clasificación se emiten al cerrar la semana. Los hitos se revisan cada 14 días. Todos se reclaman desde el Buzón.</p>';panel.querySelector('[data-refresh]')?.addEventListener('click',load);panel.querySelector('[data-mail]')?.addEventListener('click',()=>window.dispatchEvent(new Event('nerium:open-inbox')));panel.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{active=b.dataset.tab;render()}))}
-async function load(){if(loading)return;loading=true;error='';render();try{board=await call('rewardsLeaderboard');pending=null;if(read(SESSION_KEY)){try{const d=await call('inbox',{},true);pending=(Array.isArray(d.rewards)?d.rewards:[]).filter(x=>x.kind==='reward'&&!x.claimed_at).length}catch(_){pending=null}}}catch(e){error=e?.message||'error de conexión'}finally{loading=false;render()}}
-function avatarSvg(i){const c=palettes[i],id='neriumDragon'+i;return '<svg viewBox="0 0 100 100" role="img" aria-label="'+labels[i]+'" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="'+id+'bg"><stop stop-color="'+c[3]+'"/><stop offset="1" stop-color="#09070a"/></radialGradient><linearGradient id="'+id+'face" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+c[1]+'"/><stop offset=".52" stop-color="'+c[0]+'"/><stop offset="1" stop-color="'+c[3]+'"/></linearGradient><linearGradient id="'+id+'horn" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+c[2]+'"/><stop offset="1" stop-color="'+c[0]+'"/></linearGradient></defs><circle cx="50" cy="50" r="49" fill="url(#'+id+'bg)"/><path d="M34 34C22 28 16 15 15 7c12 6 22 13 29 27M66 34c12-6 18-19 19-27-12 6-22 13-29 27" fill="url(#'+id+'horn)" stroke="'+c[2]+'" stroke-width="2"/><path d="M28 52 13 43l9 23-10 8 21-4M72 52l15-9-9 23 10 8-21-4" fill="'+c[0]+'" stroke="'+c[2]+'" stroke-width="2"/><path d="M25 42 17 30l16 7 4-15 13 13 13-13 4 15 16-7-8 12-4 23c-3 15-15 24-21 28-6-4-18-13-21-28z" fill="url(#'+id+'face)" stroke="'+c[2]+'" stroke-width="2.5"/><path d="M28 48c7-8 15-8 22-2-7 6-14 8-22 2m22-2c7-6 15-6 22 2-8 6-15 4-22-2" fill="#10090e" stroke="'+c[2]+'" stroke-width="1.5"/><path d="M36 49l8 1-3 4h-7zm28 0-8 1 3 4h7z" fill="'+c[2]+'"/><path d="M36 61c8-6 20-6 28 0l-4 13c-5 5-15 5-20 0z" fill="'+c[3]+'" stroke="'+c[2]+'" stroke-width="2"/><path d="M43 69h4m6 0h4M50 31l-5 8h10zM29 61l-7 3m49-3 7 3" stroke="'+c[2]+'" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M36 80l-8 8m36-8 8 8M42 84l-3 9m19-9 3 9" stroke="'+c[0]+'" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="42" r="3" fill="'+c[2]+'"/></svg>'}
-function setArt(target,i){if(!target)return;const n=Math.max(0,Math.min(7,i));if(target.dataset.dragonAvatar===String(n))return;const span=document.createElement('span');span.className='nerium-dragon-avatar-art';span.innerHTML=avatarSvg(n);target.replaceChildren(span);target.dataset.dragonAvatar=String(n);target.classList.add('nerium-dragon-avatar-shell')}
-function updateAvatars(){
- const head=Array.from(document.querySelectorAll('h3')).find(x=>x.textContent.trim()==='8 iconos predeterminados');
- let selected=-1;
- if(head){
-  const wrap=head.parentElement?.parentElement,grid=wrap?.querySelector('.grid.grid-cols-4'),buttons=Array.from(grid?.querySelectorAll(':scope > button')||[]).slice(0,8);
-  buttons.forEach((b,i)=>{
-   setArt(b.firstElementChild?.firstElementChild,i);
-   const label=b.lastElementChild?.tagName==='SPAN'?b.lastElementChild:null;
-   if(label)label.textContent=labels[i];
-   if(b.className.includes('border-[#E62E3D]'))selected=i;
-  });
- }
- const st=state();
- if(st.avatarPhotoDataUrl)return;
- const saved=Math.max(0,icons.indexOf(String(st.avatarIcon||'dragon')));
- const ix=selected>=0?selected:saved;
- const dialog=head?.closest('[role="dialog"]')||head?.closest('.fixed.inset-0');
- const preview=dialog?.querySelector('div.relative.shrink-0.rounded-full');
- if(preview)setArt(preview.firstElementChild,ix);
- const name=String(st.playerName||'').trim(),header=document.querySelector('header');
- if(name&&header){
-  const btn=Array.from(header.querySelectorAll('button')).find(b=>b.textContent.includes(name));
-  const badge=btn?.querySelector('div.relative.shrink-0.rounded-full');
-  if(badge)setArt(badge.firstElementChild,ix);
+const STAGES=Array.from({length:12},(_,i)=>({number:i+1,file:'/iconos/dragon/stages/stage-'+String(i+1).padStart(2,'0')+'-'+['huevo','huevo-fisurado','huevo-agrietado','eclosion','nacimiento','cria','bebe','bebe-alado','pequeno','joven','adulto','legendario'][i]+'.png',name:['Huevo','Huevo fisurado','Huevo agrietado','Eclosión','Nacimiento','Cría','Bebé','Bebé alado','Pequeño','Joven','Adulto','Legendario'][i]}));
+const css=document.createElement('style');
+css.textContent=`
+/* El panel de notificaciones utiliza las mismas dimensiones y jerarquía visual que Perfil. */
+.mail .letter{width:min(100%,672px)!important;max-width:672px!important;max-height:92dvh!important;border-radius:1rem!important;border:1px solid #5B212C!important;background:#130B0E!important;padding:clamp(16px,3vw,24px)!important;box-shadow:0 24px 80px #000b!important}
+.mail{padding:12px!important;background:#000b!important;backdrop-filter:blur(8px)!important}
+.nerium-stage-avatar-section{margin-top:20px;padding:14px;border:1px solid #341A20;border-radius:14px;background:#160E11}
+.nerium-stage-avatar-section h3{margin:0;color:#fff;font-size:14px;font-weight:800}
+.nerium-stage-avatar-section p{margin:5px 0 12px;color:#B89FA4;font-size:11px;line-height:1.45}
+.nerium-stage-avatar-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.nerium-stage-avatar-option{min-width:0;padding:8px 5px;border:1px solid #321A20;border-radius:12px;background:#10090c;color:#EFE3E5;font-size:11px;font-weight:700}
+.nerium-stage-avatar-option:disabled{opacity:.34;filter:grayscale(1)}
+.nerium-stage-avatar-option[aria-pressed=true]{border-color:#E62E3D;background:#291118;box-shadow:0 0 0 1px #E62E3D55}
+.nerium-stage-avatar-option img{display:block;width:68px;height:68px;max-width:100%;margin:0 auto 5px;object-fit:contain;object-position:center;border-radius:50%;background:radial-gradient(circle,#3b171d,#080607 72%);border:2px solid #81505a}
+.nerium-stage-avatar-option:disabled img{border-color:#4b3b40}
+.nerium-stage-avatar-lock{display:block;color:#B89FA4;font-size:9px;font-weight:500;margin-top:3px}
+@media(max-width:420px){.nerium-stage-avatar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nerium-stage-avatar-option img{width:76px;height:76px}}
+`;
+document.head.appendChild(css);
+function currentStage(){
+ const imgs=Array.from(document.querySelectorAll('.dragon-body img[src*="/iconos/dragon/stages/"],img[src*="/iconos/dragon/stages/stage-"]'));
+ let highest=1;
+ for(const img of imgs){const m=(img.getAttribute('src')||'').match(/stage-(\d{2})-/);if(m)highest=Math.max(highest,Number(m[1]))}
+ return Math.min(12,highest);
+}
+function profileDialog(){return Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).find(d=>Array.from(d.querySelectorAll('h3')).some(h=>h.textContent.trim()==='8 iconos predeterminados'))||null}
+function findProfileSave(dialog){return Array.from(dialog.querySelectorAll('button')).find(b=>/guardar avatar y marco|guardar cambios de perfil/i.test(b.textContent.trim()))}
+async function selectStageAvatar(stage,dialog){
+ const input=dialog.querySelector('input[type="file"][accept*="image/png"]');
+ if(!input)throw new Error('No se encontró el selector de fotografía del perfil.');
+ const response=await fetch(stage.file,{cache:'force-cache'});
+ if(!response.ok)throw new Error('No se pudo cargar la forma del dragón.');
+ const blob=await response.blob();
+ const file=new File([blob],'nerium-dragon-stage-'+stage.number+'.png',{type:'image/png'});
+ const transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files;
+ input.dispatchEvent(new Event('change',{bubbles:true}));
+ const save=findProfileSave(dialog);
+ if(!save)throw new Error('Pulsa Guardar avatar y marco para aplicar la forma.');
+ save.disabled=true;
+ save.textContent='Preparando forma…';
+ window.setTimeout(()=>{save.disabled=false;save.textContent='Guardar avatar y marco';},900);
+}
+function addStageOptions(){
+ const dialog=profileDialog();if(!dialog)return;
+ const title=Array.from(dialog.querySelectorAll('h3')).find(h=>h.textContent.trim()==='8 iconos predeterminados');
+ if(!title)return;
+ const grid=title.parentElement?.parentElement?.querySelector('.grid.grid-cols-4');
+ if(!grid)return;
+ let section=dialog.querySelector('.nerium-stage-avatar-section');
+ if(!section){section=document.createElement('section');section.className='nerium-stage-avatar-section';grid.parentElement.insertAdjacentElement('afterend',section)}
+ const unlocked=currentStage();
+ const currentImage=dialog.querySelector('img[src^="data:image/"]');
+ const selectedFile=currentImage?.src||'';
+ section.innerHTML='<h3>Formas desbloqueadas del Dragón</h3><p>Al evolucionar tu dragón, sus formas se habilitan aquí. Elige una y guarda el perfil para usarla como imagen.</p><div class="nerium-stage-avatar-grid"></div>';
+ const list=section.querySelector('.nerium-stage-avatar-grid');
+ for(const stage of STAGES){
+  const button=document.createElement('button');button.type='button';button.className='nerium-stage-avatar-option';button.disabled=stage.number>unlocked;button.setAttribute('aria-pressed','false');
+  const img=document.createElement('img');img.src=stage.file;img.alt=stage.name;img.loading='lazy';
+  const name=document.createElement('span');name.textContent=stage.name;
+  button.append(img,name);
+  if(button.disabled){const lock=document.createElement('small');lock.className='nerium-stage-avatar-lock';lock.textContent='Aún no desbloqueada';button.append(lock)}
+  button.addEventListener('click',async()=>{if(button.disabled)return;list.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'));button.setAttribute('aria-pressed','true');try{await selectStageAvatar(stage,dialog)}catch(e){button.setAttribute('aria-pressed','false');alert(e.message||'No se pudo seleccionar la forma.')}});
+  list.append(button);
  }
 }
-const style=document.createElement('style');style.textContent='.nerium-dragon-avatar-shell{overflow:hidden!important;padding:0!important;background:#120a0d!important}.nerium-dragon-avatar-art{display:block;width:100%;height:100%;border-radius:9999px;overflow:hidden}.nerium-dragon-avatar-art svg{display:block;width:100%;height:100%;border-radius:9999px}';document.head.appendChild(style);
-function boot(){const host=document.querySelector('#recompensas');if(host){let panel=host.querySelector('[data-nerium-rewards-panel]');if(!panel)render();else Array.from(host.children).forEach(x=>{if(x!==panel)x.style.display='none'})}updateAvatars()}
-let queued=false;const ob=new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;boot()})});ob.observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('click',e=>{const b=e.target?.closest?.('button');if(b&&b.textContent.trim()==='Recompensas')load()});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();load();
+let queued=false;
+const observer=new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;addStageOptions()})});
+observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',addStageOptions,{once:true});else addStageOptions();
 })();

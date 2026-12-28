@@ -181,14 +181,14 @@ async function awardDragonRankFrames(env) {
  for(const row of top){
   const frame=frames[Number(row.place)-1];
   const query = [
-   "WITH previous AS MATERIALIZED (SELECT game_user_id,COALESCE(unlocked_rank_frames,'[]'::jsonb) ? $2::text AS had_frame FROM community.dragon_accounts WHERE game_user_id=$1),",
-   "updated AS (UPDATE community.dragon_accounts SET unlocked_rank_frames=CASE WHEN COALESCE(unlocked_rank_frames,'[]'::jsonb) ? $2::text THEN COALESCE(unlocked_rank_frames,'[]'::jsonb) ELSE COALESCE(unlocked_rank_frames,'[]'::jsonb)||to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=now() WHERE game_user_id=$1 RETURNING game_user_id)",
    "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata)",
-   "SELECT 'ranking-frame:'||$3::text||':'||$2::text,u.game_user_id,'message',",
+   "SELECT 'ranking-frame:'||$3::text||':'||$2::text,$1,'reward',",
    "CASE $2::text WHEN 'gold' THEN '¡Primer puesto en la clasificación!' WHEN 'silver' THEN '¡Segundo puesto en la clasificación!' ELSE '¡Tercer puesto en la clasificación!' END,",
-   "CASE $2::text WHEN 'gold' THEN 'Has conseguido el marco Oro por quedar en el puesto 1 de la clasificación. Ya puedes equiparlo en tu perfil.' WHEN 'silver' THEN 'Has conseguido el marco Plata por quedar en el puesto 2 de la clasificación. Ya puedes equiparlo en tu perfil.' ELSE 'Has conseguido el marco Bronce por quedar en el puesto 3 de la clasificación. Ya puedes equiparlo en tu perfil.' END,",
+   "CASE $2::text WHEN 'gold' THEN 'Has conseguido el marco Oro. Reclámalo desde el Buzón para desbloquearlo en tu perfil.' WHEN 'silver' THEN 'Has conseguido el marco Plata. Reclámalo desde el Buzón para desbloquearlo en tu perfil.' ELSE 'Has conseguido el marco Bronce. Reclámalo desde el Buzón para desbloquearlo en tu perfil.' END,",
    "0,jsonb_build_object('source','ranking','frame',$2::text,'place',$4::int,'seasonStartUtc',$3::text)",
-   "FROM updated u JOIN previous p USING(game_user_id) WHERE NOT p.had_frame ON CONFLICT(item_key,game_user_id) DO NOTHING"
+   "WHERE EXISTS (SELECT 1 FROM community.dragon_accounts WHERE game_user_id=$1)",
+   "ON CONFLICT(item_key,game_user_id) DO UPDATE SET kind='reward',title=EXCLUDED.title,body=EXCLUDED.body,metadata=EXCLUDED.metadata",
+   "WHERE community.dragon_inbox_items.claimed_at IS NULL"
   ].join(' ');
   await sql(env).query(query,[Number(row.game_user_id),frame,weekStartUtc,Number(row.place)]);
  }
@@ -288,6 +288,14 @@ async function game(request,env,ctx){
    const item=rows[0];if(!item)return json({ok:false,error:"inbox_item_not_found"},404);
    if(item.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
    let metadata=item.metadata||{};if(typeof metadata==="string"){try{metadata=JSON.parse(metadata)}catch{metadata={}}}
+   const frame=metadata.source==="ranking"?String(metadata.frame||""):"";
+   if(item.kind==="reward"&&["gold","silver","bronze"].includes(frame)&&Number(item.reward_xp||0)<=0){
+    const frameClaim=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='ranking' AND metadata->>'frame'=$3 RETURNING game_user_id),updated AS (UPDATE community.dragon_accounts a SET unlocked_rank_frames=CASE WHEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ? $3::text THEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ELSE COALESCE(a.unlocked_rank_frames,'[]'::jsonb)||jsonb_build_array($3::text) END,updated_at=now() FROM claimed c WHERE a.game_user_id=c.game_user_id RETURNING a.unlocked_rank_frames) SELECT unlocked_rank_frames FROM updated",[id,itemKey,frame]);
+    if(frameClaim.length)return json({ok:true,claimed:true,frame,unlockedRankFrames:frameClaim[0].unlocked_rank_frames||[]});
+    const frameCheck=await sql(env).query("SELECT claimed_at FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
+    if(frameCheck[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
+    return json({ok:false,error:"reward_not_claimable"},409);
+   }
    const rewards=Array.isArray(metadata.rewards)?metadata.rewards:[];
    const allowed=new Set(["points","xp","wheel_spins","extra_duels"]);
    for(const reward of rewards){

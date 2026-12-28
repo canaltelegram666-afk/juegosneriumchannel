@@ -154,7 +154,9 @@ main > section, main section#arena, main section#misiones,
 main section#minijuegos, main section#duelos, main section#clasificacion,
 main section#ligas, main section#recompensas {
   position: relative;
-  overflow: clip;
+  min-width: 0;
+  /* Keep menus, tooltips and game overlays from being clipped by panels. */
+  overflow: visible;
 }
 .nerium-game-card {
   isolation: isolate;

@@ -26,3 +26,9 @@ img[src*="/juegosneriumchannel/iconos/dragon/sello.webp"]{width:100%!important;h
 
 /* Mantener visibles los jugadores disponibles en la parte superior de Duelos. */
 main[data-nerium-tab=duelos] #duelos>section.nerium-available-players:not(:has(#duelos)){display:block!important}
+
+/* Marco exterior real: avatar ligeramente más pequeño para quedar dentro del hueco del SVG. */
+.nerium-profile-frame-shell{padding:0!important;overflow:visible!important;background:transparent!important;}
+.nerium-profile-frame-shell>div{position:relative!important;width:100%!important;height:100%!important;overflow:visible!important;border-radius:50%!important;background:transparent!important;}
+.nerium-profile-frame-shell>div>img:last-child{position:absolute!important;inset:-1.5%!important;width:103%!important;height:103%!important;max-width:none!important;object-fit:contain!important;z-index:2!important;pointer-events:none!important;}
+.nerium-profile-frame-shell>div>div:first-child{inset:16.5%!important;z-index:1!important;overflow:hidden!important;border-radius:50%!important;background:#000!important;}

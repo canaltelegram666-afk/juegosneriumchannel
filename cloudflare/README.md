@@ -4,25 +4,24 @@ Este repositorio conserva el código fuente de los Workers que siguen activos pa
 
 | Worker | Código fuente | Función |
 |---|---|---|
-| `nerium-dragon` | `cloudflare/nerium-dragon` | API y lógica del juego Dragón del Grupo |
+| `nerium-dragon` | `cloudflare/nerium-dragon` | API y lógica del juego Dragón |
 
-## Dependencia comunitaria
+## Despliegues
 
-El Worker `nerium-dragon` utiliza el Service Binding `COMMUNITY`, que apunta al Worker desplegado `nerium-community`. Ese servicio se administra fuera de este repositorio y debe conservarse.
+GitHub Actions no se utiliza para validar ni desplegar estos Workers. Los cambios en GitHub no publican nada en Cloudflare.
 
-## Secretos
+Cuando se autorice un despliegue, se realiza directamente mediante Wrangler desde un equipo autorizado o desde el panel de Cloudflare.
 
-No guardar credenciales ni tokens en GitHub. El workflow valida el Worker y permite desplegarlo manualmente desde Actions, con los secretos del entorno `Production`:
-
-- `CLOUDFLARE_API_TOKEN`
-- `CLOUDFLARE_ACCOUNT_ID`
-
-El Worker `nerium-dragon` mantiene sus secretos y variables configurados en Cloudflare. No copiarlos a archivos versionados.
-
-## Validación local
+Validación local:
 
 ```bash
 cd cloudflare/nerium-dragon
 npm install
 npm run build
 ```
+
+## Secretos
+
+Las credenciales y variables del Worker permanecen configuradas en Cloudflare. No guardar tokens, claves ni cadenas de conexión en GitHub, archivos versionados o variables de GitHub Actions.
+
+El Worker conserva su configuración y sus conexiones actuales. Esta documentación no autoriza cambios en Neon ni en los servicios de producción.

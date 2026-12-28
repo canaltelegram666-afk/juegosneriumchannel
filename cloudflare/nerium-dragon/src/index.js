@@ -214,11 +214,11 @@ async function awardDragonMilestones(env,gameUserId) {
   ["duel_wins_15","15 victorias",Number(stats.duelsWon||0),15,200],
   ["duel_wins_30","30 victorias",Number(stats.duelsWon||0),30,400],
   ["duel_wins_50","50 victorias",Number(stats.duelsWon||0),50,700],
-  ["points_10000","10.000 puntos",Number(state.points||0),10000,100],
-  ["points_20000","20.000 puntos",Number(state.points||0),20000,200],
-  ["points_30000","30.000 puntos",Number(state.points||0),30000,350],
-  ["points_50000","50.000 puntos",Number(state.points||0),50000,600],
-  ["streak_7","Racha de 7 días",Number(state.streak||0),7,300],
+  ["points_10000","10.000 puntos",Math.max(Number(stats.pointsPeak||0),Number(state.points||0)),10000,100],
+  ["points_20000","20.000 puntos",Math.max(Number(stats.pointsPeak||0),Number(state.points||0)),20000,200],
+  ["points_30000","30.000 puntos",Math.max(Number(stats.pointsPeak||0),Number(state.points||0)),30000,350],
+  ["points_50000","50.000 puntos",Math.max(Number(stats.pointsPeak||0),Number(state.points||0)),50000,600],
+  ["streak_7","Racha de 7 días",Math.max(Number(stats.streakPeak||0),Number(state.streak||0)),7,300],
   ["wins_streak_5","5 victorias consecutivas",Number(stats.bestConsecutiveWins||stats.consecutiveWins||0),5,250]
  ];
  for(const [key,label,value,threshold,xp] of checks) {

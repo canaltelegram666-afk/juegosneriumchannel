@@ -27,8 +27,33 @@ function render(){const host=document.querySelector('#recompensas');if(!host)ret
 async function load(){if(loading)return;loading=true;error='';render();try{board=await call('rewardsLeaderboard');pending=null;if(read(SESSION_KEY)){try{const d=await call('inbox',{},true);pending=(Array.isArray(d.rewards)?d.rewards:[]).filter(x=>x.kind==='reward'&&!x.claimed_at).length}catch(_){pending=null}}}catch(e){error=e?.message||'error de conexión'}finally{loading=false;render()}}
 function avatarSvg(i){const c=palettes[i],id='neriumDragon'+i;return '<svg viewBox="0 0 100 100" role="img" aria-label="'+labels[i]+'" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="'+id+'bg"><stop stop-color="'+c[3]+'"/><stop offset="1" stop-color="#09070a"/></radialGradient><linearGradient id="'+id+'face" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+c[1]+'"/><stop offset=".52" stop-color="'+c[0]+'"/><stop offset="1" stop-color="'+c[3]+'"/></linearGradient><linearGradient id="'+id+'horn" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+c[2]+'"/><stop offset="1" stop-color="'+c[0]+'"/></linearGradient></defs><circle cx="50" cy="50" r="49" fill="url(#'+id+'bg)"/><path d="M34 34C22 28 16 15 15 7c12 6 22 13 29 27M66 34c12-6 18-19 19-27-12 6-22 13-29 27" fill="url(#'+id+'horn)" stroke="'+c[2]+'" stroke-width="2"/><path d="M28 52 13 43l9 23-10 8 21-4M72 52l15-9-9 23 10 8-21-4" fill="'+c[0]+'" stroke="'+c[2]+'" stroke-width="2"/><path d="M25 42 17 30l16 7 4-15 13 13 13-13 4 15 16-7-8 12-4 23c-3 15-15 24-21 28-6-4-18-13-21-28z" fill="url(#'+id+'face)" stroke="'+c[2]+'" stroke-width="2.5"/><path d="M28 48c7-8 15-8 22-2-7 6-14 8-22 2m22-2c7-6 15-6 22 2-8 6-15 4-22-2" fill="#10090e" stroke="'+c[2]+'" stroke-width="1.5"/><path d="M36 49l8 1-3 4h-7zm28 0-8 1 3 4h7z" fill="'+c[2]+'"/><path d="M36 61c8-6 20-6 28 0l-4 13c-5 5-15 5-20 0z" fill="'+c[3]+'" stroke="'+c[2]+'" stroke-width="2"/><path d="M43 69h4m6 0h4M50 31l-5 8h10zM29 61l-7 3m49-3 7 3" stroke="'+c[2]+'" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M36 80l-8 8m36-8 8 8M42 84l-3 9m19-9 3 9" stroke="'+c[0]+'" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="42" r="3" fill="'+c[2]+'"/></svg>'}
 function setArt(target,i){if(!target)return;const n=Math.max(0,Math.min(7,i));if(target.dataset.dragonAvatar===String(n))return;const span=document.createElement('span');span.className='nerium-dragon-avatar-art';span.innerHTML=avatarSvg(n);target.replaceChildren(span);target.dataset.dragonAvatar=String(n);target.classList.add('nerium-dragon-avatar-shell')}
-function updateAvatars(){const head=Array.from(document.querySelectorAll('h3')).find(x=>x.textContent.trim()==='8 iconos predeterminados');if(!head)return;const wrap=head.parentElement?.parentElement,grid=wrap?.querySelector('.grid.grid-cols-4'),buttons=Array.from(grid?.querySelectorAll(':scope > button')||[]).slice(0,8);let selected=-1;buttons.forEach((b,i)=>{setArt(b.firstElementChild?.firstElementChild,i);const label=b.lastElementChild?.tagName==='SPAN'?b.lastElementChild:null;if(label)label.textContent=labels[i];if(b.className.includes('border-[#E62E3D]'))selected=i});const st=state();if(st.avatarPhotoDataUrl)return;const id=String(st.avatarIcon||'dragon'),saved=Math.max(0,icons.indexOf(id)),ix=selected>=0?selected:saved;const dialog=head.closest('[role="dialog"]')||head.closest('.fixed.inset-0');const preview=dialog?.querySelector('div.relative.shrink-0.rounded-full');if(preview)setArt(preview.firstElementChild,ix);const name=String(st.playerName||'').trim(),header=document.querySelector('header');if(name&&header){const btn=Array.from(header.querySelectorAll('button')).find(b=>b.textContent.includes(name));const badge=btn?.querySelector('div.relative.shrink-0.rounded-full');if(badge)setArt(badge.firstElementChild,ix)}}
+function updateAvatars(){
+ const head=Array.from(document.querySelectorAll('h3')).find(x=>x.textContent.trim()==='8 iconos predeterminados');
+ let selected=-1;
+ if(head){
+  const wrap=head.parentElement?.parentElement,grid=wrap?.querySelector('.grid.grid-cols-4'),buttons=Array.from(grid?.querySelectorAll(':scope > button')||[]).slice(0,8);
+  buttons.forEach((b,i)=>{
+   setArt(b.firstElementChild?.firstElementChild,i);
+   const label=b.lastElementChild?.tagName==='SPAN'?b.lastElementChild:null;
+   if(label)label.textContent=labels[i];
+   if(b.className.includes('border-[#E62E3D]'))selected=i;
+  });
+ }
+ const st=state();
+ if(st.avatarPhotoDataUrl)return;
+ const saved=Math.max(0,icons.indexOf(String(st.avatarIcon||'dragon')));
+ const ix=selected>=0?selected:saved;
+ const dialog=head?.closest('[role="dialog"]')||head?.closest('.fixed.inset-0');
+ const preview=dialog?.querySelector('div.relative.shrink-0.rounded-full');
+ if(preview)setArt(preview.firstElementChild,ix);
+ const name=String(st.playerName||'').trim(),header=document.querySelector('header');
+ if(name&&header){
+  const btn=Array.from(header.querySelectorAll('button')).find(b=>b.textContent.includes(name));
+  const badge=btn?.querySelector('div.relative.shrink-0.rounded-full');
+  if(badge)setArt(badge.firstElementChild,ix);
+ }
+}
 const style=document.createElement('style');style.textContent='.nerium-dragon-avatar-shell{overflow:hidden!important;padding:0!important;background:#120a0d!important}.nerium-dragon-avatar-art{display:block;width:100%;height:100%;border-radius:9999px;overflow:hidden}.nerium-dragon-avatar-art svg{display:block;width:100%;height:100%;border-radius:9999px}';document.head.appendChild(style);
-function boot(){const host=document.querySelector('#recompensas');if(host&&!host.querySelector('[data-nerium-rewards-panel]'))render();updateAvatars()}
+function boot(){const host=document.querySelector('#recompensas');if(host){let panel=host.querySelector('[data-nerium-rewards-panel]');if(!panel)render();else Array.from(host.children).forEach(x=>{if(x!==panel)x.style.display='none'})}updateAvatars()}
 let queued=false;const ob=new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;boot()})});ob.observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('click',e=>{const b=e.target?.closest?.('button');if(b&&b.textContent.trim()==='Recompensas')load()});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();load();
 })();

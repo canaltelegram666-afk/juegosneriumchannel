@@ -26,7 +26,7 @@
     <script type="module" crossorigin src="/index-tsKJsJFn.js?v=20261228buzonfix"></script>
     <link rel="stylesheet" crossorigin href="/index-CJa4xNVf.css?v=20261228buzonfix">
     <link rel="stylesheet" href="/nerium-refresh.css?v=20261228buzonfix" />
-    <link rel="stylesheet" href="/mobile-ux.css?v=20261228mobile1" />
+    <link rel="stylesheet" href="/mobile-ux.css?v=20261228mobile2" />
   </head>
   <body class="bg-[#080607] text-[#F5EFEF] antialiased">
     <div id="root"></div>
@@ -40,13 +40,8 @@
             resumeQueued = false;
             const root = document.getElementById('root');
             if (!root) return;
-            // Reset the drawing surface after Android suspends a background tab.
-            root.querySelectorAll('canvas').forEach(canvas => {
-              if (!canvas.isConnected) return;
-              canvas.width = canvas.width || 1;
-              canvas.height = canvas.height || 1;
-            });
-            // Ask responsive canvases to recalculate their pixel dimensions and DPR.
+            // Notify responsive game surfaces after a suspended mobile tab resumes.
+            // Do not assign canvas.width/height here: that clears its drawing buffer.
             window.dispatchEvent(new Event('resize'));
             // Re-decode already-loaded artwork without changing its URL or game state.
             root.querySelectorAll('img').forEach(img => {

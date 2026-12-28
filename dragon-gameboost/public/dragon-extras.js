@@ -51,8 +51,8 @@ function addStageOptions(){
  let section=dialog.querySelector('.nerium-stage-avatar-section');
  if(!section){section=document.createElement('section');section.className='nerium-stage-avatar-section';grid.parentElement.insertAdjacentElement('afterend',section)}
  const unlocked=currentStage();
- const currentImage=dialog.querySelector('img[src^="data:image/"]');
- const selectedFile=currentImage?.src||'';
+ if(section.dataset.renderedStage===String(unlocked))return;
+ section.dataset.renderedStage=String(unlocked);
  section.innerHTML='<h3>Formas desbloqueadas del Dragón</h3><p>Al evolucionar tu dragón, sus formas se habilitan aquí. Elige una y guarda el perfil para usarla como imagen.</p><div class="nerium-stage-avatar-grid"></div>';
  const list=section.querySelector('.nerium-stage-avatar-grid');
  for(const stage of STAGES){

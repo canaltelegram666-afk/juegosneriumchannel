@@ -202,11 +202,11 @@ function dragonMilestoneCycleStartUtc(date=new Date()) {
  const cycle=Math.max(0,Math.floor(days/14));
  return new Date(base+cycle*14*86400000).toISOString().slice(0,10);
 }
-async function awardDragonMilestones(env,gameUserId) {
+async function awardDragonMilestones(env,gameUserId,cycleOverride=null) {
  const rows=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[gameUserId]);
  if(!rows.length)return;
  const state=rows[0].state||{};
- const cycle=dragonMilestoneCycleStartUtc();
+ const cycle=cycleOverride||dragonMilestoneCycleStartUtc();
  const stats=String(state.milestoneCycleStartUtc||"")===cycle?(state.milestoneStats||{}):{};
  const checks=[
   ["duels_played_15","15 duelos jugados",Number(stats.duelsPlayed||0),15,150],
@@ -228,6 +228,53 @@ async function awardDragonMilestones(env,gameUserId) {
    ["milestone:"+cycle+":"+key,gameUserId,"Hito completado: "+label,"Has completado el hito "+label+". Reclama tus "+xp+" XP desde el Buzón.",key,cycle,xp]
   );
  }
+}
+function previousDragonMilestoneCycleStartUtc(date=new Date()) {
+ const base=Date.UTC(2026,11,28);
+ const today=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate());
+ const days=Math.floor((today-base)/86400000);
+ if(days<=0||days%14!==0)return null;
+ return new Date(base+(days/14-1)*14*86400000).toISOString().slice(0,10);
+}
+async function awardAllDragonMilestones(env,cycle) {
+ return sql(env).query(`
+  WITH players AS (
+   SELECT game_user_id,state,
+    CASE WHEN state->>'milestoneCycleStartUtc'=$1::text THEN COALESCE(state->'milestoneStats','{}'::jsonb) ELSE '{}'::jsonb END AS stats
+   FROM community.dragon_game_states
+  ), milestones AS (
+   SELECT * FROM (VALUES
+    ('duels_played_15','15 duelos jugados','duelsPlayed',15,150),
+    ('duels_played_30','30 duelos jugados','duelsPlayed',30,300),
+    ('duel_wins_15','15 victorias','duelsWon',15,200),
+    ('duel_wins_30','30 victorias','duelsWon',30,400),
+    ('duel_wins_50','50 victorias','duelsWon',50,700),
+    ('points_10000','10.000 puntos','pointsPeak',10000,100),
+    ('points_20000','20.000 puntos','pointsPeak',20000,200),
+    ('points_30000','30.000 puntos','pointsPeak',30000,350),
+    ('points_50000','50.000 puntos','pointsPeak',50000,600),
+    ('streak_7','Racha de 7 días','streakPeak',7,300),
+    ('wins_streak_5','5 victorias consecutivas','bestConsecutiveWins',5,250)
+   ) AS m(id,label,metric,threshold,xp)
+  ), eligible AS (
+   SELECT p.game_user_id,m.id,m.label,m.threshold,m.xp,
+    CASE m.metric
+     WHEN 'duelsPlayed' THEN COALESCE((p.stats->>'duelsPlayed')::int,0)
+     WHEN 'duelsWon' THEN COALESCE((p.stats->>'duelsWon')::int,0)
+     WHEN 'pointsPeak' THEN GREATEST(COALESCE((p.stats->>'pointsPeak')::bigint,0),COALESCE((p.state->>'points')::bigint,0))
+     WHEN 'streakPeak' THEN GREATEST(COALESCE((p.stats->>'streakPeak')::int,0),COALESCE((p.state->>'streak')::int,0))
+     WHEN 'bestConsecutiveWins' THEN COALESCE((p.stats->>'bestConsecutiveWins')::int,0)
+     ELSE 0
+    END AS value
+   FROM players p CROSS JOIN milestones m
+  )
+  INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata)
+  SELECT 'milestone:'||$1::text||':'||id,game_user_id,'reward','Hito completado: '||label,
+   'Has completado el hito '||label||'. Reclama tus '||xp||' XP desde el Buzón.',0,
+   jsonb_build_object('source','milestone_reward','milestoneId',id,'cycleStartUtc',$1::text,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',xp)))
+  FROM eligible WHERE value>=threshold
+  ON CONFLICT(item_key,game_user_id) DO NOTHING
+ `,[cycle]);
 }
 async function awardDragonRankFrames(env,cycleStartUtc=utcWeekStartKey()) {
  const top=await sql(env).query("WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),ranked AS (SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY points DESC,created_at ASC,id ASC) AS place FROM deduplicated WHERE duplicate_rank=1) SELECT game_user_id,place FROM ranked WHERE place<=3 ORDER BY place");
@@ -586,6 +633,7 @@ async function game(request,env,ctx){
    const serialized=JSON.stringify(clean);
    if(serialized.length>60000)return json({ok:false,error:"state_too_large"},413);
    await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state||jsonb_build_object('duelsPaused',COALESCE(dragon_game_states.state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE (now()<'2026-12-24T00:00:00Z'::timestamptz OR coalesce(dragon_game_states.state->>'duelsPlayed','0')=coalesce(EXCLUDED.state->>'duelsPlayed','0')) AND (dragon_game_states.state->>'slotVersion') IS NOT DISTINCT FROM (EXCLUDED.state->>'slotVersion') AND (dragon_game_states.state->>'seasonStartUtc') IS NOT DISTINCT FROM (EXCLUDED.state->>'seasonStartUtc')",[id,serialized]);
+   await awardDragonMilestones(env,id);
    return json({ok:true,updatedAt:new Date().toISOString()});
   }
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});}
@@ -628,6 +676,8 @@ export default {async fetch(request,env,ctx){
  finally{
   if(date.getUTCDay()===1&&date.getUTCHours()===0&&date.getUTCMinutes()===0){
    const cycleStartUtc=utcWeekStartKey(new Date(date.getTime()-1));
+   const previousMilestoneCycle=previousDragonMilestoneCycleStartUtc(date);
+   if(previousMilestoneCycle)await awardAllDragonMilestones(env,previousMilestoneCycle);
    const nextMonday=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()+7));
    const doubleRewards=nextMonday.getUTCMonth()!==date.getUTCMonth();
    // No conceder ciclos anteriores al inicio acordado del sistema de recompensas.

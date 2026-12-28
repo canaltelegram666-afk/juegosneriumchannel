@@ -252,3 +252,7 @@ main section#ligas, main section#recompensas {
     max-height: calc(100dvh - 16px - var(--mobile-safe-top) - var(--mobile-safe-bottom)) !important;
   }
 }
+
+/* Al cambiar de pestaña, dejar las secciones por debajo de la navegación fija. */
+main > section[id], main > div[id], #minijuegos, #duelos, #clasificacion { scroll-margin-top: 104px; }
+@media (max-width: 720px) { main { scroll-padding-top: 104px; } }

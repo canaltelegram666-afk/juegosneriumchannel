@@ -1,0 +1,134 @@
+/* NERIUM Dragon · mobile-first compatibility layer
+   Additive overrides only: keeps gameplay and existing component logic intact. */
+:root {
+  color-scheme: dark;
+  --mobile-safe-top: env(safe-area-inset-top, 0px);
+  --mobile-safe-right: env(safe-area-inset-right, 0px);
+  --mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --mobile-safe-left: env(safe-area-inset-left, 0px);
+  --mobile-tap: 48px;
+  --mobile-radius: 16px;
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+html { min-height: 100%; scroll-padding-top: 5rem; }
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+#root { min-height: 100vh; min-height: 100dvh; isolation: isolate; }
+img, svg, video, canvas { max-width: 100%; }
+img { height: auto; }
+button, [role="button"], a { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+button { font: inherit; }
+button:disabled { touch-action: auto; }
+input, textarea, select {
+  max-width: 100%;
+  font: inherit;
+  font-size: 16px;
+}
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible { outline: 2px solid #f5d28a; outline-offset: 3px; }
+::selection { color: #fff; background: rgba(230,46,61,.55); }
+
+/* Scroll containers stay usable on touch screens and never widen the page. */
+header.sticky { padding-top: var(--mobile-safe-top); }
+header.sticky nav {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+header.sticky nav::-webkit-scrollbar { display: none; }
+header.sticky nav > * { flex: 0 0 auto; scroll-snap-align: start; }
+main { min-width: 0; width: 100%; }
+main > *, main section, main article { min-width: 0; }
+main section { scroll-margin-top: 5.5rem; }
+main img { object-fit: contain; }
+pre, code { max-width: 100%; overflow-wrap: anywhere; }
+
+/* Tap targets: only interactive controls, not decorative elements. */
+button, [role="button"], a[href] {
+  min-width: 40px;
+  min-height: 40px;
+}
+button svg, [role="button"] svg { flex-shrink: 0; }
+.nerium-cta-btn, .nerium-k-btn, .nerium-ing-btn { min-height: var(--mobile-tap); }
+
+/* Dialogs and overlays fit short screens, including landscape phones. */
+[role="dialog"], [aria-modal="true"] {
+  max-height: calc(100vh - 24px - var(--mobile-safe-top) - var(--mobile-safe-bottom));
+  max-height: calc(100dvh - 24px - var(--mobile-safe-top) - var(--mobile-safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.fixed.inset-0 { padding-top: max(12px, var(--mobile-safe-top)); padding-bottom: max(12px, var(--mobile-safe-bottom)); }
+input, textarea, select { scroll-margin-bottom: 7rem; }
+
+/* Mobile layout */
+@media (max-width: 720px) {
+  html { scroll-padding-top: 4.5rem; }
+  body { background-attachment: scroll; }
+  header.sticky { z-index: 50; }
+  header.sticky nav button,
+  header.sticky nav a {
+    min-height: 46px;
+    padding-inline: 12px;
+    font-size: 12px;
+  }
+  main { padding-left: max(12px, var(--mobile-safe-left)); padding-right: max(12px, var(--mobile-safe-right)); }
+  main section { border-radius: var(--mobile-radius); }
+  .nerium-game-card { min-height: 148px; padding: 14px; }
+  .nerium-mg-arena { padding: 14px; border-radius: 16px; }
+  section.kitchen.nerium-kitchen { width: 100%; max-width: 100%; padding: 14px; }
+  .nerium-pantry { gap: 7px; }
+  .nerium-ing-btn { min-height: 88px; padding: 9px 4px; }
+  .nerium-slot { min-width: min(72px, 28vw); }
+  .nerium-k-btn { min-height: 50px; }
+  canvas { max-width: 100%; }
+}
+@media (max-width: 380px) {
+  main { padding-left: max(9px, var(--mobile-safe-left)); padding-right: max(9px, var(--mobile-safe-right)); }
+  header.sticky nav button, header.sticky nav a { padding-inline: 9px; font-size: 11px; }
+  .nerium-game-card { padding: 12px; }
+  .nerium-pantry { gap: 6px; }
+  .nerium-ing-btn { min-height: 82px; font-size: 11px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  header.sticky { position: relative; }
+  [role="dialog"], [aria-modal="true"] {
+    max-height: calc(100vh - 12px);
+    max-height: calc(100dvh - 12px);
+  }
+}
+
+/* Safe-area padding for iPhones with home indicators and notches. */
+body { padding-left: var(--mobile-safe-left); padding-right: var(--mobile-safe-right); }
+#root { padding-bottom: var(--mobile-safe-bottom); }
+
+/* Respect accessibility settings and avoid expensive continuous effects. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+@media (hover: none) {
+  .nerium-game-card:hover:not(.is-done),
+  .nerium-ing-btn:hover:not(:disabled),
+  .nerium-cta-btn:hover:not(:disabled) { transform: none; filter: none; }
+}
+@supports (overflow: clip) {
+  body { overflow-x: clip; }
+}

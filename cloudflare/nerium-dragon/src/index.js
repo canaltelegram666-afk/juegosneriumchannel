@@ -630,8 +630,11 @@ export default {async fetch(request,env,ctx){
    const cycleStartUtc=utcWeekStartKey(new Date(date.getTime()-1));
    const nextMonday=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()+7));
    const doubleRewards=nextMonday.getUTCMonth()!==date.getUTCMonth();
-   await awardDragonRankRewards(env,cycleStartUtc,doubleRewards);
-   await awardDragonRankFrames(env,cycleStartUtc);
+   // No conceder ciclos anteriores al inicio acordado del sistema de recompensas.
+   if(cycleStartUtc>="2026-12-28"){
+    await awardDragonRankRewards(env,cycleStartUtc,doubleRewards);
+    await awardDragonRankFrames(env,cycleStartUtc);
+   }
    await resetDragonSeason(env,weekStartUtc);
   }
  }

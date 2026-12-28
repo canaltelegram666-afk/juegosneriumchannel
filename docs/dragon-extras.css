@@ -32,3 +32,5 @@ main[data-nerium-tab=duelos] #duelos>section.nerium-available-players:not(:has(#
 .nerium-profile-frame-shell>div{position:relative!important;width:100%!important;height:100%!important;overflow:visible!important;border-radius:50%!important;background:transparent!important;}
 .nerium-profile-frame-shell>div>img:last-child{position:absolute!important;inset:-1.5%!important;width:103%!important;height:103%!important;max-width:none!important;object-fit:contain!important;z-index:2!important;pointer-events:none!important;}
 .nerium-profile-frame-shell>div>div:first-child{inset:16.5%!important;z-index:1!important;overflow:hidden!important;border-radius:50%!important;background:#000!important;}
+
+.nerium-profile-frame-shell>div>div:first-child{inset:20.5%!important;}

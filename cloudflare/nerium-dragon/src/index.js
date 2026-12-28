@@ -174,10 +174,31 @@ async function accountApi(request,env,game) {
   return json({ok:false,error:"unknown_action"},400);
  }catch(error){console.error("[NERIUM ACCOUNT] "+game+" request failed",error?.message||"service error");return json({ok:false,error:"account_service_unavailable"},503);}
 }
-async function awardDragonRankFrames(env) {
+async function awardDragonRankRewards(env,cycleStartUtc,doubleRewards=false) {
+ const rankedCte=dragonRankedCte(cycleStartUtc);
+ const [globalRows,weeklyRows]=await Promise.all([
+  sql(env).query(rankedCte+"SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY points DESC,created_at ASC,id ASC) AS place FROM unique_accounts WHERE points>0 ORDER BY place"),
+  sql(env).query(rankedCte+"SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY weekly_points DESC,created_at ASC,id ASC) AS place FROM unique_accounts WHERE weekly_points>0 ORDER BY place")
+ ]);
+ for(const [rankingType,rows] of [["global",globalRows],["weekly",weeklyRows]]) {
+  for(const row of rows) {
+   const place=Number(row.place);
+   let xp=place===1?1000:place===2?750:place===3?500:100;
+   let spins=place===1?5:place===2?3:place===3?2:1;
+   if(doubleRewards){xp*=2;spins*=2;}
+   const title=rankingType==="global"?"Recompensa de clasificación global":"Recompensa de clasificación semanal";
+   const body=place<=3?"Has terminado en el puesto "+place+". Reclama tu recompensa desde el Buzón.":"Has participado en la clasificación y tienes una recompensa disponible en el Buzón.";
+   await sql(env).query(
+    "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','ranking_reward','rankingType',$5,'cycleStartUtc',$6,'place',$7,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$8::int),jsonb_build_object('type','wheel_spins','amount',$9::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+    ["ranking-"+rankingType+":"+cycleStartUtc+":"+Number(row.game_user_id),Number(row.game_user_id),title,body,rankingType,cycleStartUtc,place,xp,spins]
+   );
+  }
+ }
+}
+async function awardDragonRankFrames(env,cycleStartUtc=utcWeekStartKey()) {
  const top=await sql(env).query("WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),ranked AS (SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY points DESC,created_at ASC,id ASC) AS place FROM deduplicated WHERE duplicate_rank=1) SELECT game_user_id,place FROM ranked WHERE place<=3 ORDER BY place");
  const frames=["gold","silver","bronze"];
- const weekStartUtc=utcWeekStartKey();
+ const weekStartUtc=cycleStartUtc;
  for(const row of top){
   const frame=frames[Number(row.place)-1];
   const query = [
@@ -239,7 +260,6 @@ function dragonRankedCte(weekStartUtc) {
  return "WITH candidates AS (SELECT a.id,a.game_user_id,COALESCE(s.state->>'duelsPaused','false') AS duels_paused,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,CASE WHEN COALESCE(NULLIF(s.state->>'weeklyWindowUtcStart',''),'"+weekStartUtc+"')='"+weekStartUtc+"' THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
 }
 async function dragonLeaderboard(env,offset) {
- await awardDragonRankFrames(env);
  const weekStartUtc=utcWeekStartKey();
  const rankedCte=dragonRankedCte(weekStartUtc);
  const [leaderboard,totalRows,aggregateRows]=await Promise.all([
@@ -558,6 +578,15 @@ export default {async fetch(request,env,ctx){
  const weekStartUtc=utcWeekStartKey(new Date(controller.scheduledTime));
  const date=new Date(controller.scheduledTime);
  try{if(date.toISOString().slice(0,10)>='2026-12-24')await tick(env,sql(env))}
- finally{if(date.getUTCDay()===1&&date.getUTCHours()===0&&date.getUTCMinutes()===0)await resetDragonSeason(env,weekStartUtc)}
+ finally{
+  if(date.getUTCDay()===1&&date.getUTCHours()===0&&date.getUTCMinutes()===0){
+   const cycleStartUtc=utcWeekStartKey(new Date(date.getTime()-1));
+   const nextMonday=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()+7));
+   const doubleRewards=nextMonday.getUTCMonth()!==date.getUTCMonth();
+   await awardDragonRankRewards(env,cycleStartUtc,doubleRewards);
+   await awardDragonRankFrames(env,cycleStartUtc);
+   await resetDragonSeason(env,weekStartUtc);
+  }
+ }
 }};
 

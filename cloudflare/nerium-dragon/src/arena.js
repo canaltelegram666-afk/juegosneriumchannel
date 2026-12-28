@@ -69,10 +69,16 @@ export async function publish(request,env,db,ctx){
  return Response.json({ok:true,published:added.length>0,duplicate:false,inApp:true,push:added.length>0?'queued':null})
 }
 
+function milestoneCycleStartUtc(date=new Date()) {
+ const base=Date.UTC(2026,11,28);
+ const today=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate());
+ const days=Math.floor((today-base)/86400000);
+ return new Date(base+Math.max(0,Math.floor(days/14))*14*86400000).toISOString().slice(0,10);
+}
 async function alertPlayers(env,db,result,mid){
  let match
  try{
-  const rows=await db.query(`SELECT m.a::text AS a,m.b::text AS b,m.sa,m.sb,m.da,m.db,m.mode,m.expires,
+  const rows=await db.query(`SELECT m.a::text AS a,m.b::text AS b,m.sa,m.sb,m.da,m.db,m.mode,m.expires,m.finished,
    coalesce(nullif(a.display_name,''),a.username,'Un jugador') AS name_a,
    coalesce(nullif(b.display_name,''),b.username,'Un jugador') AS name_b
    FROM community.dragon_matches m JOIN community.dragon_accounts a ON a.game_user_id=m.a
@@ -81,6 +87,35 @@ async function alertPlayers(env,db,result,mid){
  }catch(e){console.warn('dragon push match lookup failed',e?.name||'Error')}
  const rival=uid=>match?(String(uid)===match.a?match.name_b:match.name_a):'Otro jugador'
  const name=uid=>String(rival(uid)).replace(/[\r\n]/g,' ').slice(0,60)
+ if(result.done&&match?.finished){
+  try{
+   const cycle=milestoneCycleStartUtc();
+   await db.query(`WITH duel AS (
+    SELECT mid::text AS mid,a,b,COALESCE(da,0)::int AS da,COALESCE(db,0)::int AS db
+    FROM community.dragon_matches WHERE mid=$1::uuid AND finished IS NOT NULL
+   ), participants AS (
+    SELECT a AS uid,(da>0) AS won FROM duel
+    UNION ALL SELECT b AS uid,(db>0) AS won FROM duel
+   )
+   UPDATE community.dragon_game_states s
+   SET state=COALESCE(s.state,'{}'::jsonb)||jsonb_build_object(
+    'milestoneCycleStartUtc',$2::text,
+    'milestoneStats',jsonb_build_object(
+     'duelsPlayed',(CASE WHEN s.state->>'milestoneCycleStartUtc'=$2::text THEN COALESCE((s.state->'milestoneStats'->>'duelsPlayed')::int,0) ELSE 0 END)+1,
+     'duelsWon',(CASE WHEN s.state->>'milestoneCycleStartUtc'=$2::text THEN COALESCE((s.state->'milestoneStats'->>'duelsWon')::int,0) ELSE 0 END)+(p.won::int),
+     'consecutiveWins',CASE WHEN p.won THEN (CASE WHEN s.state->>'milestoneCycleStartUtc'=$2::text THEN COALESCE((s.state->'milestoneStats'->>'consecutiveWins')::int,0) ELSE 0 END)+1 ELSE 0 END,
+     'bestConsecutiveWins',GREATEST(
+      CASE WHEN s.state->>'milestoneCycleStartUtc'=$2::text THEN COALESCE((s.state->'milestoneStats'->>'bestConsecutiveWins')::int,0) ELSE 0 END,
+      CASE WHEN p.won THEN (CASE WHEN s.state->>'milestoneCycleStartUtc'=$2::text THEN COALESCE((s.state->'milestoneStats'->>'consecutiveWins')::int,0) ELSE 0 END)+1 ELSE 0 END
+     )
+    ),
+    'milestoneProcessedDuels',COALESCE(s.state->'milestoneProcessedDuels','[]'::jsonb)||jsonb_build_array(duel.mid)
+   )
+   FROM participants p CROSS JOIN duel
+   WHERE s.game_user_id=p.uid AND NOT (COALESCE(s.state->'milestoneProcessedDuels','[]'::jsonb) ? duel.mid)
+   `,[mid,cycle]);
+  }catch(e){console.warn('dragon milestone duel tracking failed',e?.name||'Error')}
+ }
  if(result.notify){
   const modes={classic:'Duelo clásico',random:'Duelo aleatorio',thematic:'Duelo temático',timed:'Duelo contrarreloj',survival:'Duelo supervivencia'}
   const assigned=modes[match?.mode]||'modalidad asignada por el servidor'

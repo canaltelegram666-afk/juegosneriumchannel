@@ -202,6 +202,38 @@ function dragonMilestoneCycleStartUtc(date=new Date()) {
  const cycle=Math.max(0,Math.floor(days/14));
  return new Date(base+cycle*14*86400000).toISOString().slice(0,10);
 }
+const DRAGON_FORM_STAGES=[["stage-01-huevo","Huevo","stage-01-huevo.png"],["stage-02-huevo-fisurado","Huevo fisurado","stage-02-huevo-fisurado.png"],["stage-03-huevo-agrietado","Huevo agrietado","stage-03-huevo-agrietado.png"],["stage-04-eclosion","Eclosión","stage-04-eclosion.png"],["stage-05-nacimiento","Nacimiento","stage-05-nacimiento.png"],["stage-06-cria","Cría","stage-06-cria.png"],["stage-07-bebe","Bebé","stage-07-bebe.png"],["stage-08-bebe-alado","Bebé alado","stage-08-bebe-alado.png"],["stage-09-pequeno","Pequeño","stage-09-pequeno.png"],["stage-10-joven","Joven","stage-10-joven.png"],["stage-11-adulto","Adulto","stage-11-adulto.png"],["stage-12-legendario","Legendario","stage-12-legendario.png"]];
+function dragonVisualFormIndex(totalGroupXp) {
+ const total=Math.max(0,Number(totalGroupXp)||0);
+ let level=Math.max(1,Math.floor(Math.sqrt(total/2000))+1);
+ for(;2000*level*level<=total;)level++;
+ for(;level>1&&2000*(level-1)*(level-1)>total;)level--;
+ const lower=level<=1?0:2000*(level-1)*(level-1);
+ const upper=2000*level*level;
+ const current=Math.max(0,total-lower);
+ const needed=Math.max(1,upper-lower);
+ const progressPct=Math.min(2000,current/needed*2000);
+ const stageIndex=level>=21?5:level>=16?4:level>=11?3:level>=6?2:1;
+ const ranges=[[1,3],[4,6],[7,8],[9,10],[11,12]];
+ const [start,end]=ranges[stageIndex-1];
+ const levelStart=(stageIndex-1)*5+1;
+ const withinLevel=Math.min(4,Math.max(0,Math.floor(level)-levelStart));
+ const progress=Math.max(0,Math.min(1,progressPct/2000));
+ const fraction=Math.max(0,Math.min(1,(withinLevel+progress)/5));
+ return Math.max(1,Math.min(12,start+Math.round((end-start)*fraction)));
+}
+async function awardDragonForms(env,gameUserId) {
+ const weekStartUtc=utcWeekStartKey();
+ const rows=await sql(env).query(dragonRankedCte(weekStartUtc)+"SELECT COALESCE(SUM(points),0)::bigint AS total_group_xp FROM unique_accounts");
+ const currentIndex=dragonVisualFormIndex(rows[0]?.total_group_xp||0);
+ for(let i=0;i<currentIndex;i++){
+  const [formId,label]=DRAGON_FORM_STAGES[i];
+  await sql(env).query(
+   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','dragon_form_unlock','formId',$5,'stage',$6::int)) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+   ["dragon-form:"+formId,gameUserId,"Nueva forma del Dragón: "+label,"El progreso del grupo ha desbloqueado esta forma. Reclámala desde el Buzón para poder usarla en tu perfil.",formId,i+1]
+  );
+ }
+}
 async function awardDragonMilestones(env,gameUserId,cycleOverride=null) {
  const rows=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[gameUserId]);
  if(!rows.length)return;
@@ -334,7 +366,7 @@ async function resetDragonSeason(env,weekStartUtc) {
  return sql(env).query(`WITH gate AS MATERIALIZED (SELECT 1 WHERE $1::text::date=date_trunc('week',now() AT TIME ZONE 'UTC')::date AND NOT EXISTS (SELECT 1 FROM community.dragon_game_states WHERE state->>'seasonStartUtc'=$1::text)),
 cleared AS (DELETE FROM community.dragon_duel_history WHERE week_start_utc <= $1::text::date AND EXISTS(SELECT FROM gate) RETURNING 1),
 frames AS (SELECT 0::int AS frame_count WHERE false),
-players AS (UPDATE community.dragon_game_states SET state=replace('{"points":0,"weeklyPoints":0,"groupBonusTotal":0,"streak":0,"streakCycleDay":0,"lastActiveDate":null,"streakRewardClaimedDate":null,"feeds":0,"combo":0,"bestCombo":0,"fury":0,"duelsWon":0,"duelsPlayed":0,"selectedAura":"crimson","selectedFrame":"iron","selectedTitle":"Aprendiz del Nido","unlockedAchievements":[],"unlockedRankFrames":[],"dailyActions":{"checkin":null,"feed":null,"pet":null,"train":null,"gift":null},"lastWheelDate":null,"wheelExtraSpins":0,"wheelNextMultiplier":1,"dailyMissions":{"date":"@week","minigamesWonToday":0,"duelsWonToday":0,"duelsPlayedToday":0,"actionsDoneToday":0,"maxComboToday":0,"claimedIds":[]},"minigames":{"quiz":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"memory":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"reflex":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"food":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null}},"weeklyWindowUtcStart":"@week","seasonStartUtc":"@week"}','@week',$1::text)::jsonb || jsonb_strip_nulls(jsonb_build_object('soundOn',state->'soundOn','musicOn',state->'musicOn','tutorialCompleted',state->'tutorialCompleted','duelsPaused',state->'duelsPaused')) || jsonb_build_object('points',COALESCE((state->>'points')::bigint,0),'unlockedAchievements',COALESCE(state->'unlockedAchievements','[]'::jsonb),'unlockedRankFrames',COALESCE(state->'unlockedRankFrames','[]'::jsonb),'streak',COALESCE((state->>'streak')::int,0),'streakCycleDay',COALESCE((state->>'streakCycleDay')::int,0),'lastActiveDate',state->'lastActiveDate','streakRewardClaimedDate',state->'streakRewardClaimedDate','milestoneStats',COALESCE(state->'milestoneStats','{}'::jsonb),'milestoneCycleStartUtc',state->'milestoneCycleStartUtc','milestoneProcessedDuels',COALESCE(state->'milestoneProcessedDuels','[]'::jsonb)),updated_at=now() WHERE EXISTS(SELECT FROM gate) RETURNING 1)
+players AS (UPDATE community.dragon_game_states SET state=replace('{"points":0,"weeklyPoints":0,"groupBonusTotal":0,"streak":0,"streakCycleDay":0,"lastActiveDate":null,"streakRewardClaimedDate":null,"feeds":0,"combo":0,"bestCombo":0,"fury":0,"duelsWon":0,"duelsPlayed":0,"selectedAura":"crimson","selectedFrame":"iron","selectedTitle":"Aprendiz del Nido","unlockedAchievements":[],"unlockedRankFrames":[],"dailyActions":{"checkin":null,"feed":null,"pet":null,"train":null,"gift":null},"lastWheelDate":null,"wheelExtraSpins":0,"wheelNextMultiplier":1,"dailyMissions":{"date":"@week","minigamesWonToday":0,"duelsWonToday":0,"duelsPlayedToday":0,"actionsDoneToday":0,"maxComboToday":0,"claimedIds":[]},"minigames":{"quiz":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"memory":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"reflex":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"food":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null}},"weeklyWindowUtcStart":"@week","seasonStartUtc":"@week"}','@week',$1::text)::jsonb || jsonb_strip_nulls(jsonb_build_object('soundOn',state->'soundOn','musicOn',state->'musicOn','tutorialCompleted',state->'tutorialCompleted','duelsPaused',state->'duelsPaused')) || jsonb_build_object('points',COALESCE((state->>'points')::bigint,0),'unlockedAchievements',COALESCE(state->'unlockedAchievements','[]'::jsonb),'unlockedRankFrames',COALESCE(state->'unlockedRankFrames','[]'::jsonb),'streak',COALESCE((state->>'streak')::int,0),'streakCycleDay',COALESCE((state->>'streakCycleDay')::int,0),'lastActiveDate',state->'lastActiveDate','streakRewardClaimedDate',state->'streakRewardClaimedDate','milestoneStats',COALESCE(state->'milestoneStats','{}'::jsonb),'milestoneCycleStartUtc',state->'milestoneCycleStartUtc','milestoneProcessedDuels',COALESCE(state->'milestoneProcessedDuels','[]'::jsonb),'unlockedDragonForms',COALESCE(state->'unlockedDragonForms','[]'::jsonb)),updated_at=now() WHERE EXISTS(SELECT FROM gate) RETURNING 1)
 SELECT (SELECT count(*) FROM players) players,(SELECT count(*) FROM frames) frames,(SELECT count(*) FROM cleared) duels`,[weekStartUtc]);
 }
 function dragonRankedCte(weekStartUtc) {
@@ -378,6 +410,8 @@ async function game(request,env,ctx){
   // Merge persistent messages and reward claims into the player notification inbox.
   if(b.action==="inbox"){
    await awardDragonMilestones(env,id);
+   await awardDragonForms(env,id);
+    await awardDragonForms(env,id);
    const data=await arena(env,sql(env),id,b,ctx);
    if(!data?.ok)return json(data||{ok:false,error:"inbox_unavailable"},503);
    const rewards=await sql(env).query("SELECT item_key,kind,title,body,reward_xp,created_at,read_at,claimed_at,metadata FROM community.dragon_inbox_items WHERE game_user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50",[id]);
@@ -569,7 +603,7 @@ async function game(request,env,ctx){
    if(Number(clean.slotVersion||0)!==Number(previousState.slotVersion||0)) return json({ok:false,error:"refresh_slots"},409);
    const activeMilestoneCycle=dragonMilestoneCycleStartUtc();
    if(previousState.milestoneCycleStartUtc&&previousState.milestoneCycleStartUtc!==activeMilestoneCycle)await awardDragonMilestones(env,id,previousState.milestoneCycleStartUtc);
-   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels"])clean[k]=previousState[k];
+   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels","unlockedDragonForms"])clean[k]=previousState[k];
    const milestoneCycle=dragonMilestoneCycleStartUtc();
    const priorMilestones=String(previousState.milestoneCycleStartUtc||"")===milestoneCycle?(previousState.milestoneStats||{}):{};
    clean.milestoneCycleStartUtc=milestoneCycle;

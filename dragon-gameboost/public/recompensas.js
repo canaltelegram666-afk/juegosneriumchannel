@@ -20,7 +20,7 @@ function drawPrizes(panel,weekly){
  const bonus=el('div','nr-month-bonus');bonus.append(el('span','nr-bonus-icon','✦'),el('div','nr-bonus-copy', 'LUNES DE PREMIO DOBLE'),el('p','nr-bonus-text','El último lunes de cada mes se duplican los XP y las tiradas.'));panel.append(bonus);
 }
 function drawMilestones(panel){
- const stats=state?.milestoneStats||{};panel.append(el('h3','nr-title','Hitos quincenales'),el('p','nr-muted','Ciclo de 14 días. Al completar un hito, la recompensa queda pendiente en el Buzón.'));
+ const stats=state?.milestoneStats||{};panel.append(el('h3','nr-title','Hitos quincenales'),el('p','nr-muted','Ciclo de 14 días. Al completar un hito, la recompensa queda pendiente en el Buzón.'));if(!state)panel.append(el('p','nr-muted','Inicia sesión para consultar tu progreso personal. Los premios de clasificación están disponibles igualmente.'));
  const grid=el('div','nr-milestones');milestones.forEach(([key,title,target,xp])=>{const value=Number(stats[key]||0),pct=Math.min(100,Math.round(value/target*100)),card=el('article','nr-milestone'),head=el('div','nr-milestone-head');head.append(el('strong','',title),el('b','nr-xp','+'+xp+' XP'));const track=el('div','nr-track'),fill=el('span','nr-fill');fill.style.width=pct+'%';track.append(fill);card.append(head,el('p','nr-muted',value.toLocaleString('es-ES')+' / '+target.toLocaleString('es-ES')),track);if(value>=target)card.append(el('small','nr-ready','Objetivo alcanzado · Revisa el Buzón'));grid.append(card)});panel.append(grid);
 }
 function render(){
@@ -30,7 +30,14 @@ function render(){
  const panel=el('div','nr-panel');if(busy)panel.append(el('p','nr-empty','Cargando información…'));else if(active==='milestones')drawMilestones(panel);else drawPrizes(panel,active==='weekly');
  const actions=el('div','nr-actions'),inbox=el('button','nr-inbox','Abrir Buzón'),refresh=el('button','nr-refresh','Actualizar');inbox.type='button';refresh.type='button';inbox.onclick=()=>window.dispatchEvent(new Event('nerium:open-inbox'));refresh.onclick=refreshData;actions.append(inbox,refresh);wrap.append(panel,actions);section.append(wrap);
 }
-async function refreshData(){busy=true;render();try{const requests=[post({action:'leaderboard',offset:0})],token=session();if(token)requests.push(post({action:'load_state',webSession:token}));const result=await Promise.allSettled(requests);if(result[0].status!=='fulfilled')throw result[0].reason;board=result[0].value;state=result[1]?.status==='fulfilled'?result[1].value.state:null;busy=false;render()}catch(error){busy=false;render();const panel=document.querySelector('#recompensas .nr-panel');if(panel)panel.replaceChildren(el('p','nr-error',error.message||'No se pudieron cargar las recompensas.'))}}
+async function refreshData(){
+ const token=session();
+ if(!token){state=null;busy=false;render();return}
+ busy=false;render();
+ try{const data=await post({action:'load_state',webSession:token});state=data.state||null}
+ catch{state=null}
+ render();
+}
 function install(){
  if(!document.getElementById('recompensas'))return;
  if(!document.getElementById('nr-rewards-style')){const style=el('style');style.id='nr-rewards-style';style.textContent=[

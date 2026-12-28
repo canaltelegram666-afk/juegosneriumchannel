@@ -20,45 +20,11 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=7" />
     <meta property="og:image" content="/logo-nacimiento.png?v=7" />
     <meta name="twitter:image" content="/logo-nacimiento.png?v=7" />
-    <script type="module" crossorigin src="/index-tsKJsJFn.js?v=52013381614"></script>
-    <link rel="stylesheet" crossorigin href="/index-CJa4xNVf.css?v=52013381614">
+    <script type="module" crossorigin src="/index-tsKJsJFn.js?v=20261228duelos"></script>
+    <link rel="stylesheet" crossorigin href="/index-CJa4xNVf.css?v=20261228duelos">
+      <link rel="stylesheet" href="/nerium-refresh.css?v=20261228duelos" />
   </head>
   <body class="bg-[#080607] text-[#F5EFEF] antialiased">
-    <style>
-      #nerium-duel-maintenance-toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9000;width:max-content;max-width:min(92vw,440px);padding:10px 14px;border:1px solid #9f3548;border-radius:12px;background:#32151c;color:#f5dfe2;text-align:center;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 8px 28px #0009;pointer-events:none;opacity:0;transition:opacity .18s ease}
-      #nerium-duel-maintenance-toast.visible{opacity:1}
-      @media(prefers-reduced-motion:reduce){#nerium-duel-maintenance-toast{transition:none}}
-    </style>
-    <script>
-      (() => {
-        const blocked = /desafiar|aceptar reto|aceptar desaf[ií]o|iniciar duelo|abrir duelos|ver duelos|^(desafiar|desaf[ií]os?|duelos?)$/i;
-        let timer;
-        function showNotice(){
-          let notice=document.getElementById('nerium-duel-maintenance-toast');
-          if(!notice){
-            notice=document.createElement('div');
-            notice.id='nerium-duel-maintenance-toast';
-            notice.setAttribute('role','status');
-            notice.setAttribute('aria-live','polite');
-            notice.textContent='⚔️ Duelos en mantenimiento. El resto de NERIUM sigue disponible.';
-            document.body.appendChild(notice);
-          }
-          notice.classList.add('visible');
-          clearTimeout(timer);
-          timer=setTimeout(()=>notice.classList.remove('visible'),2800);
-        }
-        document.addEventListener('click',event=>{
-          const control=event.target&&event.target.closest&&event.target.closest('button,a,[role="button"]');
-          if(!control)return;
-          const label=[control.innerText,control.getAttribute('aria-label'),control.getAttribute('title')].filter(Boolean).join(' ').trim();
-          if(blocked.test(label)){
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            showNotice();
-          }
-        },true);
-      })();
-    </script>
     <div id="root"></div>
     <script>
       (() => {
@@ -95,6 +61,6 @@
         window.addEventListener('focus', restoreDragonScene);
       })();
     </script>
-    <script defer src="/regalos.js?v=20261227"></script>
+    <script defer src="/regalos.js?v=20261228duelos"></script>
   </body>
 </html>

@@ -151,7 +151,7 @@ async function accountApi(request,env,game) {
   const id=Number(auth.user.id),rows=await accountRows(env,game,id),row=rows[0];if(!row)return json({ok:false,error:"account_not_found"},404);
   if(body.action==="profile")return json({ok:true,user:publicAccount(row)});
   if(body.action==="update"){
-   const displayName=String(body.displayName===undefined?row.display_name:body.displayName).trim().slice(0,24),avatarId=body.avatarId===undefined?row.avatar_id:body.avatarId,avatarDataUrl=body.avatarDataUrl===undefined?(row.avatar_data_url||""):body.avatarDataUrl;
+   const displayName=String(body.displayName===undefined?row.display_name:body.displayName).trim().slice(0,24),avatarId=body.avatarId===undefined?row.avatar_id:body.avatarId,avatarDataUrl=body.avatarDataUrl===undefined?(row.avatar_data_url||""):(body.avatarDataUrl??"");
    const unlockedFrames=Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[];
    const equippedRankFrame=body.equippedRankFrame===undefined?(row.equipped_rank_frame||""):String(body.equippedRankFrame);
    if(displayName.length<2||displayName.length>24)return json({ok:false,error:"invalid_display_name"},400);
@@ -552,7 +552,7 @@ async function game(request,env,ctx){
     [id,saved.username||""]
    );
    const weeklyPosition=weeklyRankRows[0]?Number(weeklyRankRows[0].weekly_position):null;
-   const communityUrl="https://nerium-community/api/internal/dragon-achievement";
+   const communityUrl="https://nerium-community.canaltelegram666.workers.dev/api/internal/dragon-achievement";
    const communityInit={
     method:"POST",
     headers:{"content-type":"application/json","authorization":"Bearer "+env.DRAGON_ACHIEVEMENT_SECRET},
@@ -586,6 +586,7 @@ async function game(request,env,ctx){
   if(b.action==="profile"||b.action==="load_state"){
    const accountRowsResult=await accountRows(env,"dragon",id),account=accountRowsResult[0];
    if(!account)return json({ok:false,error:"account_not_found"},401);
+   await awardDragonForms(env,id);
    const saved=await sql(env).query("SELECT state,updated_at FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    let state=saved[0]?.state||null;
    if(state){

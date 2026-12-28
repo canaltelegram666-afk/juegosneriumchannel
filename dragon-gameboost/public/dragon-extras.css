@@ -46,6 +46,6 @@ main[data-nerium-tab=duelos] #duelos>section.nerium-available-players:not(:has(#
 
 
 /* NERIUM fix: evitar que POSICIÓN invada la columna JUGADOR en pantallas estrechas. */
-.nerium-ranking-list-head,.nerium-ranking-row{grid-template-columns:minmax(64px,auto) minmax(0,1fr) auto}
+.nerium-ranking-list-head,.nerium-ranking-row{grid-template-columns:minmax(88px,auto) minmax(0,1fr) auto}
 .nerium-ranking-list-head>span{white-space:nowrap}
-@media(max-width:390px){.nerium-ranking-list-head,.nerium-ranking-row{grid-template-columns:minmax(64px,auto) minmax(0,1fr) auto}}
+@media(max-width:390px){.nerium-ranking-list-head,.nerium-ranking-row{grid-template-columns:minmax(88px,auto) minmax(0,1fr) auto}}

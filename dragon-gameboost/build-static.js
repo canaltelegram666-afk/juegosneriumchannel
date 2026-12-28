@@ -14,10 +14,10 @@ await copyFile(path.join(root, "index.html"), path.join(distDir, "index.html"));
 // the existing Vercel API proxy so browsers do not contact the Worker directly.
 const indexPath = path.join(distDir, "index.html");
 let html = await readFile(indexPath, "utf8");
-const bundleMatch = html.match(/src="\/([^"?]+\\.js)(?:\\?[^"]*)?"/);
+const bundleMatch = html.match(/src="\/([^"?]+\.js)(?:\?[^"]*)?"/);
 if (!bundleMatch) throw new Error("No se encontró el bundle JavaScript del juego.");
 
-const apiBaseScript = '<script>window.NERIUM_API_BASE="https://juegosneriumchannel.vercel.app";</script>\\n    ';
+const apiBaseScript = '<script>window.NERIUM_API_BASE="https://juegosneriumchannel.vercel.app";</script>\n    ';
 const moduleTag = '<script type="module" crossorigin';
 if (!html.includes(moduleTag)) throw new Error("No se encontró la etiqueta del bundle.");
 html = html.replace(moduleTag, apiBaseScript + moduleTag);

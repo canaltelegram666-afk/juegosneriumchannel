@@ -174,21 +174,155 @@ async function accountApi(request,env,game) {
   return json({ok:false,error:"unknown_action"},400);
  }catch(error){console.error("[NERIUM ACCOUNT] "+game+" request failed",error?.message||"service error");return json({ok:false,error:"account_service_unavailable"},503);}
 }
-async function awardDragonRankFrames(env) {
+async function awardDragonRankRewards(env,cycleStartUtc,doubleRewards=false) {
+ const rankedCte=dragonRankedCte(cycleStartUtc);
+ const [globalRows,weeklyRows]=await Promise.all([
+  sql(env).query(rankedCte+"SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY points DESC,created_at ASC,id ASC) AS place FROM unique_accounts WHERE points>0 ORDER BY place"),
+  sql(env).query(rankedCte+"SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY weekly_points DESC,created_at ASC,id ASC) AS place FROM unique_accounts WHERE weekly_points>0 ORDER BY place")
+ ]);
+ for(const [rankingType,rows] of [["global",globalRows],["weekly",weeklyRows]]) {
+  for(const row of rows) {
+   const place=Number(row.place);
+   let xp=place===1?1000:place===2?750:place===3?500:100;
+   let spins=place===1?5:place===2?3:place===3?2:1;
+   if(doubleRewards){xp*=2;spins*=2;}
+   const title=rankingType==="global"?"Recompensa de clasificación global":"Recompensa de clasificación semanal";
+   const body=place<=3?"Has terminado en el puesto "+place+". Reclama tu recompensa desde el Buzón.":"Has participado en la clasificación y tienes una recompensa disponible en el Buzón.";
+   await sql(env).query(
+    "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','ranking_reward','rankingType',$5,'cycleStartUtc',$6,'place',$7,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$8::int),jsonb_build_object('type','wheel_spins','amount',$9::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+    ["ranking-"+rankingType+":"+cycleStartUtc+":"+Number(row.game_user_id),Number(row.game_user_id),title,body,rankingType,cycleStartUtc,place,xp,spins]
+   );
+  }
+ }
+}
+function dragonMilestoneCycleStartUtc(date=new Date()) {
+ const base=Date.UTC(2026,11,28);
+ const today=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate());
+ const days=Math.floor((today-base)/86400000);
+ const cycle=Math.max(0,Math.floor(days/14));
+ return new Date(base+cycle*14*86400000).toISOString().slice(0,10);
+}
+const DRAGON_FORM_STAGES=[["stage-01-huevo","Huevo","stage-01-huevo.png"],["stage-02-huevo-fisurado","Huevo fisurado","stage-02-huevo-fisurado.png"],["stage-03-huevo-agrietado","Huevo agrietado","stage-03-huevo-agrietado.png"],["stage-04-eclosion","Eclosión","stage-04-eclosion.png"],["stage-05-nacimiento","Nacimiento","stage-05-nacimiento.png"],["stage-06-cria","Cría","stage-06-cria.png"],["stage-07-bebe","Bebé","stage-07-bebe.png"],["stage-08-bebe-alado","Bebé alado","stage-08-bebe-alado.png"],["stage-09-pequeno","Pequeño","stage-09-pequeno.png"],["stage-10-joven","Joven","stage-10-joven.png"],["stage-11-adulto","Adulto","stage-11-adulto.png"],["stage-12-legendario","Legendario","stage-12-legendario.png"]];
+function dragonVisualFormIndex(totalGroupXp) {
+ const total=Math.max(0,Number(totalGroupXp)||0);
+ let level=Math.max(1,Math.floor(Math.sqrt(total/2000))+1);
+ for(;2000*level*level<=total;)level++;
+ for(;level>1&&2000*(level-1)*(level-1)>total;)level--;
+ const lower=level<=1?0:2000*(level-1)*(level-1);
+ const upper=2000*level*level;
+ const current=Math.max(0,total-lower);
+ const needed=Math.max(1,upper-lower);
+ const progressPct=Math.min(2000,current/needed*2000);
+ const stageIndex=level>=21?5:level>=16?4:level>=11?3:level>=6?2:1;
+ const ranges=[[1,3],[4,6],[7,8],[9,10],[11,12]];
+ const [start,end]=ranges[stageIndex-1];
+ const levelStart=(stageIndex-1)*5+1;
+ const withinLevel=Math.min(4,Math.max(0,Math.floor(level)-levelStart));
+ const progress=Math.max(0,Math.min(1,progressPct/2000));
+ const fraction=Math.max(0,Math.min(1,(withinLevel+progress)/5));
+ return Math.max(1,Math.min(12,start+Math.round((end-start)*fraction)));
+}
+async function awardDragonForms(env,gameUserId) {
+ const weekStartUtc=utcWeekStartKey();
+ const rows=await sql(env).query(dragonRankedCte(weekStartUtc)+"SELECT COALESCE(SUM(points),0)::bigint AS total_group_xp FROM unique_accounts");
+ const currentIndex=dragonVisualFormIndex(rows[0]?.total_group_xp||0);
+ for(let i=0;i<currentIndex;i++){
+  const [formId,label]=DRAGON_FORM_STAGES[i];
+  await sql(env).query(
+   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','dragon_form_unlock','formId',$5,'stage',$6::int)) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+   ["dragon-form:"+formId,gameUserId,"Nueva forma del Dragón: "+label,"El progreso del grupo ha desbloqueado esta forma. Reclámala desde el Buzón para poder usarla en tu perfil.",formId,i+1]
+  );
+ }
+}
+async function awardDragonMilestones(env,gameUserId,cycleOverride=null) {
+ const rows=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[gameUserId]);
+ if(!rows.length)return;
+ const state=rows[0].state||{};
+ const cycle=cycleOverride||dragonMilestoneCycleStartUtc();
+ const stats=String(state.milestoneCycleStartUtc||"")===cycle?(state.milestoneStats||{}):{};
+ const checks=[
+  ["duels_played_15","15 duelos jugados",Number(stats.duelsPlayed||0),15,150],
+  ["duels_played_30","30 duelos jugados",Number(stats.duelsPlayed||0),30,300],
+  ["duel_wins_15","15 victorias",Number(stats.duelsWon||0),15,200],
+  ["duel_wins_30","30 victorias",Number(stats.duelsWon||0),30,400],
+  ["duel_wins_50","50 victorias",Number(stats.duelsWon||0),50,700],
+  ["points_10000","10.000 puntos",Math.max(Number(stats.pointsPeak||0),Number(state.points||0)),10000,100],
+  ["points_20000","20.000 puntos",Math.max(Number(stats.pointsPeak||0),Number(state.points||0)),20000,200],
+  ["points_30000","30.000 puntos",Math.max(Number(stats.pointsPeak||0),Number(state.points||0)),30000,350],
+  ["points_50000","50.000 puntos",Math.max(Number(stats.pointsPeak||0),Number(state.points||0)),50000,600],
+  ["streak_7","Racha de 7 días",Math.max(Number(stats.streakPeak||0),Number(state.streak||0)),7,300],
+  ["wins_streak_5","5 victorias consecutivas",Number(stats.bestConsecutiveWins||stats.consecutiveWins||0),5,250]
+ ];
+ for(const [key,label,value,threshold,xp] of checks) {
+  if(value<threshold)continue;
+  await sql(env).query(
+   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','milestone_reward','milestoneId',$5,'cycleStartUtc',$6,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$7::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+   ["milestone:"+cycle+":"+key,gameUserId,"Hito completado: "+label,"Has completado el hito "+label+". Reclama tus "+xp+" XP desde el Buzón.",key,cycle,xp]
+  );
+ }
+}
+function previousDragonMilestoneCycleStartUtc(date=new Date()) {
+ const base=Date.UTC(2026,11,28);
+ const today=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate());
+ const days=Math.floor((today-base)/86400000);
+ if(days<=0||days%14!==0)return null;
+ return new Date(base+(days/14-1)*14*86400000).toISOString().slice(0,10);
+}
+async function awardAllDragonMilestones(env,cycle) {
+ return sql(env).query(`
+  WITH players AS (
+   SELECT game_user_id,state,
+    CASE WHEN state->>'milestoneCycleStartUtc'=$1::text THEN COALESCE(state->'milestoneStats','{}'::jsonb) ELSE '{}'::jsonb END AS stats
+   FROM community.dragon_game_states
+  ), milestones AS (
+   SELECT * FROM (VALUES
+    ('duels_played_15','15 duelos jugados','duelsPlayed',15,150),
+    ('duels_played_30','30 duelos jugados','duelsPlayed',30,300),
+    ('duel_wins_15','15 victorias','duelsWon',15,200),
+    ('duel_wins_30','30 victorias','duelsWon',30,400),
+    ('duel_wins_50','50 victorias','duelsWon',50,700),
+    ('points_10000','10.000 puntos','pointsPeak',10000,100),
+    ('points_20000','20.000 puntos','pointsPeak',20000,200),
+    ('points_30000','30.000 puntos','pointsPeak',30000,350),
+    ('points_50000','50.000 puntos','pointsPeak',50000,600),
+    ('streak_7','Racha de 7 días','streakPeak',7,300),
+    ('wins_streak_5','5 victorias consecutivas','bestConsecutiveWins',5,250)
+   ) AS m(id,label,metric,threshold,xp)
+  ), eligible AS (
+   SELECT p.game_user_id,m.id,m.label,m.threshold,m.xp,
+    CASE m.metric
+     WHEN 'duelsPlayed' THEN COALESCE((p.stats->>'duelsPlayed')::int,0)
+     WHEN 'duelsWon' THEN COALESCE((p.stats->>'duelsWon')::int,0)
+     WHEN 'pointsPeak' THEN GREATEST(COALESCE((p.stats->>'pointsPeak')::bigint,0),COALESCE((p.state->>'points')::bigint,0))
+     WHEN 'streakPeak' THEN GREATEST(COALESCE((p.stats->>'streakPeak')::int,0),COALESCE((p.state->>'streak')::int,0))
+     WHEN 'bestConsecutiveWins' THEN COALESCE((p.stats->>'bestConsecutiveWins')::int,0)
+     ELSE 0
+    END AS value
+   FROM players p CROSS JOIN milestones m
+  )
+  INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata)
+  SELECT 'milestone:'||$1::text||':'||id,game_user_id,'reward','Hito completado: '||label,
+   'Has completado el hito '||label||'. Reclama tus '||xp||' XP desde el Buzón.',0,
+   jsonb_build_object('source','milestone_reward','milestoneId',id,'cycleStartUtc',$1::text,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',xp)))
+  FROM eligible WHERE value>=threshold
+  ON CONFLICT(item_key,game_user_id) DO NOTHING
+ `,[cycle]);
+}
+async function awardDragonRankFrames(env,cycleStartUtc=utcWeekStartKey()) {
  const top=await sql(env).query("WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),ranked AS (SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY points DESC,created_at ASC,id ASC) AS place FROM deduplicated WHERE duplicate_rank=1) SELECT game_user_id,place FROM ranked WHERE place<=3 ORDER BY place");
  const frames=["gold","silver","bronze"];
- const weekStartUtc=utcWeekStartKey();
+ const weekStartUtc=cycleStartUtc;
  for(const row of top){
   const frame=frames[Number(row.place)-1];
   const query = [
-   "WITH previous AS MATERIALIZED (SELECT game_user_id,COALESCE(unlocked_rank_frames,'[]'::jsonb) ? $2::text AS had_frame FROM community.dragon_accounts WHERE game_user_id=$1),",
-   "updated AS (UPDATE community.dragon_accounts SET unlocked_rank_frames=CASE WHEN COALESCE(unlocked_rank_frames,'[]'::jsonb) ? $2::text THEN COALESCE(unlocked_rank_frames,'[]'::jsonb) ELSE COALESCE(unlocked_rank_frames,'[]'::jsonb)||to_jsonb($2::text) END,equipped_rank_frame=CASE WHEN COALESCE(equipped_rank_frame,'')='' THEN $2 ELSE equipped_rank_frame END,updated_at=now() WHERE game_user_id=$1 RETURNING game_user_id)",
    "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata)",
-   "SELECT 'ranking-frame:'||$3::text||':'||$2::text,u.game_user_id,'message',",
+   "SELECT 'ranking-frame:'||$3::text||':'||$2::text,$1,'reward',",
    "CASE $2::text WHEN 'gold' THEN '¡Primer puesto en la clasificación!' WHEN 'silver' THEN '¡Segundo puesto en la clasificación!' ELSE '¡Tercer puesto en la clasificación!' END,",
-   "CASE $2::text WHEN 'gold' THEN 'Has conseguido el marco Oro por quedar en el puesto 1 de la clasificación. Ya puedes equiparlo en tu perfil.' WHEN 'silver' THEN 'Has conseguido el marco Plata por quedar en el puesto 2 de la clasificación. Ya puedes equiparlo en tu perfil.' ELSE 'Has conseguido el marco Bronce por quedar en el puesto 3 de la clasificación. Ya puedes equiparlo en tu perfil.' END,",
+   "CASE $2::text WHEN 'gold' THEN 'Has conseguido el marco Oro. Reclámalo desde el Buzón para desbloquearlo en tu perfil.' WHEN 'silver' THEN 'Has conseguido el marco Plata. Reclámalo desde el Buzón para desbloquearlo en tu perfil.' ELSE 'Has conseguido el marco Bronce. Reclámalo desde el Buzón para desbloquearlo en tu perfil.' END,",
    "0,jsonb_build_object('source','ranking','frame',$2::text,'place',$4::int,'seasonStartUtc',$3::text)",
-   "FROM updated u JOIN previous p USING(game_user_id) WHERE NOT p.had_frame ON CONFLICT(item_key,game_user_id) DO NOTHING"
+   "WHERE EXISTS (SELECT 1 FROM community.dragon_accounts WHERE game_user_id=$1)",
+   "ON CONFLICT(item_key,game_user_id) DO UPDATE SET kind='reward',title=EXCLUDED.title,body=EXCLUDED.body,metadata=EXCLUDED.metadata",
+   "WHERE community.dragon_inbox_items.claimed_at IS NULL"
   ].join(' ');
   await sql(env).query(query,[Number(row.game_user_id),frame,weekStartUtc,Number(row.place)]);
  }
@@ -231,15 +365,14 @@ function advanceDragonStreak(state,todayUtc) {
 async function resetDragonSeason(env,weekStartUtc) {
  return sql(env).query(`WITH gate AS MATERIALIZED (SELECT 1 WHERE $1::text::date=date_trunc('week',now() AT TIME ZONE 'UTC')::date AND NOT EXISTS (SELECT 1 FROM community.dragon_game_states WHERE state->>'seasonStartUtc'=$1::text)),
 cleared AS (DELETE FROM community.dragon_duel_history WHERE week_start_utc <= $1::text::date AND EXISTS(SELECT FROM gate) RETURNING 1),
-frames AS (UPDATE community.dragon_accounts SET unlocked_rank_frames='[]'::jsonb,equipped_rank_frame='' WHERE EXISTS(SELECT FROM gate) AND (unlocked_rank_frames<>'[]'::jsonb OR equipped_rank_frame<>'') RETURNING 1),
-players AS (UPDATE community.dragon_game_states SET state=replace('{"points":0,"weeklyPoints":0,"groupBonusTotal":0,"streak":0,"streakCycleDay":0,"lastActiveDate":null,"streakRewardClaimedDate":null,"feeds":0,"combo":0,"bestCombo":0,"fury":0,"duelsWon":0,"duelsPlayed":0,"selectedAura":"crimson","selectedFrame":"iron","selectedTitle":"Aprendiz del Nido","unlockedAchievements":[],"unlockedRankFrames":[],"dailyActions":{"checkin":null,"feed":null,"pet":null,"train":null,"gift":null},"lastWheelDate":null,"wheelExtraSpins":0,"wheelNextMultiplier":1,"dailyMissions":{"date":"@week","minigamesWonToday":0,"duelsWonToday":0,"duelsPlayedToday":0,"actionsDoneToday":0,"maxComboToday":0,"claimedIds":[]},"minigames":{"quiz":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"memory":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"reflex":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"food":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null}},"weeklyWindowUtcStart":"@week","seasonStartUtc":"@week"}','@week',$1::text)::jsonb || jsonb_strip_nulls(jsonb_build_object('soundOn',state->'soundOn','musicOn',state->'musicOn','tutorialCompleted',state->'tutorialCompleted','duelsPaused',state->'duelsPaused')),updated_at=now() WHERE EXISTS(SELECT FROM gate) RETURNING 1)
+frames AS (SELECT 0::int AS frame_count WHERE false),
+players AS (UPDATE community.dragon_game_states SET state=replace('{"points":0,"weeklyPoints":0,"groupBonusTotal":0,"streak":0,"streakCycleDay":0,"lastActiveDate":null,"streakRewardClaimedDate":null,"feeds":0,"combo":0,"bestCombo":0,"fury":0,"duelsWon":0,"duelsPlayed":0,"selectedAura":"crimson","selectedFrame":"iron","selectedTitle":"Aprendiz del Nido","unlockedAchievements":[],"unlockedRankFrames":[],"dailyActions":{"checkin":null,"feed":null,"pet":null,"train":null,"gift":null},"lastWheelDate":null,"wheelExtraSpins":0,"wheelNextMultiplier":1,"dailyMissions":{"date":"@week","minigamesWonToday":0,"duelsWonToday":0,"duelsPlayedToday":0,"actionsDoneToday":0,"maxComboToday":0,"claimedIds":[]},"minigames":{"quiz":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"memory":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"reflex":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"food":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null}},"weeklyWindowUtcStart":"@week","seasonStartUtc":"@week"}','@week',$1::text)::jsonb || jsonb_strip_nulls(jsonb_build_object('soundOn',state->'soundOn','musicOn',state->'musicOn','tutorialCompleted',state->'tutorialCompleted','duelsPaused',state->'duelsPaused')) || jsonb_build_object('points',COALESCE((state->>'points')::bigint,0),'unlockedAchievements',COALESCE(state->'unlockedAchievements','[]'::jsonb),'unlockedRankFrames',COALESCE(state->'unlockedRankFrames','[]'::jsonb),'streak',COALESCE((state->>'streak')::int,0),'streakCycleDay',COALESCE((state->>'streakCycleDay')::int,0),'lastActiveDate',state->'lastActiveDate','streakRewardClaimedDate',state->'streakRewardClaimedDate','milestoneStats',COALESCE(state->'milestoneStats','{}'::jsonb),'milestoneCycleStartUtc',state->'milestoneCycleStartUtc','milestoneProcessedDuels',COALESCE(state->'milestoneProcessedDuels','[]'::jsonb),'unlockedDragonForms',COALESCE(state->'unlockedDragonForms','[]'::jsonb)),updated_at=now() WHERE EXISTS(SELECT FROM gate) RETURNING 1)
 SELECT (SELECT count(*) FROM players) players,(SELECT count(*) FROM frames) frames,(SELECT count(*) FROM cleared) duels`,[weekStartUtc]);
 }
 function dragonRankedCte(weekStartUtc) {
  return "WITH candidates AS (SELECT a.id,a.game_user_id,COALESCE(s.state->>'duelsPaused','false') AS duels_paused,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,CASE WHEN COALESCE(NULLIF(s.state->>'weeklyWindowUtcStart',''),'"+weekStartUtc+"')='"+weekStartUtc+"' THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
 }
 async function dragonLeaderboard(env,offset) {
- await awardDragonRankFrames(env);
  const weekStartUtc=utcWeekStartKey();
  const rankedCte=dragonRankedCte(weekStartUtc);
  const [leaderboard,totalRows,aggregateRows]=await Promise.all([
@@ -276,6 +409,9 @@ async function game(request,env,ctx){
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
   // Merge persistent messages and reward claims into the player notification inbox.
   if(b.action==="inbox"){
+   await awardDragonMilestones(env,id);
+   await awardDragonForms(env,id);
+    await awardDragonForms(env,id);
    const data=await arena(env,sql(env),id,b,ctx);
    if(!data?.ok)return json(data||{ok:false,error:"inbox_unavailable"},503);
    const rewards=await sql(env).query("SELECT item_key,kind,title,body,reward_xp,created_at,read_at,claimed_at,metadata FROM community.dragon_inbox_items WHERE game_user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50",[id]);
@@ -288,6 +424,23 @@ async function game(request,env,ctx){
    const item=rows[0];if(!item)return json({ok:false,error:"inbox_item_not_found"},404);
    if(item.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
    let metadata=item.metadata||{};if(typeof metadata==="string"){try{metadata=JSON.parse(metadata)}catch{metadata={}}}
+   const frame=metadata.source==="ranking"?String(metadata.frame||""):"";
+   if(item.kind==="reward"&&["gold","silver","bronze"].includes(frame)&&Number(item.reward_xp||0)<=0){
+    const frameClaim=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='ranking' AND metadata->>'frame'=$3 RETURNING game_user_id),updated AS (UPDATE community.dragon_accounts a SET unlocked_rank_frames=CASE WHEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ? $3::text THEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ELSE COALESCE(a.unlocked_rank_frames,'[]'::jsonb)||jsonb_build_array($3::text) END,updated_at=now() FROM claimed c WHERE a.game_user_id=c.game_user_id RETURNING a.unlocked_rank_frames) SELECT unlocked_rank_frames FROM updated",[id,itemKey,frame]);
+    if(frameClaim.length)return json({ok:true,claimed:true,frame,unlockedRankFrames:frameClaim[0].unlocked_rank_frames||[]});
+    const frameCheck=await sql(env).query("SELECT claimed_at FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
+    if(frameCheck[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
+    return json({ok:false,error:"reward_not_claimable"},409);
+   }
+   const formId=metadata.source==="dragon_form_unlock"?String(metadata.formId||""):"";
+   if(item.kind==="reward"&&DRAGON_FORM_STAGES.some(([id])=>id===formId)&&Number(item.reward_xp||0)<=0){
+    await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+    const formClaim=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='dragon_form_unlock' AND metadata->>'formId'=$3 RETURNING game_user_id),updated AS (UPDATE community.dragon_game_states s SET state=jsonb_set(COALESCE(s.state,'{}'::jsonb),'{unlockedDragonForms}',CASE WHEN COALESCE(s.state->'unlockedDragonForms','[]'::jsonb) ? $3::text THEN COALESCE(s.state->'unlockedDragonForms','[]'::jsonb) ELSE COALESCE(s.state->'unlockedDragonForms','[]'::jsonb)||jsonb_build_array($3::text) END,true),updated_at=now() FROM claimed c WHERE s.game_user_id=c.game_user_id RETURNING s.state->'unlockedDragonForms' AS forms) SELECT forms FROM updated",[id,itemKey,formId]);
+    if(formClaim.length)return json({ok:true,claimed:true,form:formId,unlockedDragonForms:formClaim[0].forms||[]});
+    const formCheck=await sql(env).query("SELECT claimed_at FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
+    if(formCheck[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
+    return json({ok:false,error:"reward_not_claimable"},409);
+   }
    const rewards=Array.isArray(metadata.rewards)?metadata.rewards:[];
    const allowed=new Set(["points","xp","wheel_spins","extra_duels"]);
    for(const reward of rewards){
@@ -443,6 +596,7 @@ async function game(request,env,ctx){
      stateChanged=true;
     }
     if(stateChanged)await sql(env).query("UPDATE community.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND coalesce(state->>'duelsPlayed','0')=coalesce($2::jsonb->>'duelsPlayed','0') AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc')",[id,JSON.stringify(state)]);
+    await awardDragonMilestones(env,id);
    }
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
    return json({ok:true,user,account:publicAccount(account),state,updatedAt:saved[0]?.updated_at||null});
@@ -456,7 +610,20 @@ async function game(request,env,ctx){
    if(previousState.seasonStartUtc && clean.seasonStartUtc!==previousState.seasonStartUtc) return json({ok:false,error:"season_changed",message:"Nueva temporada. Vuelve a abrir el juego."},409);
    if(!previousState.seasonStartUtc) delete clean.seasonStartUtc;
    if(Number(clean.slotVersion||0)!==Number(previousState.slotVersion||0)) return json({ok:false,error:"refresh_slots"},409);
-   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate"])clean[k]=previousState[k];
+   const activeMilestoneCycle=dragonMilestoneCycleStartUtc();
+   if(previousState.milestoneCycleStartUtc&&previousState.milestoneCycleStartUtc!==activeMilestoneCycle)await awardDragonMilestones(env,id,previousState.milestoneCycleStartUtc);
+   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels","unlockedDragonForms"])clean[k]=previousState[k];
+   const milestoneCycle=dragonMilestoneCycleStartUtc();
+   const priorMilestones=String(previousState.milestoneCycleStartUtc||"")===milestoneCycle?(previousState.milestoneStats||{}):{};
+   clean.milestoneCycleStartUtc=milestoneCycle;
+   clean.milestoneStats={
+    duelsPlayed:Number(priorMilestones.duelsPlayed||0),
+    duelsWon:Number(priorMilestones.duelsWon||0),
+    consecutiveWins:Number(priorMilestones.consecutiveWins||0),
+    bestConsecutiveWins:Number(priorMilestones.bestConsecutiveWins||0),
+    pointsPeak:Math.max(Number(priorMilestones.pointsPeak||0),Number(clean.points||0)),
+    streakPeak:Math.max(Number(priorMilestones.streakPeak||0),Number(clean.streak||0))
+   };
    if(new Date().toISOString().slice(0,10)>='2026-12-24'){
     const balance=Number(previousState.duelBalance||0), diff=balance-Number(clean.duelBalance||0);
     clean.duelBalance=balance;
@@ -511,6 +678,7 @@ async function game(request,env,ctx){
    const serialized=JSON.stringify(clean);
    if(serialized.length>60000)return json({ok:false,error:"state_too_large"},413);
    await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state||jsonb_build_object('duelsPaused',COALESCE(dragon_game_states.state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE (now()<'2026-12-24T00:00:00Z'::timestamptz OR coalesce(dragon_game_states.state->>'duelsPlayed','0')=coalesce(EXCLUDED.state->>'duelsPlayed','0')) AND (dragon_game_states.state->>'slotVersion') IS NOT DISTINCT FROM (EXCLUDED.state->>'slotVersion') AND (dragon_game_states.state->>'seasonStartUtc') IS NOT DISTINCT FROM (EXCLUDED.state->>'seasonStartUtc')",[id,serialized]);
+   await awardDragonMilestones(env,id);
    return json({ok:true,updatedAt:new Date().toISOString()});
   }
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});}
@@ -550,6 +718,20 @@ export default {async fetch(request,env,ctx){
  const weekStartUtc=utcWeekStartKey(new Date(controller.scheduledTime));
  const date=new Date(controller.scheduledTime);
  try{if(date.toISOString().slice(0,10)>='2026-12-24')await tick(env,sql(env))}
- finally{if(date.getUTCDay()===1&&date.getUTCHours()===0&&date.getUTCMinutes()===0)await resetDragonSeason(env,weekStartUtc)}
+ finally{
+  if(date.getUTCDay()===1&&date.getUTCHours()===0&&date.getUTCMinutes()===0){
+   const cycleStartUtc=utcWeekStartKey(new Date(date.getTime()-1));
+   const previousMilestoneCycle=previousDragonMilestoneCycleStartUtc(date);
+   if(previousMilestoneCycle)await awardAllDragonMilestones(env,previousMilestoneCycle);
+   const nextMonday=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()+7));
+   const doubleRewards=nextMonday.getUTCMonth()!==date.getUTCMonth();
+   // No conceder ciclos anteriores al inicio acordado del sistema de recompensas.
+   if(cycleStartUtc>="2026-12-28"){
+    await awardDragonRankRewards(env,cycleStartUtc,doubleRewards);
+    await awardDragonRankFrames(env,cycleStartUtc);
+   }
+   await resetDragonSeason(env,weekStartUtc);
+  }
+ }
 }};
 

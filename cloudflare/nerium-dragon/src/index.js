@@ -567,6 +567,8 @@ async function game(request,env,ctx){
    if(previousState.seasonStartUtc && clean.seasonStartUtc!==previousState.seasonStartUtc) return json({ok:false,error:"season_changed",message:"Nueva temporada. Vuelve a abrir el juego."},409);
    if(!previousState.seasonStartUtc) delete clean.seasonStartUtc;
    if(Number(clean.slotVersion||0)!==Number(previousState.slotVersion||0)) return json({ok:false,error:"refresh_slots"},409);
+   const activeMilestoneCycle=dragonMilestoneCycleStartUtc();
+   if(previousState.milestoneCycleStartUtc&&previousState.milestoneCycleStartUtc!==activeMilestoneCycle)await awardDragonMilestones(env,id,previousState.milestoneCycleStartUtc);
    for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels"])clean[k]=previousState[k];
    const milestoneCycle=dragonMilestoneCycleStartUtc();
    const priorMilestones=String(previousState.milestoneCycleStartUtc||"")===milestoneCycle?(previousState.milestoneStats||{}):{};

@@ -23,3 +23,6 @@ img[src*="/iconos/dragon/sello.webp"]{width:100%!important;height:100%!important
 .nerium-profile-frame-shell{padding:0!important;border-radius:50%!important;background:transparent!important;box-shadow:none!important;overflow:visible!important}
 .nerium-profile-frame-shell::before,.nerium-profile-frame-shell::after{content:none!important;display:none!important}
 .nerium-profile-frame-shell>div{border-radius:50%!important;background:transparent!important}
+
+/* Mantener visibles los jugadores disponibles en la parte superior de Duelos. */
+main[data-nerium-tab=duelos] #duelos>section.nerium-available-players{display:block!important}

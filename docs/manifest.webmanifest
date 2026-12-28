@@ -1,0 +1,18 @@
+{
+  "name": "Dragón del Grupo · NERIUM",
+  "short_name": "Dragón NERIUM",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080607",
+  "theme_color": "#110C0E",
+  "icons": [
+    {
+      "src": "logo-nacimiento.png?v=10",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "description": "Cuida y acompaña la evolución de tu dragón."
+}

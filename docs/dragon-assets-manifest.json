@@ -1,0 +1,67 @@
+{
+  "source": "Combinación de las dos láminas transparentes proporcionadas",
+  "logo": "logo-nacimiento.png",
+  "favicon": "favicon.ico",
+  "stages": [
+    {
+      "number": 1,
+      "name": "huevo",
+      "file": "iconos/dragon/stages/stage-01-huevo.png"
+    },
+    {
+      "number": 2,
+      "name": "huevo-fisurado",
+      "file": "iconos/dragon/stages/stage-02-huevo-fisurado.png"
+    },
+    {
+      "number": 3,
+      "name": "huevo-agrietado",
+      "file": "iconos/dragon/stages/stage-03-huevo-agrietado.png"
+    },
+    {
+      "number": 4,
+      "name": "eclosion",
+      "file": "iconos/dragon/stages/stage-04-eclosion.png"
+    },
+    {
+      "number": 5,
+      "name": "nacimiento",
+      "file": "iconos/dragon/stages/stage-05-nacimiento.png"
+    },
+    {
+      "number": 6,
+      "name": "cria",
+      "file": "iconos/dragon/stages/stage-06-cria.png"
+    },
+    {
+      "number": 7,
+      "name": "bebe",
+      "file": "iconos/dragon/stages/stage-07-bebe.png"
+    },
+    {
+      "number": 8,
+      "name": "bebe-alado",
+      "file": "iconos/dragon/stages/stage-08-bebe-alado.png"
+    },
+    {
+      "number": 9,
+      "name": "pequeno",
+      "file": "iconos/dragon/stages/stage-09-pequeno.png"
+    },
+    {
+      "number": 10,
+      "name": "joven",
+      "file": "iconos/dragon/stages/stage-10-joven.png"
+    },
+    {
+      "number": 11,
+      "name": "adulto",
+      "file": "iconos/dragon/stages/stage-11-adulto.png"
+    },
+    {
+      "number": 12,
+      "name": "legendario",
+      "file": "iconos/dragon/stages/stage-12-legendario.png"
+    }
+  ]
+}

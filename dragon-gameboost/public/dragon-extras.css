@@ -6,3 +6,15 @@ img[src*="/iconos/dragon/sello.webp"]{width:100%!important;height:100%!important
 .nerium-profile-frame-shell{position:relative!important;isolation:isolate!important;padding:4px!important;border-radius:18px!important;overflow:visible!important}
 .nerium-profile-frame-shell::after{content:"";position:absolute;inset:2px;border:1px solid rgba(255,255,255,.52);border-radius:13px;pointer-events:none;z-index:3;box-shadow:inset 0 0 4px rgba(0,0,0,.65)}
 
+/* Marcos de perfil NERIUM: estructura metálica independiente del avatar. */
+.nerium-profile-frame-shell{--frame-a:#aeb8c5;--frame-b:#475569;--frame-c:#e2e8f0;position:relative!important;isolation:isolate!important;box-sizing:border-box!important;padding:9px!important;border-radius:17px!important;overflow:visible!important;background:transparent!important;box-shadow:0 0 12px rgba(148,163,184,.22)!important}
+.nerium-profile-frame-shell[data-frame="bronze"]{--frame-a:#f6bd65;--frame-b:#85451d;--frame-c:#ffe0a0}
+.nerium-profile-frame-shell[data-frame="solar"],.nerium-profile-frame-shell[data-frame="rank_gold"]{--frame-a:#fff0a0;--frame-b:#9b6507;--frame-c:#ffcf38}
+.nerium-profile-frame-shell[data-frame="crimson_duel"]{--frame-a:#ff9a9f;--frame-b:#791b35;--frame-c:#ff5368}
+.nerium-profile-frame-shell[data-frame="obsidian_rune"]{--frame-a:#e2a5ff;--frame-b:#512078;--frame-c:#a855f7}
+.nerium-profile-frame-shell[data-frame="ancestral"]{--frame-a:#9ceaff;--frame-b:#8c391e;--frame-c:#f5d65b}
+.nerium-profile-frame-shell[data-frame="rank_silver"]{--frame-a:#fff;--frame-b:#64748b;--frame-c:#cbd5e1}
+.nerium-profile-frame-shell[data-frame="rank_bronze"]{--frame-a:#ffd0a5;--frame-b:#743b1d;--frame-c:#c17a45}
+.nerium-profile-frame-shell::before{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border:7px solid transparent;border-radius:17px;background:linear-gradient(#080708,#080708) padding-box,linear-gradient(145deg,var(--frame-c),var(--frame-b) 34%,var(--frame-a) 52%,var(--frame-b) 76%,var(--frame-c)) border-box;box-shadow:inset 0 0 0 1px rgba(0,0,0,.9),0 2px 5px rgba(0,0,0,.85)}
+.nerium-profile-frame-shell::after{content:"";position:absolute;inset:2px;z-index:4;pointer-events:none;border-radius:14px;background:linear-gradient(90deg,var(--frame-c) 0 2px,transparent 2px calc(100% - 2px),var(--frame-c) calc(100% - 2px)) top/100% 9px no-repeat,linear-gradient(90deg,var(--frame-c) 0 2px,transparent 2px calc(100% - 2px),var(--frame-c) calc(100% - 2px)) bottom/100% 9px no-repeat,linear-gradient(var(--frame-c) 0 2px,transparent 2px calc(100% - 2px),var(--frame-c) calc(100% - 2px)) left/9px 100% no-repeat,linear-gradient(var(--frame-c) 0 2px,transparent 2px calc(100% - 2px),var(--frame-c) calc(100% - 2px)) right/9px 100% no-repeat;filter:drop-shadow(0 0 1px #000)}
+.nerium-profile-frame-shell>div{border-radius:8px!important;background:#000!important}

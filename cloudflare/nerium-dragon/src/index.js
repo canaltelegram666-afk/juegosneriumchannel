@@ -618,8 +618,8 @@ async function game(request,env,ctx){
    const clean={...input}; delete clean.duelsPaused;
    const previousRows=await sql(env).query("SELECT state,updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    const previousState=previousRows[0]?.state||{};
-   // A delayed browser snapshot must never roll back server-confirmed duel progress.
-   if(Number(input.duelsPlayed||0)<Number(previousState.duelsPlayed||0))return json({ok:false,error:"stale_state",message:"Tu progreso cambió en el servidor. Recarga el juego para sincronizarlo."},409);
+   // Never reject an unrelated save because the browser has an older duel counter.
+   // Server-confirmed duel counters and balances are restored from previousState below.
    if(previousState.seasonStartUtc && clean.seasonStartUtc!==previousState.seasonStartUtc) return json({ok:false,error:"season_changed",message:"Nueva temporada. Vuelve a abrir el juego."},409);
    // Merge monotonic progress from the current database state before saving a full client snapshot.
    // Points, weekly points and fury only increase through client-side play; duel losses are committed
@@ -671,7 +671,7 @@ async function game(request,env,ctx){
     if(String(priorActions[actionKey]||"")>String(nextActions[actionKey]||""))clean.dailyActions[actionKey]=priorActions[actionKey];
    }
    if(!previousState.seasonStartUtc) delete clean.seasonStartUtc;
-   if(Number(clean.slotVersion||0)!==Number(previousState.slotVersion||0)) return json({ok:false,error:"refresh_slots"},409);
+   // Slot version is server-owned; preserve the stored value below instead of rejecting unrelated saves.
    const activeMilestoneCycle=dragonMilestoneCycleStartUtc();
    if(previousState.milestoneCycleStartUtc&&previousState.milestoneCycleStartUtc!==activeMilestoneCycle)await awardDragonMilestones(env,id,previousState.milestoneCycleStartUtc);
    for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels","unlockedDragonForms","equippedDragonForm"])clean[k]=previousState[k];

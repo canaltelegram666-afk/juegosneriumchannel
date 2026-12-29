@@ -751,3 +751,18 @@ button[aria-label^="Notificaciones ·"] > b {
 .nerium-duel-center .nerium-duel-prep strong { color:#fff0dc !important; }
 .nerium-duel-center .nerium-duel-prep small { color:#e7bf7c !important; }
 .nerium-duel-center .nerium-duel-prep button:focus-visible,.nerium-duel-center .nerium-arena button:focus-visible { outline:3px solid #ffe2a5 !important;outline-offset:3px !important; }
+
+
+/* Botón de retorno de la preparación del duelo: navegación, no cierre del panel. */
+.nerium-duel-center .nerium-duel-back {
+  min-height: 42px !important;
+  padding: 0 15px !important;
+  border: 1px solid #d5a35f !important;
+  border-radius: 12px !important;
+  background: linear-gradient(180deg,#7a3940 0%,#4a202b 100%) !important;
+  color: #ffe8bc !important;
+  font-size: 13px !important;
+  font-weight: 850 !important;
+  box-shadow: 0 4px 13px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,230,190,.18) !important;
+}
+.nerium-duel-center .nerium-duel-back:hover { filter:brightness(1.12); }

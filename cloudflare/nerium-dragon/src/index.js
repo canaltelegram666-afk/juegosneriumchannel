@@ -588,7 +588,7 @@ async function game(request,env,ctx){
    const accountRowsResult=await accountRows(env,"dragon",id),account=accountRowsResult[0];
    if(!account)return json({ok:false,error:"account_not_found"},401);
    await awardDragonForms(env,id);
-   const saved=await sql(env).query("SELECT state,updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+   const saved=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    let state=saved[0]?.state||null;
    if(state){
     let stateChanged=false;
@@ -616,7 +616,7 @@ async function game(request,env,ctx){
    let savedState=[];
    for(let saveAttempt=0;saveAttempt<8;saveAttempt++){
    const clean={...input}; delete clean.duelsPaused;
-   const previousRows=await sql(env).query("SELECT state,updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+   const previousRows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    const previousState=previousRows[0]?.state||{};
    // Never reject an unrelated save because the browser has an older duel counter.
    // Server-confirmed duel counters and balances are restored from previousState below.

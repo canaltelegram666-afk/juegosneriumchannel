@@ -604,7 +604,7 @@ async function game(request,env,ctx){
      state=advancedState;
      stateChanged=true;
     }
-    if(stateChanged)await sql(env).query("UPDATE community.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND coalesce(state->>'duelsPlayed','0')=coalesce($2::jsonb->>'duelsPlayed','0') AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc')",[id,JSON.stringify(state)]);
+    if(stateChanged)await sql(env).query("UPDATE community.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND coalesce(state->>'duelsPlayed','0')=coalesce($2::jsonb->>'duelsPlayed','0') AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc') AND updated_at IS NOT DISTINCT FROM $3::timestamptz",[id,JSON.stringify(state),saved[0]?.updated_at??null]);
     await awardDragonMilestones(env,id);
    }
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};

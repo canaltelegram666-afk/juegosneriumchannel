@@ -921,3 +921,47 @@ button[aria-label^="Notificaciones ·"] > b {
   [role="dialog"][aria-labelledby="profile-title"] > div { padding: 10px !important; }
   [role="dialog"][aria-labelledby="profile-title"] .grid.grid-cols-3 button { font-size: 9px !important; }
 }
+
+
+/* Cabecera móvil: título y usuario con idéntica altura; usuario según longitud del nombre. */
+@media (max-width: 720px) {
+  .nerium-browser-bar-inner { justify-content: space-between !important; }
+  .nerium-browser-tab,
+  .nerium-browser-user {
+    box-sizing: border-box !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    max-height: 36px !important;
+    border-radius: 9px !important;
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    padding: 3px 8px !important;
+    gap: 5px !important;
+  }
+  .nerium-browser-tab { max-width: 54% !important; }
+  .nerium-browser-user {
+    max-width: 44% !important;
+    white-space: nowrap !important;
+    font-size: 11px !important;
+  }
+  .nerium-browser-user .nerium-profile-frame-shell {
+    width: 23px !important;
+    height: 23px !important;
+    flex: 0 0 23px !important;
+  }
+  .nerium-browser-user > span {
+    display: block !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    flex: 0 1 auto !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  .nerium-browser-wordmark strong { font-size: clamp(9px, 2.8vw, 11px) !important; }
+  .nerium-browser-wordmark small { font-size: clamp(5px, 1.65vw, 6px) !important; letter-spacing: .08em !important; }
+}
+@media (max-width: 380px) {
+  .nerium-browser-tab { max-width: 55% !important; }
+  .nerium-browser-user { max-width: 43% !important; }
+}

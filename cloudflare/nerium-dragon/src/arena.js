@@ -215,6 +215,8 @@ export async function arena(env,db,id,b,ctx){
       'answerB',m.answers_b->((rr.ordinality-1)::text)->'answer'->0,
       'answeredA',coalesce(m.answers_a ? ((rr.ordinality-1)::text),false),
       'answeredB',coalesce(m.answers_b ? ((rr.ordinality-1)::text),false),
+      'answerCapturedA',coalesce(m.answers_a->((rr.ordinality-1)::text) ? 'answer',false),
+      'answerCapturedB',coalesce(m.answers_b->((rr.ordinality-1)::text) ? 'answer',false),
       'correctA',coalesce((m.answers_a->((rr.ordinality-1)::text)->>'correct')::int,0)=1,
       'correctB',coalesce((m.answers_b->((rr.ordinality-1)::text)->>'correct')::int,0)=1,
       'msA',(m.answers_a->((rr.ordinality-1)::text)->>'ms')::bigint,

@@ -616,7 +616,58 @@ async function game(request,env,ctx){
    const clean={...input}; delete clean.duelsPaused;
    const previousRows=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    const previousState=previousRows[0]?.state||{};
+   // A delayed browser snapshot must never roll back server-confirmed duel progress.
+   if(Number(input.duelsPlayed||0)<Number(previousState.duelsPlayed||0))return json({ok:false,error:"stale_state",message:"Tu progreso cambió en el servidor. Recarga el juego para sincronizarlo."},409);
    if(previousState.seasonStartUtc && clean.seasonStartUtc!==previousState.seasonStartUtc) return json({ok:false,error:"season_changed",message:"Nueva temporada. Vuelve a abrir el juego."},409);
+   // Merge monotonic progress from the current database state before saving a full client snapshot.
+   // Points, weekly points and fury only increase through client-side play; duel losses are committed
+   // server-side and protected above by the duelsPlayed check.
+   clean.points=Math.max(Number(clean.points||0),Number(previousState.points||0));
+   clean.fury=Math.max(Number(clean.fury||0),Number(previousState.fury||0));
+   const activeWeek=utcWeekStartKey();
+   if(String(previousState.weeklyWindowUtcStart||"")===activeWeek){
+    clean.weeklyWindowUtcStart=activeWeek;
+    clean.weeklyPoints=Math.max(Number(clean.weeklyPoints||0),Number(previousState.weeklyPoints||0));
+   }
+   const previousMissions=previousState.dailyMissions&&typeof previousState.dailyMissions==="object"?previousState.dailyMissions:{};
+   const incomingMissions=clean.dailyMissions&&typeof clean.dailyMissions==="object"?clean.dailyMissions:{};
+   if(String(previousMissions.date||"")>String(incomingMissions.date||"")){
+    clean.dailyMissions=previousMissions;
+   }else if(previousMissions.date&&previousMissions.date===incomingMissions.date){
+    clean.dailyMissions={
+     ...incomingMissions,
+     claimedIds:[...new Set([...(Array.isArray(previousMissions.claimedIds)?previousMissions.claimedIds:[]),...(Array.isArray(incomingMissions.claimedIds)?incomingMissions.claimedIds:[])])],
+     minigamesWonToday:Math.max(Number(previousMissions.minigamesWonToday||0),Number(incomingMissions.minigamesWonToday||0)),
+     duelsWonToday:Math.max(Number(previousMissions.duelsWonToday||0),Number(incomingMissions.duelsWonToday||0)),
+     duelsPlayedToday:Math.max(Number(previousMissions.duelsPlayedToday||0),Number(incomingMissions.duelsPlayedToday||0)),
+     actionsDoneToday:Math.max(Number(previousMissions.actionsDoneToday||0),Number(incomingMissions.actionsDoneToday||0)),
+     maxComboToday:Math.max(Number(previousMissions.maxComboToday||0),Number(incomingMissions.maxComboToday||0))
+    };
+   }
+   const priorGames=previousState.minigames&&typeof previousState.minigames==="object"?previousState.minigames:{};
+   const nextGames=clean.minigames&&typeof clean.minigames==="object"?{...clean.minigames}:{};
+   for(const gameKey of ["quiz","food","memory","reflex"]){
+    const prior=priorGames[gameKey]&&typeof priorGames[gameKey]==="object"?priorGames[gameKey]:{};
+    const next=nextGames[gameKey]&&typeof nextGames[gameKey]==="object"?nextGames[gameKey]:{};
+    const priorDay=String(prior.dailyWindowUtcDay||"");
+    const nextDay=String(next.dailyWindowUtcDay||"");
+    if(priorDay>nextDay)nextGames[gameKey]=prior;
+    else if(priorDay&&priorDay===nextDay){
+     const priorBest=Number(prior.fastestMs),nextBest=Number(next.fastestMs);
+     nextGames[gameKey]={
+      ...next,
+      dailyLevel:Math.max(Number(prior.dailyLevel||1),Number(next.dailyLevel||1)),
+      fastestMs:Number.isFinite(priorBest)&&priorBest>0&&Number.isFinite(nextBest)&&nextBest>0?Math.min(priorBest,nextBest):Number.isFinite(priorBest)&&priorBest>0?prior.fastestMs:next.fastestMs
+     };
+    }
+   }
+   if(Object.keys(nextGames).length)clean.minigames=nextGames;
+   const priorActions=previousState.dailyActions&&typeof previousState.dailyActions==="object"?previousState.dailyActions:{};
+   const nextActions=clean.dailyActions&&typeof clean.dailyActions==="object"?clean.dailyActions:{};
+   clean.dailyActions={...nextActions};
+   for(const actionKey of ["checkin","gift","feed","train","pet"]){
+    if(String(priorActions[actionKey]||"")>String(nextActions[actionKey]||""))clean.dailyActions[actionKey]=priorActions[actionKey];
+   }
    if(!previousState.seasonStartUtc) delete clean.seasonStartUtc;
    if(Number(clean.slotVersion||0)!==Number(previousState.slotVersion||0)) return json({ok:false,error:"refresh_slots"},409);
    const activeMilestoneCycle=dragonMilestoneCycleStartUtc();

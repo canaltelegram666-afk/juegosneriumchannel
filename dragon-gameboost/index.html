@@ -64,5 +64,25 @@
 
     <script defer src="/dragon-extras.js?v=20261228inboxfullscreen1"></script>
     <script defer src="/recompensas.js?v=20261228prizes3"></script>
+    <script>
+      // Limpieza defensiva de restos del antiguo selector de idiomas en navegadores con HTML/JS en caché.
+      (() => {
+        const removeLegacyLanguageUI = () => {
+          document.getElementById('nerium-language-widget')?.remove();
+          document.querySelectorAll('style').forEach(style => {
+            if (style.textContent.includes('#nerium-language-widget')) style.remove();
+          });
+          if (document.documentElement.lang !== 'es') document.documentElement.lang = 'es';
+        };
+        try { localStorage.removeItem('nerium.language.v1'); } catch {}
+        removeLegacyLanguageUI();
+        new MutationObserver(removeLegacyLanguageUI).observe(document.documentElement, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ['lang']
+        });
+      })();
+    </script>
 </body>
 </html>

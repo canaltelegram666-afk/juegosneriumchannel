@@ -517,7 +517,6 @@ async function game(request,env,ctx){
    return json({ok:true,paused:rows[0]?.paused==="true"});
   }
   if(b.action==="record_duel"){
-   if(new Date().toISOString().slice(0,10)>='2026-12-24')return json({ok:false,error:'update_required'},409);
    const rivalUsername=String(b.rivalUsername||"").trim();
    const duelId=String(b.duelId||"");
    if(typeof b.playerWon!=="boolean"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(duelId))

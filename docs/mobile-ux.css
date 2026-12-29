@@ -572,3 +572,105 @@ main > section[id], main > div[id], #minijuegos, #duelos, #clasificacion { scrol
   .mail > .letter > nav button { padding: 9px 5px !important; font-size: .82rem !important; }
   .mail > .letter article { padding: 13px !important; }
 }
+
+
+/* NERIUM browser-inspired title bar */
+.nerium-browser-bar {
+  position: sticky;
+  isolation: isolate;
+  background:
+    linear-gradient(110deg, rgba(42,18,24,.98), rgba(13,9,11,.98) 48%, rgba(25,13,16,.98)) !important;
+  border-bottom: 1px solid rgba(202,157,91,.28) !important;
+  box-shadow: 0 8px 26px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,230,190,.035);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.nerium-browser-bar::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #8e3c3e 18%, #d2a35f 52%, #8e3c3e 82%, transparent);
+  opacity: .9;
+}
+.nerium-browser-bar-inner {
+  min-height: 58px;
+  gap: 12px;
+}
+.nerium-browser-tab {
+  position: relative;
+  min-height: 42px;
+  padding: 5px 15px 5px 10px;
+  border: 1px solid rgba(210,163,95,.2);
+  border-bottom-color: rgba(210,163,95,.34);
+  border-radius: 12px 12px 7px 7px;
+  background: linear-gradient(180deg, rgba(76,35,39,.62), rgba(35,18,22,.55));
+  box-shadow: inset 0 1px 0 rgba(255,239,215,.06), 0 3px 12px rgba(0,0,0,.14);
+  text-decoration: none;
+}
+.nerium-browser-mark {
+  display: block;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  background: url("/juegosneriumchannel/dragon-crest.svg") center / contain no-repeat;
+  filter: drop-shadow(0 0 5px rgba(215,151,82,.28));
+}
+.nerium-browser-wordmark {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1;
+}
+.nerium-browser-wordmark strong {
+  color: #fff7ec;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+.nerium-browser-wordmark small {
+  color: #d6ad79;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .19em;
+}
+.nerium-browser-bar nav {
+  align-items: center;
+  gap: 4px;
+}
+.nerium-browser-bar nav button {
+  min-height: 38px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.nerium-browser-bar nav button[aria-pressed="true"] {
+  border: 1px solid rgba(210,163,95,.24);
+  border-bottom-color: rgba(210,163,95,.48);
+  border-radius: 9px 9px 6px 6px;
+  background: linear-gradient(180deg, rgba(230,46,61,.19), rgba(230,46,61,.055));
+}
+@media (max-width: 720px) {
+  .nerium-browser-bar-inner {
+    min-height: 52px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  .nerium-browser-tab {
+    min-height: 40px;
+    padding: 4px 12px 4px 8px;
+    gap: 7px;
+    border-radius: 10px 10px 6px 6px;
+  }
+  .nerium-browser-mark { width: 25px; height: 25px; flex-basis: 25px; }
+  .nerium-browser-wordmark strong { font-size: 12px; }
+  .nerium-browser-wordmark small { font-size: 7px; letter-spacing: .16em; }
+}

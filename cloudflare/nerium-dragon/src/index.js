@@ -622,8 +622,8 @@ async function game(request,env,ctx){
    // Server-confirmed duel counters and balances are restored from previousState below.
    if(previousState.seasonStartUtc && clean.seasonStartUtc!==previousState.seasonStartUtc) return json({ok:false,error:"season_changed",message:"Nueva temporada. Vuelve a abrir el juego."},409);
    // Merge monotonic progress from the current database state before saving a full client snapshot.
-   // Points, weekly points and fury only increase through client-side play; duel losses are committed
-   // server-side and protected above by the duelsPlayed check.
+   // Points, weekly points and fury are merged monotonically; server-owned duel progress is
+   // restored from previousState below so stale browser snapshots cannot roll it back.
    clean.points=Math.max(Number(clean.points||0),Number(previousState.points||0));
    clean.fury=Math.max(Number(clean.fury||0),Number(previousState.fury||0));
    const activeWeek=utcWeekStartKey();

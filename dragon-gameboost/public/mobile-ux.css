@@ -334,3 +334,26 @@ main section#ligas, main section#recompensas {
     font-size: 15px !important;
   }
 }
+
+
+/* Ajuste compacto móvil: cabecera REINO DRAGÓN y ventana de perfil. */
+@media (max-width: 720px) {
+  .nerium-browser-bar-inner { min-height: 44px !important; gap: 6px !important; padding: 3px 8px !important; }
+  .nerium-browser-tab { min-height: 34px !important; max-width: min(100%, 190px) !important; padding: 3px 8px 3px 6px !important; gap: 5px !important; }
+  .nerium-browser-mark { width: 21px !important; height: 21px !important; flex-basis: 21px !important; }
+  .nerium-browser-wordmark strong { font-size: clamp(9px, 2.8vw, 11px) !important; letter-spacing: .075em !important; line-height: 1.05 !important; }
+  .nerium-browser-wordmark small { font-size: 6px !important; letter-spacing: .12em !important; }
+  [role="dialog"][aria-labelledby="profile-title"] { padding: 8px !important; }
+  [role="dialog"][aria-labelledby="profile-title"] > div { width: 100% !important; max-width: 100% !important; max-height: calc(100dvh - 16px - var(--mobile-safe-top) - var(--mobile-safe-bottom)) !important; padding: 12px !important; border-radius: 15px !important; box-sizing: border-box !important; }
+  [role="dialog"][aria-labelledby="profile-title"] #profile-title { font-size: 16px !important; line-height: 1.2 !important; overflow-wrap: anywhere !important; }
+  [role="dialog"][aria-labelledby="profile-title"] .nerium-profile-frame-shell { width: 48px !important; height: 48px !important; flex-basis: 48px !important; }
+  [role="dialog"][aria-labelledby="profile-title"] > div > div:first-child { gap: 8px !important; padding-bottom: 10px !important; }
+  [role="dialog"][aria-labelledby="profile-title"] > div > div:first-child > div { min-width: 0 !important; }
+  [role="dialog"][aria-labelledby="profile-title"] .grid.grid-cols-3 { gap: 3px !important; }
+  [role="dialog"][aria-labelledby="profile-title"] .grid.grid-cols-3 button { min-width: 0 !important; padding: 7px 3px !important; font-size: 10px !important; line-height: 1.2 !important; overflow-wrap: anywhere !important; }
+}
+@media (max-width: 380px) {
+  .nerium-browser-tab { max-width: 165px !important; }
+  [role="dialog"][aria-labelledby="profile-title"] > div { padding: 10px !important; }
+  [role="dialog"][aria-labelledby="profile-title"] .grid.grid-cols-3 button { font-size: 9px !important; }
+}

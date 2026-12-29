@@ -30,7 +30,7 @@ async function push(env,db,type,users,data){
     }
     stats.attempted++
     stage='encrypt'
-    const payload=await buildPushPayload({data:{...data,type},options:{ttl:type==='reminder'?900:3600,urgency:'high'}},s,keys)
+    const payload=await buildPushPayload({data:{...data,type},options:{ttl:['challenge','turn'].includes(type)?120:type==='reminder'?900:3600,urgency:'high'}},s,keys)
     stage='send'
     const headers=new Headers(payload.headers)
     // Workers calculates Content-Length from the binary request body.

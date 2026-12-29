@@ -614,7 +614,7 @@ async function game(request,env,ctx){
    const input=b.state;
    if(!input||typeof input!=="object"||Array.isArray(input))return json({ok:false,error:"invalid_state"},400);
    let savedState=[];
-   for(let saveAttempt=0;saveAttempt<4;saveAttempt++){
+   for(let saveAttempt=0;saveAttempt<8;saveAttempt++){
    const clean={...input}; delete clean.duelsPaused;
    const previousRows=await sql(env).query("SELECT state,updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    const previousState=previousRows[0]?.state||{};
@@ -739,9 +739,13 @@ async function game(request,env,ctx){
    if(!Number.isFinite(points)||points<0||points>1000000000||!Number.isFinite(weekly)||weekly<0||weekly>1000000000)return json({ok:false,error:"invalid_score"},400);
    const serialized=JSON.stringify(clean);
    if(serialized.length>60000)return json({ok:false,error:"state_too_large"},413);
-   savedState=await sql(env).query("INSERT INTO dragon.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state||jsonb_build_object('duelsPaused',COALESCE(dragon_game_states.state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE (now()<'2026-12-24T00:00:00Z'::timestamptz OR coalesce(dragon_game_states.state->>'duelsPlayed','0')=coalesce(EXCLUDED.state->>'duelsPlayed','0')) AND (dragon_game_states.state->>'slotVersion') IS NOT DISTINCT FROM (EXCLUDED.state->>'slotVersion') AND (dragon_game_states.state->>'seasonStartUtc') IS NOT DISTINCT FROM (EXCLUDED.state->>'seasonStartUtc') AND dragon_game_states.updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING updated_at",[id,serialized,previousRows[0]?.updated_at??null]);
+   savedState=await sql(env).query("INSERT INTO dragon.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state||jsonb_build_object('duelsPaused',COALESCE(dragon_game_states.state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE dragon_game_states.updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING updated_at",[id,serialized,previousRows[0]?.updated_at??null]);
    if(savedState.length)break;
-   if(saveAttempt===3)return json({ok:false,error:"state_conflict",message:"El servidor ha conservado el progreso más reciente. Vuelve a intentarlo."},409);
+   if(saveAttempt===7){
+    console.warn("[DRAGON SAVE] optimistic lock exhausted",{gameUserId:id,attempts:8});
+    return json({ok:false,error:"state_conflict",message:"El servidor ha conservado el progreso más reciente. Vuelve a intentarlo."},409);
+   }
+   await new Promise(resolve=>setTimeout(resolve,Math.min(400,35*(2**saveAttempt))));
    }
    await awardDragonMilestones(env,id);
    return json({ok:true,updatedAt:savedState[0].updated_at});

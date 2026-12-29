@@ -32,4 +32,4 @@ El despliegue del Worker, cuando sea necesario y esté autorizado, se realiza di
 
 ## Publicación web
 
-El portal de juegos y el frontend de Dragon se publican desde este repositorio mediante la integración GitHub–Vercel. El backend del juego continúa ejecutándose en el Worker `nerium-dragon`.
+El portal de juegos y el frontend de Dragon se publican mediante GitHub Pages desde la rama `main`, utilizando el contenido de `docs/`. El backend del juego continúa ejecutándose en el Worker `nerium-dragon`.

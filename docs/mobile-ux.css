@@ -382,3 +382,22 @@ main > section[id], main > div[id], #minijuegos, #duelos, #clasificacion { scrol
     max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px) !important;
   }
 }
+
+
+/* The letter itself is the scroll container; retain every tab's full content. */
+.mail > .letter {
+  display: block !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+.mail > .letter > .nerium-inbox-refresh {
+  position: sticky !important;
+  bottom: 0 !important;
+  display: flex !important;
+  width: 100% !important;
+  margin: 14px 0 0 !important;
+  border-radius: 12px !important;
+  background: linear-gradient(135deg, #40202a, #241219) !important;
+}

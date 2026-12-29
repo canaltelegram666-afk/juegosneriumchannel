@@ -49,3 +49,8 @@ main[data-nerium-tab=duelos] #duelos>section.nerium-available-players:not(:has(#
 .nerium-ranking-list-head,.nerium-ranking-row{grid-template-columns:minmax(88px,auto) minmax(0,1fr) auto}
 .nerium-ranking-list-head>span{white-space:nowrap}
 @media(max-width:390px){.nerium-ranking-list-head,.nerium-ranking-row{grid-template-columns:minmax(88px,auto) minmax(0,1fr) auto}}
+
+
+/* Guarida del dragón: eliminar el velo rojizo animado que provoca parpadeos. */
+.dragon-lair{animation:none!important;transition:none!important;filter:none!important;background-color:transparent!important;}
+.dragon-lair::before,.dragon-lair::after{content:none!important;display:none!important;animation:none!important;opacity:0!important;filter:none!important;mix-blend-mode:normal!important;}

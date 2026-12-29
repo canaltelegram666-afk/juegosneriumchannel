@@ -5,12 +5,12 @@ const TABLES=new Set(["pet_users","pet_total","pet_minigame_best"]);
 function sql(env) {
  return {
   query: async (query, params = []) => {
-   const usesDragon = /\\bcommunity\\.(?:dragon_[a-z0-9_]+|record_dragon_duel)\\b/i.test(query);
+   const usesDragon = /\bcommunity\.(?:dragon_[a-z0-9_]+|record_dragon_duel)\b/i.test(query);
    const dedicatedDragon = Boolean(env.DRAGON_DATABASE_URL);
    const connectionString = usesDragon && dedicatedDragon ? env.DRAGON_DATABASE_URL : env.DATABASE_URL;
    if (!connectionString) throw new Error("DATABASE_URL is not configured");
    const routedQuery = usesDragon && dedicatedDragon
-    ? query.replace(/\\bcommunity\\.(?=(?:dragon_[a-z0-9_]+|record_dragon_duel)\\b)/gi, "dragon.")
+    ? query.replace(/\bcommunity\.(?=(?:dragon_[a-z0-9_]+|record_dragon_duel)\b)/gi, "dragon.")
     : query;
    const client = neon(connectionString);
    return client.query(routedQuery, params);

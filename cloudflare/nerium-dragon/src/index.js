@@ -49,7 +49,7 @@ async function resolveUser(body,secret,expectedGame){
  if(webUser?.id)return {user:webUser,guest:false,account:true};
  return null;
 }
-function json(data,status=200){return Response.json(data,{status,headers:{"cache-control":"no-store","access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"Content-Type, Authorization"}})}
+function json(data,status=200){if(status===409)console.warn("[NERIUM API] conflict",JSON.stringify({error:String(data?.error||"unknown")}));return Response.json(data,{status,headers:{"cache-control":"no-store","access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"Content-Type, Authorization"}})}
 function options(){return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"Content-Type, Authorization"}})}
 function accountTable(game) {
   if (game === "flor") return "community.flor_accounts";
@@ -77,7 +77,7 @@ async function accountVerifyPassword(password,stored) {
 async function signGameAccountSession(row,game,env) {
  const payload={iss:"nerium-account",exp:Math.floor(Date.now()/1000)+7*24*60*60,account:true,game,user:{id:Number(row.game_user_id),username:row.username,first_name:row.display_name,last_name:"",photo_url:"",avatar_id:row.avatar_id}};
  const encoded=accountBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
- return encoded+"."+hex(await hmac(new TextEncoder().encode(env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL),encoded));
+ return encoded+"."+hex(await hmac(new TextEncoder().encode(env.ACCOUNT_SESSION_SECRET),encoded));
 }
 async function accountRows(env,game,id) { return sql(env).query("SELECT id,game_user_id,username,display_name,password_hash,avatar_id,avatar_data_url,unlocked_rank_frames,equipped_rank_frame FROM "+accountTable(game)+" WHERE game_user_id=$1 LIMIT 1",[id]); }
 function publicAccount(row) { return {username:row.username,displayName:row.display_name,avatarId:row.avatar_id||"dragon",avatarDataUrl:row.avatar_data_url||"",unlockedRankFrames:Array.isArray(row.unlocked_rank_frames)?row.unlocked_rank_frames:[],equippedRankFrame:row.equipped_rank_frame||""}; }
@@ -144,7 +144,7 @@ async function accountApi(request,env,game) {
   if(body.action==="recoverPassword")return await accountRecoverPassword(env,game,body);
   if(body.action==="register")return await accountRegister(env,game,body);
   if(body.action==="login")return await accountLogin(env,game,body);
-  const auth=await resolveUser(body,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,game);
+  const auth=await resolveUser(body,env.ACCOUNT_SESSION_SECRET,game);
   if(!auth||auth.account!==true)return json({ok:false,error:"account_session_required"},401);
   const id=Number(auth.user.id),rows=await accountRows(env,game,id),row=rows[0];if(!row)return json({ok:false,error:"account_not_found"},404);
   if(body.action==="profile")return json({ok:true,user:publicAccount(row)});
@@ -405,7 +405,7 @@ async function game(request,env,ctx){
  try{
   const b=await request.json();if(b.game!=="dragon")return json({ok:false,error:"game_not_supported"},400);
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));return await dragonLeaderboard(env,offset);}
-  const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET||env.DATABASE_URL,"dragon"),u=auth?.user,isAccount=auth?.account===true;
+  const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET,"dragon"),u=auth?.user,isAccount=auth?.account===true;
   if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
   const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
   // Merge persistent messages and reward claims into the player notification inbox.

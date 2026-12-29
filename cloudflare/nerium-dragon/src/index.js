@@ -161,6 +161,13 @@ async function accountApi(request,env,game) {
    await sql(env).query('UPDATE community."'+gameTable+'" SET first_name=$2 WHERE telegram_id=$1',[id,displayName]);
    return json({ok:true,user:publicAccount(updated[0])});
   }
+  if(body.action==="delete"){
+   const currentPassword=String(body.currentPassword||"");
+   if(!currentPassword||!await accountVerifyPassword(currentPassword,row.password_hash))return json({ok:false,error:"current_password_incorrect"},401);
+   const deleted=await sql(env).query("WITH removed_seen AS (DELETE FROM dragon.dragon_question_seen WHERE game_user_id=$1), removed_inbox AS (DELETE FROM dragon.dragon_inbox_items WHERE game_user_id=$1) DELETE FROM dragon.dragon_accounts WHERE game_user_id=$1 RETURNING game_user_id",[id]);
+   if(!deleted.length)return json({ok:false,error:"account_not_found"},404);
+   return json({ok:true,deleted:true});
+  }
   if(body.action==="password"){
    const currentPassword=String(body.currentPassword||""),newPassword=String(body.newPassword||"");
    if(newPassword.length<8||newPassword.length>128)return json({ok:false,error:"invalid_password"},400);

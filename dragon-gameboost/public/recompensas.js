@@ -1,10 +1,10 @@
 (() => {
 'use strict';
 const milestones=[['duelsPlayed','15 duelos jugados',15,150],['duelsPlayed','30 duelos jugados',30,300],['duelsWon','15 victorias',15,200],['duelsWon','30 victorias',30,400],['duelsWon','50 victorias',50,700],['pointsPeak','10.000 puntos',10000,100],['pointsPeak','20.000 puntos',20000,200],['pointsPeak','30.000 puntos',30000,350],['pointsPeak','50.000 puntos',50000,600],['streakPeak','Racha de 7 días',7,300],['bestConsecutiveWins','5 victorias consecutivas',5,250]];
-let active='global',busy=false,board=null,state=null;
+let active='global',busy=false,board=null,state=null,loadError='';
 const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
 const session=()=>{try{return localStorage.getItem('nerium.dragon.webSession.v1')||''}catch{return ''}};
-async function post(data){const r=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json'},cache:'no-store',body:JSON.stringify({game:'dragon',...data})});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.message||d.error||'Error al cargar los datos');return d}
+async function post(data){const r=await fetch('/api/game',{method:'POST',headers:{'content-type':'application/json'},cache:'no-store',body:JSON.stringify({game:'dragon',...data})});const d=await r.json();if(!r.ok||!d.ok){const error=new Error(d.message||d.error||'Error al cargar los datos');error.status=r.status;error.code=d.error||'request_failed';throw error}return d}
 function drawPrizes(panel,weekly){
  const title=weekly?'Premios de la clasificación semanal':'Premios de la clasificación global';
  panel.append(el('h3','nr-title',title),el('p','nr-muted',weekly?'Estos premios corresponden al ciclo semanal y se entregan por separado de la clasificación global.':'Estos premios corresponden a los puntos globales y no se mezclan con el ciclo semanal.'));
@@ -27,16 +27,19 @@ function render(){
  const section=document.getElementById('recompensas');if(!section)return;section.replaceChildren();
  const wrap=el('div','nr-wrap'),head=el('header','nr-head');head.append(el('span','nr-kicker','NERIUM · SISTEMA DE PREMIOS'),el('h2','nr-heading','Recompensas'),el('p','nr-muted','Los premios globales y semanales se mantienen separados. Los hitos tienen su propio ciclo de 14 días.'));wrap.append(head);
  const tabs=el('nav','nr-tabs');[['global','Premios globales'],['weekly','Premios semanales'],['milestones','Hitos quincenales']].forEach(([id,label])=>{const b=el('button',active===id?'nr-tab active':'nr-tab',label);b.type='button';b.setAttribute('aria-pressed',String(active===id));b.onclick=()=>{active=id;render()};tabs.append(b)});wrap.append(tabs);
- const panel=el('div','nr-panel');if(busy)panel.append(el('p','nr-empty','Cargando información…'));else if(active==='milestones')drawMilestones(panel);else drawPrizes(panel,active==='weekly');
+ const panel=el('div','nr-panel');if(busy)panel.append(el('p','nr-empty','Cargando información…'));else if(active==='milestones')drawMilestones(panel);else drawPrizes(panel,active==='weekly');if(loadError)panel.append(el('p','nr-error',loadError));
  const actions=el('div','nr-actions'),inbox=el('button','nr-inbox','Abrir Buzón'),refresh=el('button','nr-refresh','Actualizar');inbox.type='button';refresh.type='button';inbox.onclick=()=>window.dispatchEvent(new Event('nerium:open-inbox'));refresh.onclick=refreshData;actions.append(inbox,refresh);wrap.append(panel,actions);section.append(wrap);
 }
 async function refreshData(){
  const token=session();
- if(!token){state=null;busy=false;render();return}
- busy=false;render();
+ if(!token){state=null;loadError='';busy=false;render();return}
+ busy=true;loadError='';render();
  try{const data=await post({action:'load_state',webSession:token});state=data.state||null}
- catch{state=null}
- render();
+ catch(error){
+  if((error.status===401&&error.code==='account_session_required')||(error.status===404&&error.code==='account_not_found')){state=null;loadError=''}
+  else{loadError='No se pudieron cargar las recompensas por un problema de conexión o del servicio. Pulsa «Actualizar» para volver a intentarlo.'}
+ }
+ busy=false;render();
 }
 function install(){
  if(!document.getElementById('recompensas'))return;

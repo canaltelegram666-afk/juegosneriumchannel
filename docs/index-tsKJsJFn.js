@@ -35,8 +35,8 @@ Error generating stack: `+e.message+`
   let goodWidth=Math.min(54,goldWidth+24);
   let goldStart=50-goldWidth/2;
   let goodStart=50-goodWidth/2;
-  let speed=0.068+(lv-1)*0.011;
-  let [phase,setPhase]=p.useState("intro");
+  let speed=0.068;
+  let [phase,setPhase]=p.useState("cook");
   let [picked,setPicked]=p.useState([]);
   let [wrongId,setWrongId]=p.useState(-1);
   let [shake,setShake]=p.useState(!1);
@@ -48,8 +48,8 @@ Error generating stack: `+e.message+`
   let [earnedBonus,setEarnedBonus]=p.useState(0);
   let [elapsedS,setElapsedS]=p.useState(0);
   let cardRef=p.useRef(null);
-  let startRef=p.useRef(0);
-  let endRef=p.useRef(0);
+  let startRef=p.useRef(Date.now());
+  let endRef=p.useRef(startRef.current+timeMax);
   let doneRef=p.useRef(!1);
   let rafRef=p.useRef(0);
   let dirRef=p.useRef(1);
@@ -218,7 +218,7 @@ Error generating stack: `+e.message+`
       phase==="win"&&V.jsx("div",{className:"nerium-k-stars","aria-label":stars+" de 3 estrellas",children:[1,2,3].map(k=>V.jsx("span",{className:k<=stars?"":"is-off",children:"★"},k))}),
       V.jsx("div",{className:"nerium-k-feedback "+(phase==="win"?"is-ok":"is-err"),role:"status",children:feedback}),
       phase==="win"&&V.jsxs("p",{className:"font-mono-num text-xs text-[#C4B0B4]",children:["Tiempo: ",elapsedS.toFixed(2)," s · Bonus de llama: +",earnedBonus," XP"]}),
-      V.jsx("button",{type:"button",className:"nerium-k-btn "+(phase==="win"?"is-gold":""),onClick:()=>phase==="win"&&lv>=7?r():resetForLevel("intro"),children:phase==="win"?(lv>=7?"Cerrar cocina":"Siguiente plato"):"Volver a cocinar"})
+      V.jsx("button",{type:"button",className:"nerium-k-btn "+(phase==="win"?"is-gold":""),onClick:()=>phase==="win"&&lv>=7?r():resetForLevel("cook"),children:phase==="win"?(lv>=7?"Cerrar cocina":"Siguiente plato"):"Volver a cocinar"})
     ]})
   ]});
 }

@@ -2,3 +2,9 @@
 
 /* NERIUM: mantener estable el resplandor de la guarida y evitar el parpadeo rojizo. */
 .dragon-lair:after{animation:none!important;opacity:.34!important;filter:none!important}
+
+/* NERIUM · recuperación estable de la guarida al volver de una pestaña suspendida. */
+.dragon-lair{filter:none!important}
+.dragon-lair:after{display:none!important;animation:none!important;opacity:0!important;filter:none!important}
+html.nerium-tab-hidden .dragon-lair,html.nerium-tab-hidden .dragon-sky,html.nerium-tab-hidden .dragon-ground,html.nerium-tab-hidden .dragon-radiance,html.nerium-tab-hidden .dragon-orbit,html.nerium-tab-hidden .dragon-body img{animation:none!important;transition:none!important;filter:none!important}
+html.nerium-tab-hidden .dragon-radiance,html.nerium-tab-hidden .dragon-sky{opacity:0!important}

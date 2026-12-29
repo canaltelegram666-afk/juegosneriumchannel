@@ -121,7 +121,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 /* Aviso de bienvenida de la actualización: una sola vez por versión en este navegador. */
 (function showUpdateWelcome(){
- const key='nerium.welcome.2026-12-29';
+ const key='nerium.welcome.2026-12-29b';
  try{if(localStorage.getItem(key)==='seen')return}catch{return}
  const style=document.createElement('style');
  style.textContent=`
@@ -134,6 +134,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  .nerium-welcome-list li{padding:10px 12px;border:1px solid #62323b;border-radius:12px;background:#160d11;color:#f0dfe0;font-size:13px;line-height:1.4}
  .nerium-welcome-list strong{color:#f1c979}
  .nerium-welcome-go{width:100%;min-height:50px;border:1px solid #f1c979;border-radius:13px;background:linear-gradient(135deg,#a63c39,#64202b);color:#fff7e8;font-size:15px;font-weight:900;box-shadow:0 8px 24px #0005}
+ .nerium-welcome-later{width:100%;min-height:42px;margin-top:8px;border:1px solid #74444b;border-radius:12px;background:#170d11;color:#e8dadd;font-size:13px;font-weight:700}
  .nerium-welcome-close{position:absolute;top:12px;right:12px;width:36px;height:36px;border:1px solid #74444b;border-radius:50%;background:#170d11;color:#f5e5e5;font-size:20px}
  @media(max-width:420px){.nerium-welcome-card{border-radius:18px;padding:20px 16px}.nerium-welcome-list li{font-size:12px}}
  `;
@@ -142,11 +143,17 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   if(document.querySelector('.nerium-welcome-backdrop'))return;
   const overlay=document.createElement('div');overlay.className='nerium-welcome-backdrop';overlay.setAttribute('role','presentation');
   const card=document.createElement('section');card.className='nerium-welcome-card';card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-labelledby','nerium-welcome-title');
-  card.innerHTML='<button class="nerium-welcome-close" type="button" aria-label="Cerrar">×</button><p class="nerium-welcome-kicker">NERIUM DRAGON · ACTUALIZACIÓN</p><h2 id="nerium-welcome-title">¡Tu aventura sigue creciendo!</h2><p>Hemos preparado mejoras y novedades para que disfrutes más de tu dragón.</p><ul class="nerium-welcome-list"><li><strong>Recompensas y ligas:</strong> premios, iconos, marcos y formas del dragón para reclamar en el Buzón.</li><li><strong>Duelos:</strong> cinco modalidades para competir con otros jugadores.</li><li><strong>Minijuegos:</strong> mejoras en Cocina Dragón y Caza de Runas, con nuevos símbolos rúnicos.</li><li><strong>Experiencia móvil:</strong> ajustes de interfaz, navegación y estabilidad.</li></ul><button class="nerium-welcome-go" type="button">¡Vamos a jugar!</button>';
+  card.innerHTML='<button class="nerium-welcome-close" type="button" aria-label="Cerrar">×</button><p class="nerium-welcome-kicker">NERIUM DRAGON · ACTUALIZACIÓN</p><h2 id="nerium-welcome-title">¡Tu aventura sigue creciendo!</h2><p>Hemos preparado mejoras y novedades para que disfrutes más de tu dragón.</p><ul class="nerium-welcome-list"><li><strong>Recompensas y ligas:</strong> premios, iconos, marcos y formas del dragón para reclamar en el Buzón.</li><li><strong>Duelos:</strong> cinco modalidades para competir con otros jugadores.</li><li><strong>Minijuegos:</strong> mejoras en Cocina Dragón y Caza de Runas, con nuevos símbolos rúnicos.</li><li><strong>Experiencia móvil:</strong> ajustes de interfaz, navegación y estabilidad.</li></ul><button class="nerium-welcome-go" type="button">Ver actualizaciones</button><button class="nerium-welcome-later" type="button">Ahora no</button>';
   overlay.append(card);document.body.append(overlay);
   const close=()=>{try{localStorage.setItem(key,'seen')}catch{}overlay.remove()};
   card.querySelector('.nerium-welcome-close').addEventListener('click',close);
-  card.querySelector('.nerium-welcome-go').addEventListener('click',close);
+  card.querySelector('.nerium-welcome-later').addEventListener('click',close);
+  card.querySelector('.nerium-welcome-go').addEventListener('click',()=>{
+   close();
+   let player='';
+   try{player=localStorage.getItem('dragon.device')||''}catch{}
+   window.dispatchEvent(new CustomEvent('nerium:open-new-inbox',{detail:{player,tab:'news'}}));
+  });
   overlay.addEventListener('click',e=>{if(e.target===overlay)close()});
   card.querySelector('.nerium-welcome-go').focus({preventScroll:true});
  };

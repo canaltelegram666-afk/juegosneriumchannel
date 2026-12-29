@@ -674,3 +674,24 @@ main > section[id], main > div[id], #minijuegos, #duelos, #clasificacion { scrol
   .nerium-browser-wordmark strong { font-size: 12px; }
   .nerium-browser-wordmark small { font-size: 7px; letter-spacing: .16em; }
 }
+
+
+/* NERIUM · Contador de notificaciones compacto y dentro del botón para evitar recortes. */
+button[aria-label^="Notificaciones ·"] > b {
+  top: 2px !important;
+  right: 2px !important;
+  min-width: 15px !important;
+  height: 15px !important;
+  padding: 0 3px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  border: 1px solid rgba(255,255,255,.82) !important;
+  border-radius: 999px !important;
+  font-size: 9px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  z-index: 2 !important;
+}

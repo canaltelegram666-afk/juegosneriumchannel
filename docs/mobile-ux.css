@@ -401,3 +401,32 @@ main > section[id], main > div[id], #minijuegos, #duelos, #clasificacion { scrol
   border-radius: 12px !important;
   background: linear-gradient(135deg, #40202a, #241219) !important;
 }
+
+
+/* NERIUM · Ajuste de altura del panel: más compacto sin recortar contenido. */
+.mail {
+  align-items: center !important;
+  justify-content: center !important;
+}
+.mail > .letter {
+  height: auto !important;
+  max-height: 82dvh !important;
+  max-height: min(82dvh, 760px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+@media (max-width: 720px) {
+  .mail > .letter {
+    width: 100% !important;
+    max-height: 82dvh !important;
+    max-height: min(82dvh, 760px) !important;
+  }
+}
+@media (max-height: 560px) {
+  .mail { align-items: flex-start !important; }
+  .mail > .letter {
+    max-height: 88dvh !important;
+  }
+}

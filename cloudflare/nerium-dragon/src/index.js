@@ -307,7 +307,8 @@ async function awardAllDragonMilestones(env,cycle) {
  `,[cycle]);
 }
 async function awardDragonRankFrames(env,cycleStartUtc=utcWeekStartKey()) {
- const top=await sql(env).query("WITH candidates AS (SELECT a.id,a.game_user_id,a.username,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_accounts a LEFT JOIN community.dragon_game_states s USING(game_user_id)),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),ranked AS (SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY points DESC,created_at ASC,id ASC) AS place FROM deduplicated WHERE duplicate_rank=1) SELECT game_user_id,place FROM ranked WHERE place<=3 ORDER BY place");
+ const rankedCte=dragonRankedCte(cycleStartUtc);
+ const top=await sql(env).query(rankedCte+"SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY weekly_points DESC,points DESC,created_at ASC,id ASC) AS place FROM unique_accounts WHERE weekly_points>0 ORDER BY place LIMIT 3");
  const frames=["gold","silver","bronze"];
  const weekStartUtc=cycleStartUtc;
  for(const row of top){
@@ -431,7 +432,7 @@ async function game(request,env,ctx){
    let metadata=item.metadata||{};if(typeof metadata==="string"){try{metadata=JSON.parse(metadata)}catch{metadata={}}}
    const frame=metadata.source==="ranking"?String(metadata.frame||""):"";
    if(item.kind==="reward"&&["gold","silver","bronze"].includes(frame)&&Number(item.reward_xp||0)<=0){
-    const frameClaim=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='ranking' AND metadata->>'frame'=$3 RETURNING game_user_id),updated AS (UPDATE community.dragon_accounts a SET unlocked_rank_frames=CASE WHEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ? $3::text THEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ELSE COALESCE(a.unlocked_rank_frames,'[]'::jsonb)||jsonb_build_array($3::text) END,updated_at=now() FROM claimed c WHERE a.game_user_id=c.game_user_id RETURNING a.unlocked_rank_frames) SELECT unlocked_rank_frames FROM updated",[id,itemKey,frame]);
+    const frameClaim=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='ranking' AND metadata->>'frame'=$3 AND COALESCE(metadata->>'seasonStartUtc','9999-12-31') < $4::text RETURNING game_user_id),updated AS (UPDATE community.dragon_accounts a SET unlocked_rank_frames=CASE WHEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ? $3::text THEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ELSE COALESCE(a.unlocked_rank_frames,'[]'::jsonb)||jsonb_build_array($3::text) END,updated_at=now() FROM claimed c WHERE a.game_user_id=c.game_user_id RETURNING a.unlocked_rank_frames) SELECT unlocked_rank_frames FROM updated",[id,itemKey,frame,utcWeekStartKey()]);
     if(frameClaim.length)return json({ok:true,claimed:true,frame,unlockedRankFrames:frameClaim[0].unlocked_rank_frames||[]});
     const frameCheck=await sql(env).query("SELECT claimed_at FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
     if(frameCheck[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});

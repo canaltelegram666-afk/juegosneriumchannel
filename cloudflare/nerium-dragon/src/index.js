@@ -307,6 +307,8 @@ async function awardAllDragonMilestones(env,cycle) {
  `,[cycle]);
 }
 async function awardDragonRankFrames(env,cycleStartUtc=utcWeekStartKey()) {
+ // A frame can only be awarded for a week that has already ended.
+ if(!isUtcDateKey(cycleStartUtc)||cycleStartUtc>=utcWeekStartKey())return;
  const rankedCte=dragonRankedCte(cycleStartUtc);
  const top=await sql(env).query(rankedCte+"SELECT game_user_id,ROW_NUMBER() OVER (ORDER BY weekly_points DESC,points DESC,created_at ASC,id ASC) AS place FROM unique_accounts WHERE weekly_points>0 ORDER BY place LIMIT 3");
  const frames=["gold","silver","bronze"];

@@ -256,3 +256,54 @@ main section#ligas, main section#recompensas {
 /* Al cambiar de pestaña, dejar las secciones por debajo de la navegación fija. */
 main > section[id], main > div[id], #minijuegos, #duelos, #clasificacion { scroll-margin-top: 104px; }
 @media (max-width: 720px) { main { scroll-padding-top: 104px; } }
+
+
+/* NERIUM · Panel de notificaciones: cabecera y cierre siempre accesibles en móvil. */
+.mail {
+  align-items: center !important;
+  justify-content: center !important;
+  padding-top: max(10px, env(safe-area-inset-top)) !important;
+  padding-right: max(10px, env(safe-area-inset-right)) !important;
+  padding-bottom: max(10px, env(safe-area-inset-bottom)) !important;
+  padding-left: max(10px, env(safe-area-inset-left)) !important;
+}
+.mail > .letter {
+  width: min(100%, 720px) !important;
+  max-width: 720px !important;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px) !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  -webkit-overflow-scrolling: touch !important;
+  scroll-padding-top: 64px;
+}
+.mail > .letter > header {
+  position: sticky !important;
+  top: -14px !important;
+  z-index: 8 !important;
+  margin: -14px -14px 12px !important;
+  padding: 14px !important;
+  background: linear-gradient(180deg, #261017 0%, #211016 100%) !important;
+  border-bottom: 1px solid rgba(232, 189, 98, .22);
+}
+.mail > .letter > header button {
+  flex: 0 0 auto;
+  min-width: 48px !important;
+  min-height: 48px !important;
+  display: inline-grid !important;
+  place-items: center !important;
+}
+@media (max-width: 720px) {
+  .mail > .letter {
+    width: 100% !important;
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px) !important;
+    padding: 14px !important;
+  }
+}
+@media (max-height: 560px) {
+  .mail { align-items: flex-start !important; }
+  .mail > .letter {
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px) !important;
+  }
+}

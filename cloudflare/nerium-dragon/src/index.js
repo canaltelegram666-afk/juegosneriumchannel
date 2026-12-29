@@ -674,7 +674,7 @@ async function game(request,env,ctx){
    // Slot version is server-owned; preserve the stored value below instead of rejecting unrelated saves.
    const activeMilestoneCycle=dragonMilestoneCycleStartUtc();
    if(previousState.milestoneCycleStartUtc&&previousState.milestoneCycleStartUtc!==activeMilestoneCycle)await awardDragonMilestones(env,id,previousState.milestoneCycleStartUtc);
-   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels","unlockedDragonForms","equippedDragonForm"])clean[k]=previousState[k];
+   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","wheelExtraSpins","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels","unlockedDragonForms","equippedDragonForm"])clean[k]=previousState[k];
    const milestoneCycle=dragonMilestoneCycleStartUtc();
    const priorMilestones=String(previousState.milestoneCycleStartUtc||"")===milestoneCycle?(previousState.milestoneStats||{}):{};
    clean.milestoneCycleStartUtc=milestoneCycle;

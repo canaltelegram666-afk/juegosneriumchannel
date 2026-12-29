@@ -109,6 +109,7 @@
     'Legendario':'Legendary','Fácil':'Easy','Normal':'Normal','Difícil':'Hard'
   };
   Object.assign(BASE, EXTRA);
+  function escapeRegExp(value) { return value.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&'); }
   function translateText(value) {
     if(language==='es' || !value) return value;
     const dict=DICTS[language] || {};
@@ -118,25 +119,7 @@
       if(key.length<2) continue;
       const english=BASE[key];
       const translated=language==='en' ? english : (dict[english] || english);
-      const escaped=key.replace(/[.*+?^${}()|[\]\\]/g,'\\  function translateText(value) {
-    if(language==='es' || !value) return value;
-    const dict=DICTS[language] || {};
-    const trimmed=value.trim();
-    const direct=BASE[trimmed];
-    const exact=language==='en' ? direct : (direct && dict[direct]) || direct || dict[trimmed];
-    if(exact) return value.replace(trimmed,exact);
-    // Translate known Spanish labels inside dynamic strings while preserving names, numbers and values.
-    let out=value;
-    const keys=Object.keys(BASE).sort((a,b)=>b.length-a.length);
-    for(const key of keys) {
-      if(key.length<4 || !out.includes(key)) continue;
-      const english=BASE[key];
-      const translated=language==='en' ? english : (dict[english] || english);
-      out=out.split(key).join(translated);
-    }
-    return out;
-  }');
-      const re=new RegExp(escaped,'gi');
+      const re=new RegExp(escapeRegExp(key),'gi');
       out=out.replace(re,match=>{
         if(match===match.toUpperCase()) return translated.toUpperCase();
         if(match===match.toLowerCase()) return translated.toLowerCase();

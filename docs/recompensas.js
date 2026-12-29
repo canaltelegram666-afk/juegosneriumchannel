@@ -20,7 +20,7 @@ function drawPrizes(panel,weekly){
  const bonus=el('div','nr-month-bonus');bonus.append(el('span','nr-bonus-icon','✦'),el('div','nr-bonus-copy', 'LUNES DE PREMIO DOBLE'),el('p','nr-bonus-text','El último lunes de cada mes se duplican los XP y las tiradas.'));panel.append(bonus);
 }
 function drawMilestones(panel){
- const stats=state?.milestoneStats||{};panel.append(el('h3','nr-title','Hitos quincenales'),el('p','nr-muted','Ciclo de 14 días. Al completar un hito, la recompensa queda pendiente en el Buzón.'));if(!state)panel.append(el('p','nr-muted','Inicia sesión para consultar tu progreso personal. Los premios de clasificación están disponibles igualmente.'));
+ const stats=state?.milestoneStats||{};panel.append(el('h3','nr-title','Hitos quincenales'),el('p','nr-muted','Ciclo de 14 días. Al completar un hito, la recompensa queda pendiente en el Buzón.'));if(!state&&!loadError)panel.append(el('p','nr-muted','Inicia sesión para consultar tu progreso personal. Los premios de clasificación están disponibles igualmente.'));
  const grid=el('div','nr-milestones');milestones.forEach(([key,title,target,xp])=>{const value=Number(stats[key]||0),pct=Math.min(100,Math.round(value/target*100)),card=el('article','nr-milestone'),head=el('div','nr-milestone-head');head.append(el('strong','',title),el('b','nr-xp','+'+xp+' XP'));const track=el('div','nr-track'),fill=el('span','nr-fill');fill.style.width=pct+'%';track.append(fill);card.append(head,el('p','nr-muted',value.toLocaleString('es-ES')+' / '+target.toLocaleString('es-ES')),track);if(value>=target)card.append(el('small','nr-ready','Objetivo alcanzado · Revisa el Buzón'));grid.append(card)});panel.append(grid);
 }
 function render(){

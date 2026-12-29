@@ -205,6 +205,23 @@ export async function arena(env,db,id,b,ctx){
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN sb ELSE sa END END against,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN ta ELSE tb END END AS ms,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN tb ELSE ta END END AS rival_ms,
+    CASE WHEN finished IS NOT NULL THEN (
+     SELECT jsonb_agg(jsonb_build_object(
+      'number',rr.ordinality,
+      'prompt',rr.question->>'prompt',
+      'options',rr.question->'options',
+      'solution',rr.question->'solution',
+      'answerA',m.answers_a->((rr.ordinality-1)::text)->'answer'->0,
+      'answerB',m.answers_b->((rr.ordinality-1)::text)->'answer'->0,
+      'answeredA',coalesce(m.answers_a ? ((rr.ordinality-1)::text),false),
+      'answeredB',coalesce(m.answers_b ? ((rr.ordinality-1)::text),false),
+      'correctA',coalesce((m.answers_a->((rr.ordinality-1)::text)->>'correct')::int,0)=1,
+      'correctB',coalesce((m.answers_b->((rr.ordinality-1)::text)->>'correct')::int,0)=1,
+      'msA',(m.answers_a->((rr.ordinality-1)::text)->>'ms')::bigint,
+      'msB',(m.answers_b->((rr.ordinality-1)::text)->>'ms')::bigint
+     ) ORDER BY rr.ordinality)
+     FROM jsonb_array_elements(m.rounds) WITH ORDINALITY AS rr(question,ordinality)
+    ) END AS review,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN dice_a ELSE dice_b END END AS dice,
     CASE WHEN finished IS NOT NULL THEN CASE WHEN a=$1 THEN dice_b ELSE dice_a END END AS rival_dice,
     CASE WHEN a=$1 THEN da ELSE db END AS xp

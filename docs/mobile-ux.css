@@ -732,3 +732,22 @@ button[aria-label^="Notificaciones ·"] > b {
   box-shadow: 0 4px 14px rgba(0,0,0,.25) !important;
 }
 .nerium-duel-center .letter > header > button[aria-label^="Cerrar"]:active { transform: scale(.96); }
+
+
+/* NERIUM · Duelos: identidad visual burdeos, bronce y oro en todas las capas. */
+.nerium-duel-center { background:radial-gradient(ellipse at 50% 0%,rgba(111,39,48,.22),transparent 55%),#10090d !important;border:1px solid rgba(164,103,67,.48) !important; }
+.nerium-duel-center > .letter { background:linear-gradient(155deg,#29141a 0%,#1b0e13 58%,#241117 100%) !important;color:#f5e8dc !important;border:1px solid #89583f !important;border-radius:20px !important;box-shadow:inset 0 1px 0 rgba(255,222,174,.07),0 18px 48px rgba(0,0,0,.4) !important; }
+.nerium-duel-center > .letter > header { background:linear-gradient(180deg,#321820,#241117) !important;border-bottom:1px solid rgba(207,157,91,.32) !important; }
+.nerium-duel-center > .letter > header b { color:#f3d49a !important; }
+.nerium-duel-center > .letter > header button { background:linear-gradient(145deg,#71313b,#351820) !important;border:1px solid #c18b57 !important;border-radius:11px !important;color:#ffe4ad !important; }
+.nerium-duel-center .nerium-arena,.nerium-duel-center .nerium-duel-prep > section { border:1px solid #8e6049 !important;background:linear-gradient(145deg,#301820 0%,#1b0e13 60%,#29141b 100%) !important;color:#f5e8dc !important; }
+.nerium-duel-center .nerium-arena h2,.nerium-duel-center .nerium-duel-prep h2,.nerium-duel-center .nerium-duel-prep h3 { color:#f1ce8b !important; }
+.nerium-duel-center .nerium-arena article,.nerium-duel-center .nerium-duel-prep article { border:1px solid #805044 !important;background:linear-gradient(145deg,#3a1c24,#211117) !important;color:#f6e8df !important; }
+.nerium-duel-center .nerium-duel-prep nav { border:1px solid #805044 !important;background:#160b10 !important; }
+.nerium-duel-center .nerium-duel-prep nav button { min-height:46px !important;border:1px solid #8a5946 !important;border-radius:11px !important;background:linear-gradient(180deg,#3b1b24,#241118) !important;color:#d7bcb1 !important;font-weight:800 !important;box-shadow:inset 0 1px 0 rgba(255,225,184,.06) !important; }
+.nerium-duel-center .nerium-duel-prep nav button[aria-pressed="true"] { border:1px solid #edc77f !important;background:linear-gradient(180deg,#a65a42 0%,#6d3038 58%,#49202b 100%) !important;color:#fff0cf !important;box-shadow:0 4px 14px rgba(163,86,57,.28),inset 0 1px 0 rgba(255,236,198,.25) !important; }
+.nerium-duel-center .nerium-duel-prep button.hot { min-height:50px !important;border:1px solid #f0c77b !important;border-radius:12px !important;background:linear-gradient(180deg,#f0cb83 0%,#c18a50 52%,#8d4a39 100%) !important;color:#281118 !important;font-size:15px !important;font-weight:900 !important;letter-spacing:.025em !important;box-shadow:0 6px 18px rgba(173,104,57,.28),inset 0 1px 0 rgba(255,244,218,.45) !important; }
+.nerium-duel-center .nerium-duel-prep p,.nerium-duel-center .nerium-duel-prep li { color:#ddc8c0 !important; }
+.nerium-duel-center .nerium-duel-prep strong { color:#fff0dc !important; }
+.nerium-duel-center .nerium-duel-prep small { color:#e7bf7c !important; }
+.nerium-duel-center .nerium-duel-prep button:focus-visible,.nerium-duel-center .nerium-arena button:focus-visible { outline:3px solid #ffe2a5 !important;outline-offset:3px !important; }

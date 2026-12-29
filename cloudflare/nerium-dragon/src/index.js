@@ -187,7 +187,7 @@ async function awardDragonRankRewards(env,cycleStartUtc,doubleRewards=false) {
    const title=rankingType==="global"?"Recompensa de clasificación global":"Recompensa de clasificación semanal";
    const body=place<=3?"Has terminado en el puesto "+place+". Reclama tu recompensa desde el Buzón.":"Has participado en la clasificación y tienes una recompensa disponible en el Buzón.";
    await sql(env).query(
-    "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','ranking_reward','rankingType',$5,'cycleStartUtc',$6,'place',$7,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$8::int),jsonb_build_object('type','wheel_spins','amount',$9::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+    "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','ranking_reward','rankingType',$5::text,'cycleStartUtc',$6::text,'place',$7::int,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$8::int),jsonb_build_object('type','wheel_spins','amount',$9::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
     ["ranking-"+rankingType+":"+cycleStartUtc+":"+Number(row.game_user_id),Number(row.game_user_id),title,body,rankingType,cycleStartUtc,place,xp,spins]
    );
   }
@@ -227,7 +227,7 @@ async function awardDragonForms(env,gameUserId) {
  for(let i=0;i<currentIndex;i++){
   const [formId,label]=DRAGON_FORM_STAGES[i];
   await sql(env).query(
-   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','dragon_form_unlock','formId',$5,'stage',$6::int)) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','dragon_form_unlock','formId',$5::text,'stage',$6::int)) ON CONFLICT(item_key,game_user_id) DO NOTHING",
    ["dragon-form:"+formId,gameUserId,"Nueva forma del Dragón: "+label,"El progreso del grupo ha desbloqueado esta forma. Reclámala desde el Buzón para poder usarla en tu perfil.",formId,i+1]
   );
  }
@@ -254,7 +254,7 @@ async function awardDragonMilestones(env,gameUserId,cycleOverride=null) {
  for(const [key,label,value,threshold,xp] of checks) {
   if(value<threshold)continue;
   await sql(env).query(
-   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','milestone_reward','milestoneId',$5,'cycleStartUtc',$6,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$7::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','milestone_reward','milestoneId',$5::text,'cycleStartUtc',$6::text,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$7::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
    ["milestone:"+cycle+":"+key,gameUserId,"Hito completado: "+label,"Has completado el hito "+label+". Reclama tus "+xp+" XP desde el Buzón.",key,cycle,xp]
   );
  }

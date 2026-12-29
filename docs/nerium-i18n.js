@@ -88,7 +88,37 @@
   function loadLanguage() {
     try { const saved=localStorage.getItem(KEY); if(saved && LANGS[saved]) language=saved; } catch {}
   }
+  const EXTRA = {
+    'REINO DRAGÓN':'DRAGON KINGDOM','Dragón del Grupo':'Group Dragon','Perfil de jugador':'Player profile',
+    'Clasificación global':'Global leaderboard','Clasificación semanal':'Weekly leaderboard',
+    'Minijuegos':'Mini-games','Cocina Dragón':'Dragon Kitchen','Cocina del Dragón':'Dragon Kitchen',
+    'Memoria de Cristales':'Crystal Memory','Caza Runas':'Rune Hunt','Quiz Relámpago':'Lightning Quiz',
+    'Duelos finalizados':'Completed duels','No hay resultados':'No results','Sin resultados':'No results',
+    'Sin conexión':'Offline','Conectando...':'Connecting...','Guardando...':'Saving...',
+    '¡Perfecto!':'Perfect!','¡Genial!':'Great!','¡Bien hecho!':'Well done!',
+    'Tu progreso':'Your progress','Progreso':'Progress','Estadísticas':'Statistics',
+    'Misiones':'Missions','Recompensas':'Rewards','Tienda':'Shop','Colección':'Collection',
+    'Volver al juego':'Return to game','Salir':'Exit','Aceptar':'Accept','Rechazar':'Decline',
+    'Invitar':'Invite','Enviar':'Send','Eliminar':'Delete','Editar':'Edit','Detalles':'Details',
+    'Desafíos':'Challenges','Desafio':'Challenge','Desafío':'Challenge','Racha':'Streak',
+    'Récord':'Record','Mejor puntuación':'Best score','Puntuación':'Score','Completado':'Completed',
+    'Pendiente':'Pending','En curso':'In progress','Disponible':'Available','No disponible':'Unavailable',
+    'Nombre':'Name','Fecha':'Date','Hora':'Time','Estado':'Status','Premio':'Prize','Premios':'Prizes',
+    'Experiencia':'Experience','Giros':'Spins','Cristales':'Crystals','Runas':'Runes',
+    'Huevo':'Egg','Nacimiento':'Hatching','Bebé':'Baby','Joven':'Young','Adulto':'Adult',
+    'Legendario':'Legendary','Fácil':'Easy','Normal':'Normal','Difícil':'Hard'
+  };
+  Object.assign(BASE, EXTRA);
   function translateText(value) {
+    if(language==='es' || !value) return value;
+    const dict=DICTS[language] || {};
+    const keys=Object.keys(BASE).sort((a,b)=>b.length-a.length);
+    let out=value;
+    for(const key of keys) {
+      if(key.length<2) continue;
+      const english=BASE[key];
+      const translated=language==='en' ? english : (dict[english] || english);
+      const escaped=key.replace(/[.*+?^${}()|[\]\\]/g,'\\  function translateText(value) {
     if(language==='es' || !value) return value;
     const dict=DICTS[language] || {};
     const trimmed=value.trim();
@@ -103,6 +133,16 @@
       const english=BASE[key];
       const translated=language==='en' ? english : (dict[english] || english);
       out=out.split(key).join(translated);
+    }
+    return out;
+  }');
+      const re=new RegExp(escaped,'gi');
+      out=out.replace(re,match=>{
+        if(match===match.toUpperCase()) return translated.toUpperCase();
+        if(match===match.toLowerCase()) return translated.toLowerCase();
+        if(match[0]===match[0].toUpperCase()) return translated[0].toUpperCase()+translated.slice(1);
+        return translated;
+      });
     }
     return out;
   }

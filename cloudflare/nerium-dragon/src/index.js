@@ -1,13 +1,7 @@
 import {arena,publish,tick} from './arena.js'
+import { neon } from '@neondatabase/serverless'
 const RPCS=new Set(["register_telegram_user","do_checkin","do_gift","do_action","do_minigame_score","do_wheel_spin"]);
 const TABLES=new Set(["pet_users","pet_total","pet_minigame_best"]);
-function sql(env) {
- return {
-  query: async (qufunction neonSqlUrl(connectionString) {
- const u = new URL(connectionString);
- if (!u.hostname.endsWith(".neon.tech")) throw new Error("Invalid Neon host");
- return "https://" + u.hostname + "/sql";
-}
 function sql(env) {
  return {
   query: async (query, params = []) => {
@@ -18,19 +12,8 @@ function sql(env) {
    const routedQuery = usesDragon && dedicatedDragon
     ? query.replace(/\\bcommunity\\.(?=(?:dragon_[a-z0-9_]+|record_dragon_duel)\\b)/gi, "dragon.")
     : query;
-   const response = await fetch(neonSqlUrl(connectionString), {
-    method: "POST",
-    headers: { "content-type": "application/json", "accept": "application/json", "Neon-Connection-String": connectionString },
-    body: JSON.stringify({ query: routedQuery, params })
-   });
-   const raw = await response.text();
-   let data;
-   try { data = JSON.parse(raw); } catch { throw new Error("Invalid database response"); }
-   if (!response.ok || (data?.message && !Array.isArray(data?.rows))) {
-    console.error("[NERIUM DB] HTTP", response.status, String(data?.message || "database request failed").slice(0, 180));
-    throw new Error("Database request failed");
-   }
-   return Array.isArray(data) ? data : (Array.isArray(data?.rows) ? data.rows : []);
+   const client = neon(connectionString);
+   return client.query(routedQuery, params);
   }
  };
 }

@@ -92,13 +92,17 @@
     if(language==='es' || !value) return value;
     const dict=DICTS[language] || {};
     const trimmed=value.trim();
-    if(dict[trimmed]) return value.replace(trimmed,dict[trimmed]);
-    // Translate known labels inside dynamic strings while preserving player names, numbers and values.
+    const direct=BASE[trimmed];
+    const exact=language==='en' ? direct : (direct && dict[direct]) || direct || dict[trimmed];
+    if(exact) return value.replace(trimmed,exact);
+    // Translate known Spanish labels inside dynamic strings while preserving names, numbers and values.
     let out=value;
-    const keys=Object.keys(dict).sort((a,b)=>b.length-a.length);
+    const keys=Object.keys(BASE).sort((a,b)=>b.length-a.length);
     for(const key of keys) {
       if(key.length<4 || !out.includes(key)) continue;
-      out=out.split(key).join(dict[key]);
+      const english=BASE[key];
+      const translated=language==='en' ? english : (dict[english] || english);
+      out=out.split(key).join(translated);
     }
     return out;
   }

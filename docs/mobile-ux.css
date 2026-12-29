@@ -695,3 +695,40 @@ button[aria-label^="Notificaciones ·"] > b {
   white-space: nowrap !important;
   z-index: 2 !important;
 }
+
+
+/* NERIUM · Arena de duelos: paleta de fantasía burdeos, bronce y oro. */
+.nerium-duel-center .nerium-arena {
+  color: #f5e8dc !important;
+  border-color: rgba(190,132,78,.52) !important;
+  background: radial-gradient(ellipse at 12% 0%, rgba(128,49,53,.22), transparent 48%), linear-gradient(145deg, #2a1419 0%, #170d11 58%, #241116 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255,225,184,.06), 0 12px 30px rgba(0,0,0,.2) !important;
+}
+.nerium-duel-center .nerium-arena h2 { color: #f4d49b !important; }
+.nerium-duel-center .nerium-arena p { color: #cbb6ae !important; }
+.nerium-duel-center .nerium-arena-player {
+  border-color: rgba(151,91,75,.62) !important;
+  background: linear-gradient(145deg, #301920, #1a0e13) !important;
+}
+.nerium-duel-center .nerium-arena-player strong { color: #fff0dc !important; }
+.nerium-duel-center .nerium-arena-player span { color: #c7aaa4 !important; }
+.nerium-duel-center .nerium-arena-challenge {
+  min-width: 82px !important; color: #251016 !important;
+  border-color: #e8bd72 !important;
+  background: linear-gradient(180deg, #f0cd88 0%, #c48a4e 58%, #96553a 100%) !important;
+  box-shadow: 0 5px 15px rgba(180,111,54,.25), inset 0 1px 0 rgba(255,245,220,.45) !important;
+}
+.nerium-duel-center .nerium-arena-challenge:focus-visible,
+.nerium-duel-center .nerium-arena button:focus-visible { outline: 3px solid #ffe2a5 !important; outline-offset: 3px !important; }
+.nerium-duel-center .nerium-arena footer { border-color: rgba(190,132,78,.28) !important; }
+.nerium-duel-center .nerium-arena footer button {
+  border-color: #8d5b45 !important; background: linear-gradient(180deg, #382027, #1c1015) !important; color: #f4d49b !important;
+}
+.nerium-duel-center .letter > header > button[aria-label^="Cerrar"] {
+  width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important;
+  display: inline-grid !important; place-items: center !important;
+  border: 1px solid rgba(226,177,106,.55) !important; border-radius: 12px !important;
+  background: linear-gradient(145deg, #5a2530, #2a141a) !important; color: #ffe2aa !important;
+  box-shadow: 0 4px 14px rgba(0,0,0,.25) !important;
+}
+.nerium-duel-center .letter > header > button[aria-label^="Cerrar"]:active { transform: scale(.96); }

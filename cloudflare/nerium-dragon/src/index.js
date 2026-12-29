@@ -53,7 +53,7 @@ function json(data,status=200){return Response.json(data,{status,headers:{"cache
 function options(){return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"Content-Type, Authorization"}})}
 function accountTable(game) {
   if (game === "flor") return "community.flor_accounts";
-  if (game === "dragon") return "community.dragon_accounts";
+  if (game === "dragon") return "dragon.dragon_accounts";
   throw new Error("game_not_supported");
 }
 function accountAvatarValid(value) {
@@ -111,7 +111,7 @@ async function accountLogin(env,game,body) {
 }
 function recoveryTable(game) {
  if(game==="flor")return "community.flor_recovery_codes";
- if(game==="dragon")return "community.dragon_recovery_codes";
+ if(game==="dragon")return "dragon.dragon_recovery_codes";
  throw new Error("game_not_supported");
 }
 function accountNewRecoveryCode(){return hex(crypto.getRandomValues(new Uint8Array(24))).toUpperCase();}
@@ -187,7 +187,7 @@ async function awardDragonRankRewards(env,cycleStartUtc,doubleRewards=false) {
    const title=rankingType==="global"?"Recompensa de clasificación global":"Recompensa de clasificación semanal";
    const body=place<=3?"Has terminado en el puesto "+place+". Reclama tu recompensa desde el Buzón.":"Has participado en la clasificación y tienes una recompensa disponible en el Buzón.";
    await sql(env).query(
-    "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','ranking_reward','rankingType',$5::text,'cycleStartUtc',$6::text,'place',$7::int,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$8::int),jsonb_build_object('type','wheel_spins','amount',$9::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+    "INSERT INTO dragon.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','ranking_reward','rankingType',$5::text,'cycleStartUtc',$6::text,'place',$7::int,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$8::int),jsonb_build_object('type','wheel_spins','amount',$9::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
     ["ranking-"+rankingType+":"+cycleStartUtc+":"+Number(row.game_user_id),Number(row.game_user_id),title,body,rankingType,cycleStartUtc,place,xp,spins]
    );
   }
@@ -227,13 +227,13 @@ async function awardDragonForms(env,gameUserId) {
  for(let i=0;i<currentIndex;i++){
   const [formId,label]=DRAGON_FORM_STAGES[i];
   await sql(env).query(
-   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','dragon_form_unlock','formId',$5::text,'stage',$6::int)) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+   "INSERT INTO dragon.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','dragon_form_unlock','formId',$5::text,'stage',$6::int)) ON CONFLICT(item_key,game_user_id) DO NOTHING",
    ["dragon-form:"+formId,gameUserId,"Nueva forma del Dragón: "+label,"El progreso del grupo ha desbloqueado esta forma. Reclámala desde el Buzón para poder usarla en tu perfil.",formId,i+1]
   );
  }
 }
 async function awardDragonMilestones(env,gameUserId,cycleOverride=null) {
- const rows=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[gameUserId]);
+ const rows=await sql(env).query("SELECT state FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[gameUserId]);
  if(!rows.length)return;
  const state=rows[0].state||{};
  const cycle=cycleOverride||dragonMilestoneCycleStartUtc();
@@ -254,7 +254,7 @@ async function awardDragonMilestones(env,gameUserId,cycleOverride=null) {
  for(const [key,label,value,threshold,xp] of checks) {
   if(value<threshold)continue;
   await sql(env).query(
-   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','milestone_reward','milestoneId',$5::text,'cycleStartUtc',$6::text,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$7::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
+   "INSERT INTO dragon.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata) VALUES ($1,$2,'reward',$3,$4,0,jsonb_build_object('source','milestone_reward','milestoneId',$5::text,'cycleStartUtc',$6::text,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',$7::int)))) ON CONFLICT(item_key,game_user_id) DO NOTHING",
    ["milestone:"+cycle+":"+key,gameUserId,"Hito completado: "+label,"Has completado el hito "+label+". Reclama tus "+xp+" XP desde el Buzón.",key,cycle,xp]
   );
  }
@@ -271,7 +271,7 @@ async function awardAllDragonMilestones(env,cycle) {
   WITH players AS (
    SELECT game_user_id,state,
     CASE WHEN state->>'milestoneCycleStartUtc'=$1::text THEN COALESCE(state->'milestoneStats','{}'::jsonb) ELSE '{}'::jsonb END AS stats
-   FROM community.dragon_game_states
+   FROM dragon.dragon_game_states
   ), milestones AS (
    SELECT * FROM (VALUES
     ('duels_played_15','15 duelos jugados','duelsPlayed',15,150),
@@ -298,7 +298,7 @@ async function awardAllDragonMilestones(env,cycle) {
     END AS value
    FROM players p CROSS JOIN milestones m
   )
-  INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata)
+  INSERT INTO dragon.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata)
   SELECT 'milestone:'||$1::text||':'||id,game_user_id,'reward','Hito completado: '||label,
    'Has completado el hito '||label||'. Reclama tus '||xp||' XP desde el Buzón.',0,
    jsonb_build_object('source','milestone_reward','milestoneId',id,'cycleStartUtc',$1::text,'rewards',jsonb_build_array(jsonb_build_object('type','xp','amount',xp)))
@@ -316,14 +316,14 @@ async function awardDragonRankFrames(env,cycleStartUtc=utcWeekStartKey()) {
  for(const row of top){
   const frame=frames[Number(row.place)-1];
   const query = [
-   "INSERT INTO community.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata)",
+   "INSERT INTO dragon.dragon_inbox_items(item_key,game_user_id,kind,title,body,reward_xp,metadata)",
    "SELECT 'ranking-frame:'||$3::text||':'||$2::text,$1,'reward',",
    "CASE $2::text WHEN 'gold' THEN '¡Primer puesto en la clasificación!' WHEN 'silver' THEN '¡Segundo puesto en la clasificación!' ELSE '¡Tercer puesto en la clasificación!' END,",
    "CASE $2::text WHEN 'gold' THEN 'Has conseguido el marco Oro. Reclámalo desde el Buzón para desbloquearlo en tu perfil.' WHEN 'silver' THEN 'Has conseguido el marco Plata. Reclámalo desde el Buzón para desbloquearlo en tu perfil.' ELSE 'Has conseguido el marco Bronce. Reclámalo desde el Buzón para desbloquearlo en tu perfil.' END,",
    "0,jsonb_build_object('source','ranking','frame',$2::text,'place',$4::int,'seasonStartUtc',$3::text)",
-   "WHERE EXISTS (SELECT 1 FROM community.dragon_accounts WHERE game_user_id=$1)",
+   "WHERE EXISTS (SELECT 1 FROM dragon.dragon_accounts WHERE game_user_id=$1)",
    "ON CONFLICT(item_key,game_user_id) DO UPDATE SET kind='reward',title=EXCLUDED.title,body=EXCLUDED.body,metadata=EXCLUDED.metadata",
-   "WHERE community.dragon_inbox_items.claimed_at IS NULL"
+   "WHERE dragon.dragon_inbox_items.claimed_at IS NULL"
   ].join(' ');
   await sql(env).query(query,[Number(row.game_user_id),frame,weekStartUtc,Number(row.place)]);
  }
@@ -364,14 +364,14 @@ function advanceDragonStreak(state,todayUtc) {
  return {...state,streak:nextStreak,streakCycleDay:nextCycle,lastActiveDate:todayUtc};
 }
 async function resetDragonSeason(env,weekStartUtc) {
- return sql(env).query(`WITH gate AS MATERIALIZED (SELECT 1 WHERE $1::text::date=date_trunc('week',now() AT TIME ZONE 'UTC')::date AND NOT EXISTS (SELECT 1 FROM community.dragon_game_states WHERE state->>'seasonStartUtc'=$1::text)),
-cleared AS (DELETE FROM community.dragon_duel_history WHERE week_start_utc <= $1::text::date AND EXISTS(SELECT FROM gate) RETURNING 1),
+ return sql(env).query(`WITH gate AS MATERIALIZED (SELECT 1 WHERE $1::text::date=date_trunc('week',now() AT TIME ZONE 'UTC')::date AND NOT EXISTS (SELECT 1 FROM dragon.dragon_game_states WHERE state->>'seasonStartUtc'=$1::text)),
+cleared AS (DELETE FROM dragon.dragon_duel_history WHERE week_start_utc <= $1::text::date AND EXISTS(SELECT FROM gate) RETURNING 1),
 frames AS (SELECT 0::int AS frame_count WHERE false),
-players AS (UPDATE community.dragon_game_states SET state=replace('{"points":0,"weeklyPoints":0,"groupBonusTotal":0,"streak":0,"streakCycleDay":0,"lastActiveDate":null,"streakRewardClaimedDate":null,"feeds":0,"combo":0,"bestCombo":0,"fury":0,"duelsWon":0,"duelsPlayed":0,"selectedAura":"crimson","selectedFrame":"iron","selectedTitle":"Aprendiz del Nido","unlockedAchievements":[],"unlockedRankFrames":[],"dailyActions":{"checkin":null,"feed":null,"pet":null,"train":null,"gift":null},"lastWheelDate":null,"wheelExtraSpins":0,"wheelNextMultiplier":1,"dailyMissions":{"date":"@week","minigamesWonToday":0,"duelsWonToday":0,"duelsPlayedToday":0,"actionsDoneToday":0,"maxComboToday":0,"claimedIds":[]},"minigames":{"quiz":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"memory":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"reflex":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"food":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null}},"weeklyWindowUtcStart":"@week","seasonStartUtc":"@week"}','@week',$1::text)::jsonb || jsonb_strip_nulls(jsonb_build_object('soundOn',state->'soundOn','musicOn',state->'musicOn','tutorialCompleted',state->'tutorialCompleted','duelsPaused',state->'duelsPaused')) || jsonb_build_object('points',COALESCE((state->>'points')::bigint,0),'unlockedAchievements',COALESCE(state->'unlockedAchievements','[]'::jsonb),'unlockedRankFrames',COALESCE(state->'unlockedRankFrames','[]'::jsonb),'streak',COALESCE((state->>'streak')::int,0),'streakCycleDay',COALESCE((state->>'streakCycleDay')::int,0),'lastActiveDate',state->'lastActiveDate','streakRewardClaimedDate',state->'streakRewardClaimedDate','milestoneStats',COALESCE(state->'milestoneStats','{}'::jsonb),'milestoneCycleStartUtc',state->'milestoneCycleStartUtc','milestoneProcessedDuels',COALESCE(state->'milestoneProcessedDuels','[]'::jsonb),'unlockedDragonForms',COALESCE(state->'unlockedDragonForms','[]'::jsonb),'equippedDragonForm',state->'equippedDragonForm'),updated_at=now() WHERE EXISTS(SELECT FROM gate) RETURNING 1)
+players AS (UPDATE dragon.dragon_game_states SET state=replace('{"points":0,"weeklyPoints":0,"groupBonusTotal":0,"streak":0,"streakCycleDay":0,"lastActiveDate":null,"streakRewardClaimedDate":null,"feeds":0,"combo":0,"bestCombo":0,"fury":0,"duelsWon":0,"duelsPlayed":0,"selectedAura":"crimson","selectedFrame":"iron","selectedTitle":"Aprendiz del Nido","unlockedAchievements":[],"unlockedRankFrames":[],"dailyActions":{"checkin":null,"feed":null,"pet":null,"train":null,"gift":null},"lastWheelDate":null,"wheelExtraSpins":0,"wheelNextMultiplier":1,"dailyMissions":{"date":"@week","minigamesWonToday":0,"duelsWonToday":0,"duelsPlayedToday":0,"actionsDoneToday":0,"maxComboToday":0,"claimedIds":[]},"minigames":{"quiz":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"memory":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"reflex":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null},"food":{"dailyLevel":1,"dailyWindowUtcDay":"@week","fastestMs":null}},"weeklyWindowUtcStart":"@week","seasonStartUtc":"@week"}','@week',$1::text)::jsonb || jsonb_strip_nulls(jsonb_build_object('soundOn',state->'soundOn','musicOn',state->'musicOn','tutorialCompleted',state->'tutorialCompleted','duelsPaused',state->'duelsPaused')) || jsonb_build_object('points',COALESCE((state->>'points')::bigint,0),'unlockedAchievements',COALESCE(state->'unlockedAchievements','[]'::jsonb),'unlockedRankFrames',COALESCE(state->'unlockedRankFrames','[]'::jsonb),'streak',COALESCE((state->>'streak')::int,0),'streakCycleDay',COALESCE((state->>'streakCycleDay')::int,0),'lastActiveDate',state->'lastActiveDate','streakRewardClaimedDate',state->'streakRewardClaimedDate','milestoneStats',COALESCE(state->'milestoneStats','{}'::jsonb),'milestoneCycleStartUtc',state->'milestoneCycleStartUtc','milestoneProcessedDuels',COALESCE(state->'milestoneProcessedDuels','[]'::jsonb),'unlockedDragonForms',COALESCE(state->'unlockedDragonForms','[]'::jsonb),'equippedDragonForm',state->'equippedDragonForm'),updated_at=now() WHERE EXISTS(SELECT FROM gate) RETURNING 1)
 SELECT (SELECT count(*) FROM players) players,(SELECT count(*) FROM frames) frames,(SELECT count(*) FROM cleared) duels`,[weekStartUtc]);
 }
 function dragonRankedCte(weekStartUtc) {
- return "WITH candidates AS (SELECT a.id,a.game_user_id,COALESCE(s.state->>'duelsPaused','false') AS duels_paused,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,CASE WHEN COALESCE(NULLIF(s.state->>'weeklyWindowUtcStart',''),'"+weekStartUtc+"')='"+weekStartUtc+"' THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
+ return "WITH candidates AS (SELECT a.id,a.game_user_id,COALESCE(s.state->>'duelsPaused','false') AS duels_paused,a.username,a.display_name,a.created_at,COALESCE((s.state->>'points')::bigint,0) AS points,CASE WHEN COALESCE(NULLIF(s.state->>'weeklyWindowUtcStart',''),'"+weekStartUtc+"')='"+weekStartUtc+"' THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END AS weekly_points,COALESCE((s.state->>'streak')::integer,0) AS streak,COALESCE((s.state->>'duelsWon')::integer,0) AS duels_won,COALESCE((s.state->>'bestCombo')::integer,0) AS best_combo,COALESCE(s.state->>'selectedAura','crimson') AS aura,COALESCE(s.state->>'avatarIcon',a.avatar_id) AS avatar_id,COALESCE(s.state->>'selectedFrame','iron') AS avatar_frame,a.avatar_data_url,a.equipped_rank_frame AS rank_frame FROM dragon.dragon_accounts a JOIN dragon.dragon_game_states s USING(game_user_id) WHERE COALESCE((s.state->>'points')::bigint,0)>0),deduplicated AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY CASE WHEN NULLIF(trim(username),'') IS NULL THEN 'id:'||game_user_id::text ELSE 'username:'||lower(regexp_replace(trim(username),'^@','')) END ORDER BY points DESC,created_at ASC,id ASC) AS duplicate_rank FROM candidates),unique_accounts AS (SELECT * FROM deduplicated WHERE duplicate_rank=1) ";
 }
 async function dragonLeaderboard(env,offset) {
  const weekStartUtc=utcWeekStartKey();
@@ -412,8 +412,8 @@ async function game(request,env,ctx){
   if(b.action==="equipDragonForm"){
    const formId=String(b.formId||"").trim();
    if(formId&&!DRAGON_FORM_STAGES.some(([stageId])=>stageId===formId))return json({ok:false,error:"invalid_dragon_form"},400);
-   await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
-   const updated=await sql(env).query("UPDATE community.dragon_game_states SET state=jsonb_set(COALESCE(state,'{}'::jsonb),'{equippedDragonForm}',to_jsonb($2::text),true),updated_at=now() WHERE game_user_id=$1 AND ($2='' OR COALESCE(state->'unlockedDragonForms','[]'::jsonb) ? $2::text) RETURNING state->>'equippedDragonForm' AS equipped_form,state->'unlockedDragonForms' AS unlocked_forms",[id,formId]);
+   await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM dragon.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+   const updated=await sql(env).query("UPDATE dragon.dragon_game_states SET state=jsonb_set(COALESCE(state,'{}'::jsonb),'{equippedDragonForm}',to_jsonb($2::text),true),updated_at=now() WHERE game_user_id=$1 AND ($2='' OR COALESCE(state->'unlockedDragonForms','[]'::jsonb) ? $2::text) RETURNING state->>'equippedDragonForm' AS equipped_form,state->'unlockedDragonForms' AS unlocked_forms",[id,formId]);
    if(!updated.length)return json({ok:false,error:"dragon_form_not_claimed"},403);
    return json({ok:true,equippedDragonForm:updated[0].equipped_form||"",unlockedDragonForms:updated[0].unlocked_forms||[]});
   }
@@ -422,30 +422,30 @@ async function game(request,env,ctx){
    await awardDragonForms(env,id);
    const data=await arena(env,sql(env),id,b,ctx);
    if(!data?.ok)return json(data||{ok:false,error:"inbox_unavailable"},503);
-   const rewards=await sql(env).query("SELECT item_key,kind,title,body,reward_xp,created_at,read_at,claimed_at,metadata FROM community.dragon_inbox_items WHERE game_user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50",[id]);
+   const rewards=await sql(env).query("SELECT item_key,kind,title,body,reward_xp,created_at,read_at,claimed_at,metadata FROM dragon.dragon_inbox_items WHERE game_user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50",[id]);
    return json({...data,rewards});
   }
   if(b.action==="claimInboxReward"){
    const itemKey=String(b.itemKey||"").trim();
    if(!/^[A-Za-z0-9._:-]{1,100}$/.test(itemKey))return json({ok:false,error:"invalid_inbox_item"},400);
-   const rows=await sql(env).query("SELECT kind,reward_xp,claimed_at,metadata FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
+   const rows=await sql(env).query("SELECT kind,reward_xp,claimed_at,metadata FROM dragon.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
    const item=rows[0];if(!item)return json({ok:false,error:"inbox_item_not_found"},404);
    if(item.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
    let metadata=item.metadata||{};if(typeof metadata==="string"){try{metadata=JSON.parse(metadata)}catch{metadata={}}}
    const frame=metadata.source==="ranking"?String(metadata.frame||""):"";
    if(item.kind==="reward"&&["gold","silver","bronze"].includes(frame)&&Number(item.reward_xp||0)<=0){
-    const frameClaim=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='ranking' AND metadata->>'frame'=$3 AND COALESCE(metadata->>'seasonStartUtc','9999-12-31') < $4::text RETURNING game_user_id),updated AS (UPDATE community.dragon_accounts a SET unlocked_rank_frames=CASE WHEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ? $3::text THEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ELSE COALESCE(a.unlocked_rank_frames,'[]'::jsonb)||jsonb_build_array($3::text) END,updated_at=now() FROM claimed c WHERE a.game_user_id=c.game_user_id RETURNING a.unlocked_rank_frames) SELECT unlocked_rank_frames FROM updated",[id,itemKey,frame,utcWeekStartKey()]);
+    const frameClaim=await sql(env).query("WITH claimed AS (UPDATE dragon.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='ranking' AND metadata->>'frame'=$3 AND COALESCE(metadata->>'seasonStartUtc','9999-12-31') < $4::text RETURNING game_user_id),updated AS (UPDATE dragon.dragon_accounts a SET unlocked_rank_frames=CASE WHEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ? $3::text THEN COALESCE(a.unlocked_rank_frames,'[]'::jsonb) ELSE COALESCE(a.unlocked_rank_frames,'[]'::jsonb)||jsonb_build_array($3::text) END,updated_at=now() FROM claimed c WHERE a.game_user_id=c.game_user_id RETURNING a.unlocked_rank_frames) SELECT unlocked_rank_frames FROM updated",[id,itemKey,frame,utcWeekStartKey()]);
     if(frameClaim.length)return json({ok:true,claimed:true,frame,unlockedRankFrames:frameClaim[0].unlocked_rank_frames||[]});
-    const frameCheck=await sql(env).query("SELECT claimed_at FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
+    const frameCheck=await sql(env).query("SELECT claimed_at FROM dragon.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
     if(frameCheck[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
     return json({ok:false,error:"reward_not_claimable"},409);
    }
    const formId=metadata.source==="dragon_form_unlock"?String(metadata.formId||""):"";
    if(item.kind==="reward"&&DRAGON_FORM_STAGES.some(([id])=>id===formId)&&Number(item.reward_xp||0)<=0){
-    await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
-    const formClaim=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='dragon_form_unlock' AND metadata->>'formId'=$3 RETURNING game_user_id),updated AS (UPDATE community.dragon_game_states s SET state=jsonb_set(COALESCE(s.state,'{}'::jsonb),'{unlockedDragonForms}',CASE WHEN COALESCE(s.state->'unlockedDragonForms','[]'::jsonb) ? $3::text THEN COALESCE(s.state->'unlockedDragonForms','[]'::jsonb) ELSE COALESCE(s.state->'unlockedDragonForms','[]'::jsonb)||jsonb_build_array($3::text) END,true),updated_at=now() FROM claimed c WHERE s.game_user_id=c.game_user_id RETURNING s.state->'unlockedDragonForms' AS forms) SELECT forms FROM updated",[id,itemKey,formId]);
+    await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM dragon.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+    const formClaim=await sql(env).query("WITH claimed AS (UPDATE dragon.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='dragon_form_unlock' AND metadata->>'formId'=$3 RETURNING game_user_id),updated AS (UPDATE dragon.dragon_game_states s SET state=jsonb_set(COALESCE(s.state,'{}'::jsonb),'{unlockedDragonForms}',CASE WHEN COALESCE(s.state->'unlockedDragonForms','[]'::jsonb) ? $3::text THEN COALESCE(s.state->'unlockedDragonForms','[]'::jsonb) ELSE COALESCE(s.state->'unlockedDragonForms','[]'::jsonb)||jsonb_build_array($3::text) END,true),updated_at=now() FROM claimed c WHERE s.game_user_id=c.game_user_id RETURNING s.state->'unlockedDragonForms' AS forms) SELECT forms FROM updated",[id,itemKey,formId]);
     if(formClaim.length)return json({ok:true,claimed:true,form:formId,unlockedDragonForms:formClaim[0].forms||[]});
-    const formCheck=await sql(env).query("SELECT claimed_at FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
+    const formCheck=await sql(env).query("SELECT claimed_at FROM dragon.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
     if(formCheck[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
     return json({ok:false,error:"reward_not_claimable"},409);
    }
@@ -459,61 +459,61 @@ async function game(request,env,ctx){
    }
    const legacyXp=Math.max(0,Number(item.reward_xp)||0);
    if(item.kind!=="reward"||(!rewards.length&&legacyXp<=0))return json({ok:false,error:"reward_not_claimable"},409);
-   await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
-   const claimed=await sql(env).query("WITH claimed AS (UPDATE community.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND (reward_xp>0 OR jsonb_typeof(metadata->'rewards')='array') RETURNING reward_xp,metadata), totals AS (SELECT COALESCE((SELECT SUM(reward_xp) FROM claimed),0)+COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type' IN ('points','xp')),0) AS points,COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type'='wheel_spins'),0) AS spins,COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type'='extra_duels'),0) AS duels), updated AS (UPDATE community.dragon_game_states s SET state=jsonb_set(jsonb_set(jsonb_set(COALESCE(s.state,'{}'::jsonb),'{points}',to_jsonb(COALESCE((s.state->>'points')::bigint,0)+t.points),true),'{wheelExtraSpins}',to_jsonb(COALESCE((s.state->>'wheelExtraSpins')::bigint,0)+t.spins),true),'{bonusDuels}',to_jsonb(COALESCE((s.state->>'bonusDuels')::bigint,0)+t.duels),true),updated_at=now() FROM totals t WHERE s.game_user_id=$1 AND EXISTS(SELECT 1 FROM claimed) RETURNING (s.state->>'points')::bigint AS points,(s.state->>'wheelExtraSpins')::bigint AS wheel_extra_spins,(s.state->>'bonusDuels')::bigint AS bonus_duels) SELECT t.points AS points_added,t.spins AS spins_added,t.duels AS duels_added,u.points,u.wheel_extra_spins,u.bonus_duels FROM totals t JOIN updated u ON true",[id,itemKey]);
+   await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM dragon.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+   const claimed=await sql(env).query("WITH claimed AS (UPDATE dragon.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND (reward_xp>0 OR jsonb_typeof(metadata->'rewards')='array') RETURNING reward_xp,metadata), totals AS (SELECT COALESCE((SELECT SUM(reward_xp) FROM claimed),0)+COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type' IN ('points','xp')),0) AS points,COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type'='wheel_spins'),0) AS spins,COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type'='extra_duels'),0) AS duels), updated AS (UPDATE dragon.dragon_game_states s SET state=jsonb_set(jsonb_set(jsonb_set(COALESCE(s.state,'{}'::jsonb),'{points}',to_jsonb(COALESCE((s.state->>'points')::bigint,0)+t.points),true),'{wheelExtraSpins}',to_jsonb(COALESCE((s.state->>'wheelExtraSpins')::bigint,0)+t.spins),true),'{bonusDuels}',to_jsonb(COALESCE((s.state->>'bonusDuels')::bigint,0)+t.duels),true),updated_at=now() FROM totals t WHERE s.game_user_id=$1 AND EXISTS(SELECT 1 FROM claimed) RETURNING (s.state->>'points')::bigint AS points,(s.state->>'wheelExtraSpins')::bigint AS wheel_extra_spins,(s.state->>'bonusDuels')::bigint AS bonus_duels) SELECT t.points AS points_added,t.spins AS spins_added,t.duels AS duels_added,u.points,u.wheel_extra_spins,u.bonus_duels FROM totals t JOIN updated u ON true",[id,itemKey]);
    if(claimed.length)return json({ok:true,claimed:true,pointsAdded:Number(claimed[0].points_added)||0,spinsAdded:Number(claimed[0].spins_added)||0,duelsAdded:Number(claimed[0].duels_added)||0,points:Number(claimed[0].points)||0,wheelExtraSpins:Number(claimed[0].wheel_extra_spins)||0,bonusDuels:Number(claimed[0].bonus_duels)||0});
-   const check=await sql(env).query("SELECT claimed_at FROM community.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
+   const check=await sql(env).query("SELECT claimed_at FROM dragon.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
    if(check[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
    return json({ok:false,error:"reward_not_claimable"},409);
   }
   if(b.action==="readInboxItem"){
    const itemKey=String(b.itemKey||"").trim();
    if(!/^[A-Za-z0-9._:-]{1,100}$/.test(itemKey))return json({ok:false,error:"invalid_inbox_item"},400);
-   const rows=await sql(env).query("UPDATE community.dragon_inbox_items SET read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 RETURNING read_at",[id,itemKey]);
+   const rows=await sql(env).query("UPDATE dragon.dragon_inbox_items SET read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 RETURNING read_at",[id,itemKey]);
    if(!rows.length)return json({ok:false,error:"inbox_item_not_found"},404);
    return json({ok:true,readAt:rows[0].read_at});
   }
   if(b.action==="christmasGift"){
-   await sql(env).query("INSERT INTO community.dragon_gifts(gift_key,game_user_id,xp) SELECT 'navidad-2026',game_user_id,1000 FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(gift_key,game_user_id) DO NOTHING",[id]);
-   const rows=await sql(env).query("SELECT g.xp,g.claimed_at,g.seen_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_gifts g LEFT JOIN community.dragon_game_states s USING(game_user_id) WHERE g.gift_key='navidad-2026' AND g.game_user_id=$1 LIMIT 1",[id]);
+   await sql(env).query("INSERT INTO dragon.dragon_gifts(gift_key,game_user_id,xp) SELECT 'navidad-2026',game_user_id,1000 FROM dragon.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(gift_key,game_user_id) DO NOTHING",[id]);
+   const rows=await sql(env).query("SELECT g.xp,g.claimed_at,g.seen_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM dragon.dragon_gifts g LEFT JOIN dragon.dragon_game_states s USING(game_user_id) WHERE g.gift_key='navidad-2026' AND g.game_user_id=$1 LIMIT 1",[id]);
    const gift=rows[0];if(!gift)return json({ok:true,available:false});
    return json({ok:true,available:true,pending:!gift.claimed_at,claimed:!!gift.claimed_at,seen:!!gift.seen_at,xp:Number(gift.xp),points:Number(gift.points)||0});
   }
   if(b.action==="claimChristmasGift"){
-   await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM community.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
-   const claimed=await sql(env).query("WITH gift AS (UPDATE community.dragon_gifts SET claimed_at=now() WHERE gift_key='navidad-2026' AND game_user_id=$1 AND claimed_at IS NULL RETURNING game_user_id,xp), updated AS (UPDATE community.dragon_game_states s SET state=jsonb_set(s.state,'{points}',to_jsonb(COALESCE((s.state->>'points')::bigint,0)+g.xp),true),updated_at=now() FROM gift g WHERE s.game_user_id=g.game_user_id RETURNING (s.state->>'points')::bigint AS points) SELECT points FROM updated",[id]);
+   await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM dragon.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+   const claimed=await sql(env).query("WITH gift AS (UPDATE dragon.dragon_gifts SET claimed_at=now() WHERE gift_key='navidad-2026' AND game_user_id=$1 AND claimed_at IS NULL RETURNING game_user_id,xp), updated AS (UPDATE dragon.dragon_game_states s SET state=jsonb_set(s.state,'{points}',to_jsonb(COALESCE((s.state->>'points')::bigint,0)+g.xp),true),updated_at=now() FROM gift g WHERE s.game_user_id=g.game_user_id RETURNING (s.state->>'points')::bigint AS points) SELECT points FROM updated",[id]);
    if(claimed.length)return json({ok:true,claimed:true,xp:1000,points:Number(claimed[0].points)||0});
-   const rows=await sql(env).query("SELECT g.xp,g.claimed_at,g.seen_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM community.dragon_gifts g LEFT JOIN community.dragon_game_states s USING(game_user_id) WHERE g.gift_key='navidad-2026' AND g.game_user_id=$1 LIMIT 1",[id]);
+   const rows=await sql(env).query("SELECT g.xp,g.claimed_at,g.seen_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM dragon.dragon_gifts g LEFT JOIN dragon.dragon_game_states s USING(game_user_id) WHERE g.gift_key='navidad-2026' AND g.game_user_id=$1 LIMIT 1",[id]);
    const gift=rows[0];if(!gift)return json({ok:false,error:"gift_not_available"},404);
    return json({ok:true,claimed:false,alreadyClaimed:!!gift.claimed_at,xp:Number(gift.xp),points:Number(gift.points)||0,seen:!!gift.seen_at});
   }
   if(b.action==="ackChristmasGift"){
-   const rows=await sql(env).query("UPDATE community.dragon_gifts SET seen_at=COALESCE(seen_at,now()) WHERE gift_key='navidad-2026' AND game_user_id=$1 AND claimed_at IS NOT NULL RETURNING game_user_id",[id]);
+   const rows=await sql(env).query("UPDATE dragon.dragon_gifts SET seen_at=COALESCE(seen_at,now()) WHERE gift_key='navidad-2026' AND game_user_id=$1 AND claimed_at IS NOT NULL RETURNING game_user_id",[id]);
    return json({ok:true,seen:rows.length>0});
   }
   if(['device','start','answer','resume','network'].includes(b.action))return json(await arena(env,sql(env),id,b,ctx));
   if(b.action==="duel_history"){
    const weekStartUtc=utcWeekStartKey();
    const duels=await sql(env).query(
-    "SELECT id,challenger_username,challenger_display_name,opponent_username,opponent_display_name,coalesce((settlement->>'draw')::boolean,false) AS is_draw,CASE WHEN coalesce((settlement->>'draw')::boolean,false) THEN NULL ELSE challenger_won END AS challenger_won,CASE WHEN coalesce((settlement->>'draw')::boolean,false) THEN NULL WHEN challenger_won THEN challenger_username ELSE opponent_username END AS winner_username,CASE WHEN coalesce((settlement->>'draw')::boolean,false) THEN NULL WHEN challenger_won THEN challenger_display_name ELSE opponent_display_name END AS winner_display_name,CASE WHEN coalesce((settlement->>'draw')::boolean,false) THEN NULL WHEN challenger_won THEN opponent_username ELSE challenger_username END AS loser_username,CASE WHEN coalesce((settlement->>'draw')::boolean,false) THEN NULL WHEN challenger_won THEN opponent_display_name ELSE challenger_display_name END AS loser_display_name,winner_xp_awarded,loser_xp_lost,created_at FROM community.dragon_duel_history WHERE week_start_utc=$1 UNION ALL SELECT -(row_number() OVER (ORDER BY m.mid)),p.username,p.display_name,r.username,r.display_name,true,NULL,NULL,NULL,NULL,NULL,0,0,m.finished FROM community.dragon_matches m JOIN community.dragon_accounts p ON p.game_user_id=m.a JOIN community.dragon_accounts r ON r.game_user_id=m.b WHERE m.sent IS NOT NULL AND m.sa=m.sb AND m.ta=m.tb AND m.finished IS NOT NULL AND m.sent>=($1::date::timestamp AT TIME ZONE 'UTC') AND NOT EXISTS(SELECT 1 FROM community.dragon_duel_history h WHERE h.duel_id=m.mid) ORDER BY created_at DESC,id DESC LIMIT 100",
+    "SELECT id,challenger_username,challenger_display_name,opponent_username,opponent_display_name,coalesce((settlement->>'draw')::boolean,false) AS is_draw,CASE WHEN coalesce((settlement->>'draw')::boolean,false) THEN NULL ELSE challenger_won END AS challenger_won,CASE WHEN coalesce((settlement->>'draw')::boolean,false) THEN NULL WHEN challenger_won THEN challenger_username ELSE opponent_username END AS winner_username,CASE WHEN coalesce((settlement->>'draw')::boolean,false) THEN NULL WHEN challenger_won THEN challenger_display_name ELSE opponent_display_name END AS winner_display_name,CASE WHEN coalesce((settlement->>'draw')::boolean,false) THEN NULL WHEN challenger_won THEN opponent_username ELSE challenger_username END AS loser_username,CASE WHEN coalesce((settlement->>'draw')::boolean,false) THEN NULL WHEN challenger_won THEN opponent_display_name ELSE challenger_display_name END AS loser_display_name,winner_xp_awarded,loser_xp_lost,created_at FROM dragon.dragon_duel_history WHERE week_start_utc=$1 UNION ALL SELECT -(row_number() OVER (ORDER BY m.mid)),p.username,p.display_name,r.username,r.display_name,true,NULL,NULL,NULL,NULL,NULL,0,0,m.finished FROM dragon.dragon_matches m JOIN dragon.dragon_accounts p ON p.game_user_id=m.a JOIN dragon.dragon_accounts r ON r.game_user_id=m.b WHERE m.sent IS NOT NULL AND m.sa=m.sb AND m.ta=m.tb AND m.finished IS NOT NULL AND m.sent>=($1::date::timestamp AT TIME ZONE 'UTC') AND NOT EXISTS(SELECT 1 FROM dragon.dragon_duel_history h WHERE h.duel_id=m.mid) ORDER BY created_at DESC,id DESC LIMIT 100",
     [weekStartUtc]
    );
    return json({ok:true,weekStartUtc,duels});
   }
   if(b.action==="spin_slots"){
    const day=new Date().toISOString().slice(0,10);
-   const [row]=await sql(env).query("SELECT state FROM community.dragon_game_states WHERE game_user_id=$1",[id]);
+   const [row]=await sql(env).query("SELECT state FROM dragon.dragon_game_states WHERE game_user_id=$1",[id]);
    if(!row||Number(row.state.slotVersion||0)!==b.version||b.day!==day)return json({ok:false,error:"refresh_slots"},409);
    const index=Math.floor(Math.random()*12),chest=30+Math.floor(Math.random()*61);
    const patch=settleDragonSlots(row.state,day,index,chest);
    if(!patch)return json({ok:false,error:"no_spins"},409);
-   const updated=await sql(env).query("UPDATE community.dragon_game_states SET state=state||$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND state=$3::jsonb RETURNING game_user_id",[id,JSON.stringify(patch),JSON.stringify(row.state)]);
+   const updated=await sql(env).query("UPDATE dragon.dragon_game_states SET state=state||$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND state=$3::jsonb RETURNING game_user_id",[id,JSON.stringify(patch),JSON.stringify(row.state)]);
    if(!updated.length)return json({ok:false,error:"refresh_slots"},409);
    return json({ok:true,index,patch,chest});
   }
   if(b.action==="set_duels_paused"){
    if(typeof b.paused!=="boolean")return json({ok:false,error:"invalid_preference"},400);
-   const rows=await sql(env).query("INSERT INTO community.dragon_game_states(game_user_id,state,updated_at) VALUES($1,jsonb_build_object('duelsPaused',$2::boolean),now()) ON CONFLICT(game_user_id) DO UPDATE SET state=dragon_game_states.state||EXCLUDED.state,updated_at=now() RETURNING state->>'duelsPaused' AS paused",[id,b.paused]);
+   const rows=await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) VALUES($1,jsonb_build_object('duelsPaused',$2::boolean),now()) ON CONFLICT(game_user_id) DO UPDATE SET state=dragon_game_states.state||EXCLUDED.state,updated_at=now() RETURNING state->>'duelsPaused' AS paused",[id,b.paused]);
    return json({ok:true,paused:rows[0]?.paused==="true"});
   }
   if(b.action==="record_duel"){
@@ -522,7 +522,7 @@ async function game(request,env,ctx){
    const duelId=String(b.duelId||"");
    if(typeof b.playerWon!=="boolean"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(duelId))
     return json({ok:false,error:"invalid_duel"},400);
-   const resultRows=await sql(env).query("WITH rival AS (SELECT game_user_id FROM community.dragon_accounts WHERE lower(regexp_replace(trim(username),'^@',''))=lower(regexp_replace(trim($2::text),'^@','')) LIMIT 1), locked AS MATERIALIZED (SELECT game_user_id,state FROM community.dragon_game_states WHERE game_user_id=$1::bigint OR game_user_id=(SELECT game_user_id FROM rival) ORDER BY game_user_id FOR UPDATE) SELECT CASE WHEN EXISTS(SELECT 1 FROM locked JOIN rival USING(game_user_id) WHERE state->>'duelsPaused'='true') AND NOT EXISTS(SELECT 1 FROM community.dragon_duel_history WHERE duel_id=$4::uuid) THEN jsonb_build_object('ok',false,'error','rival_paused') ELSE community.record_dragon_duel($1,$2,$3,$4::uuid) END AS result",[id,rivalUsername,b.playerWon,duelId]);
+   const resultRows=await sql(env).query("WITH rival AS (SELECT game_user_id FROM dragon.dragon_accounts WHERE lower(regexp_replace(trim(username),'^@',''))=lower(regexp_replace(trim($2::text),'^@','')) LIMIT 1), locked AS MATERIALIZED (SELECT game_user_id,state FROM dragon.dragon_game_states WHERE game_user_id=$1::bigint OR game_user_id=(SELECT game_user_id FROM rival) ORDER BY game_user_id FOR UPDATE) SELECT CASE WHEN EXISTS(SELECT 1 FROM locked JOIN rival USING(game_user_id) WHERE state->>'duelsPaused'='true') AND NOT EXISTS(SELECT 1 FROM dragon.dragon_duel_history WHERE duel_id=$4::uuid) THEN jsonb_build_object('ok',false,'error','rival_paused') ELSE community.record_dragon_duel($1,$2,$3,$4::uuid) END AS result",[id,rivalUsername,b.playerWon,duelId]);
    const settlement=resultRows[0]?.result;
    if(!settlement?.ok){
     const status=settlement?.error==="rival_not_found"?404:400;
@@ -532,7 +532,7 @@ async function game(request,env,ctx){
   }
   if(b.action==="shareAchievements"){
    if(!env.DRAGON_ACHIEVEMENT_SECRET)return json({ok:false,error:"share_service_not_configured"},503);
-   const rows=await sql(env).query("SELECT a.display_name,a.username,s.state FROM community.dragon_accounts a JOIN community.dragon_game_states s USING(game_user_id) WHERE a.game_user_id=$1 LIMIT 1",[id]);
+   const rows=await sql(env).query("SELECT a.display_name,a.username,s.state FROM dragon.dragon_accounts a JOIN dragon.dragon_game_states s USING(game_user_id) WHERE a.game_user_id=$1 LIMIT 1",[id]);
    const saved=rows[0];if(!saved)return json({ok:false,error:"account_state_not_found"},404);
    const state=saved.state||{},points=Math.max(0,Math.floor(Number(state.points)||0));
    const title=String(state.selectedTitle||"Sin título").trim().slice(0,60)||"Sin título";
@@ -588,7 +588,7 @@ async function game(request,env,ctx){
    const accountRowsResult=await accountRows(env,"dragon",id),account=accountRowsResult[0];
    if(!account)return json({ok:false,error:"account_not_found"},401);
    await awardDragonForms(env,id);
-   const saved=await sql(env).query("SELECT state,updated_at FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+   const saved=await sql(env).query("SELECT state,updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    let state=saved[0]?.state||null;
    if(state){
     let stateChanged=false;
@@ -604,7 +604,7 @@ async function game(request,env,ctx){
      state=advancedState;
      stateChanged=true;
     }
-    if(stateChanged)await sql(env).query("UPDATE community.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND coalesce(state->>'duelsPlayed','0')=coalesce($2::jsonb->>'duelsPlayed','0') AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc') AND updated_at IS NOT DISTINCT FROM $3::timestamptz",[id,JSON.stringify(state),saved[0]?.updated_at??null]);
+    if(stateChanged)await sql(env).query("UPDATE dragon.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND coalesce(state->>'duelsPlayed','0')=coalesce($2::jsonb->>'duelsPlayed','0') AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc') AND updated_at IS NOT DISTINCT FROM $3::timestamptz",[id,JSON.stringify(state),saved[0]?.updated_at??null]);
     await awardDragonMilestones(env,id);
    }
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
@@ -614,7 +614,7 @@ async function game(request,env,ctx){
    const input=b.state;
    if(!input||typeof input!=="object"||Array.isArray(input))return json({ok:false,error:"invalid_state"},400);
    const clean={...input}; delete clean.duelsPaused;
-   const previousRows=await sql(env).query("SELECT state,updated_at FROM community.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+   const previousRows=await sql(env).query("SELECT state,updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
    const previousState=previousRows[0]?.state||{};
    // A delayed browser snapshot must never roll back server-confirmed duel progress.
    if(Number(input.duelsPlayed||0)<Number(previousState.duelsPlayed||0))return json({ok:false,error:"stale_state",message:"Tu progreso cambió en el servidor. Recarga el juego para sincronizarlo."},409);
@@ -737,7 +737,7 @@ async function game(request,env,ctx){
    if(!Number.isFinite(points)||points<0||points>1000000000||!Number.isFinite(weekly)||weekly<0||weekly>1000000000)return json({ok:false,error:"invalid_score"},400);
    const serialized=JSON.stringify(clean);
    if(serialized.length>60000)return json({ok:false,error:"state_too_large"},413);
-   const savedState=await sql(env).query("INSERT INTO community.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state||jsonb_build_object('duelsPaused',COALESCE(dragon_game_states.state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE (now()<'2026-12-24T00:00:00Z'::timestamptz OR coalesce(dragon_game_states.state->>'duelsPlayed','0')=coalesce(EXCLUDED.state->>'duelsPlayed','0')) AND (dragon_game_states.state->>'slotVersion') IS NOT DISTINCT FROM (EXCLUDED.state->>'slotVersion') AND (dragon_game_states.state->>'seasonStartUtc') IS NOT DISTINCT FROM (EXCLUDED.state->>'seasonStartUtc') AND dragon_game_states.updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING updated_at",[id,serialized,previousRows[0]?.updated_at??null]);
+   const savedState=await sql(env).query("INSERT INTO dragon.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state||jsonb_build_object('duelsPaused',COALESCE(dragon_game_states.state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE (now()<'2026-12-24T00:00:00Z'::timestamptz OR coalesce(dragon_game_states.state->>'duelsPlayed','0')=coalesce(EXCLUDED.state->>'duelsPlayed','0')) AND (dragon_game_states.state->>'slotVersion') IS NOT DISTINCT FROM (EXCLUDED.state->>'slotVersion') AND (dragon_game_states.state->>'seasonStartUtc') IS NOT DISTINCT FROM (EXCLUDED.state->>'seasonStartUtc') AND dragon_game_states.updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING updated_at",[id,serialized,previousRows[0]?.updated_at??null]);
    if(!savedState.length)return json({ok:false,error:"state_conflict",message:"El servidor ha conservado el progreso más reciente. Recarga el juego para sincronizarlo."},409);
    await awardDragonMilestones(env,id);
    return json({ok:true,updatedAt:savedState[0].updated_at});
@@ -759,13 +759,13 @@ export default {async fetch(request,env,ctx){
   const configured=Boolean(env.DATABASE_URL&&env.ACCOUNT_SESSION_SECRET);
   if(!configured)return json({ok:false,service:"NERIUM DRAGON",configured:false,ready:false,database:false,accountSchema:false},503);
   try{
-   await sql(env).query("SELECT 1 FROM community.dragon_accounts LIMIT 0");
-   await sql(env).query("SELECT 1 FROM community.dragon_recovery_codes LIMIT 0");
-   await sql(env).query("SELECT 1 FROM community.dragon_game_states LIMIT 0");
-   await sql(env).query("SELECT 1 FROM community.dragon_duel_history LIMIT 0");
-   await sql(env).query("SELECT mid FROM community.dragon_matches LIMIT 0");
-   await sql(env).query("SELECT gift_key FROM community.dragon_gifts LIMIT 0");
-   await sql(env).query("SELECT item_key FROM community.dragon_inbox_items LIMIT 0");
+   await sql(env).query("SELECT 1 FROM dragon.dragon_accounts LIMIT 0");
+   await sql(env).query("SELECT 1 FROM dragon.dragon_recovery_codes LIMIT 0");
+   await sql(env).query("SELECT 1 FROM dragon.dragon_game_states LIMIT 0");
+   await sql(env).query("SELECT 1 FROM dragon.dragon_duel_history LIMIT 0");
+   await sql(env).query("SELECT mid FROM dragon.dragon_matches LIMIT 0");
+   await sql(env).query("SELECT gift_key FROM dragon.dragon_gifts LIMIT 0");
+   await sql(env).query("SELECT item_key FROM dragon.dragon_inbox_items LIMIT 0");
    return json({arenaReady:!!env.DRAGON_PUSH_KEYS,arenaLive:new Date().toISOString().slice(0,10)>="2026-12-24",ok:true,service:"NERIUM DRAGON",configured:true,ready:true,database:true,accountSchema:true,duelHistory:true,rewardInbox:true});
   }catch(error){
    console.error("[NERIUM HEALTH] database schema check failed",error?.message||"service error");

@@ -560,10 +560,9 @@ async function game(request,env,ctx){
   if(b.action==="equipDragonForm"){
    const formId=String(b.formId||"").trim();
    if(formId&&!DRAGON_FORM_STAGES.some(([stageId])=>stageId===formId))return json({ok:false,error:"invalid_dragon_form"},400);
-   await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM dragon.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
-   const updated=await sql(env).query("UPDATE dragon.dragon_game_states SET state=jsonb_set(COALESCE(state,'{}'::jsonb),'{equippedDragonForm}',to_jsonb($2::text),true),updated_at=now() WHERE game_user_id=$1 AND ($2='' OR COALESCE(state->'unlockedDragonForms','[]'::jsonb) ? $2::text) RETURNING state->>'equippedDragonForm' AS equipped_form,state->'unlockedDragonForms' AS unlocked_forms",[id,formId]);
+   const updated=await sql(env).query("UPDATE dragon.dragon_game_states SET state=jsonb_set(COALESCE(state,'{}'::jsonb),'{equippedDragonForm}',to_jsonb($2::text),true),updated_at=now() WHERE game_user_id=$1 AND ($2='' OR COALESCE(state->'unlockedDragonForms','[]'::jsonb) ? $2::text) RETURNING state->>'equippedDragonForm' AS equipped_form,state->'unlockedDragonForms' AS unlocked_forms,state",[id,formId]);
    if(!updated.length)return json({ok:false,error:"dragon_form_not_claimed"},403);
-   return json({ok:true,equippedDragonForm:updated[0].equipped_form||"",unlockedDragonForms:updated[0].unlocked_forms||[]});
+   return json({ok:true,equippedDragonForm:updated[0].equipped_form||"",unlockedDragonForms:updated[0].unlocked_forms||[],state:updated[0].state});
   }
   if(b.action==="inbox"){
    await awardDragonMilestones(env,id);
@@ -593,7 +592,7 @@ async function game(request,env,ctx){
    }
    const formId=metadata.source==="dragon_form_unlock"?String(metadata.formId||""):"";
    if(item.kind==="reward"&&DRAGON_FORM_STAGES.some(([id])=>id===formId)&&Number(item.reward_xp||0)<=0){
-    await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM dragon.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+ 
     const formClaim=await sql(env).query("WITH claimed AS (UPDATE dragon.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND metadata->>'source'='dragon_form_unlock' AND metadata->>'formId'=$3 RETURNING game_user_id),updated AS (UPDATE dragon.dragon_game_states s SET state=jsonb_set(COALESCE(s.state,'{}'::jsonb),'{unlockedDragonForms}',CASE WHEN COALESCE(s.state->'unlockedDragonForms','[]'::jsonb) ? $3::text THEN COALESCE(s.state->'unlockedDragonForms','[]'::jsonb) ELSE COALESCE(s.state->'unlockedDragonForms','[]'::jsonb)||jsonb_build_array($3::text) END,true),updated_at=now() FROM claimed c WHERE s.game_user_id=c.game_user_id RETURNING s.state->'unlockedDragonForms' AS forms) SELECT forms FROM updated",[id,itemKey,formId]);
     if(formClaim.length)return json({ok:true,claimed:true,form:formId,unlockedDragonForms:formClaim[0].forms||[]});
     const formCheck=await sql(env).query("SELECT claimed_at FROM dragon.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
@@ -610,7 +609,6 @@ async function game(request,env,ctx){
    }
    const legacyXp=Math.max(0,Number(item.reward_xp)||0);
    if(item.kind!=="reward"||(!rewards.length&&legacyXp<=0))return json({ok:false,error:"reward_not_claimable"},409);
-   await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM dragon.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
    const weekStartUtc=utcWeekStartKey();
    const claimed=await sql(env).query("WITH claimed AS (UPDATE dragon.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND (reward_xp>0 OR jsonb_typeof(metadata->'rewards')='array') RETURNING reward_xp,metadata), totals AS (SELECT COALESCE((SELECT SUM(reward_xp) FROM claimed),0)+COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type' IN ('points','xp')),0) AS points,COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type'='wheel_spins'),0) AS spins,COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type'='extra_duels'),0) AS duels), updated AS (UPDATE dragon.dragon_game_states s SET state=COALESCE(s.state,'{}'::jsonb)||jsonb_build_object('points',COALESCE((s.state->>'points')::bigint,0)+t.points,'weeklyPoints',(CASE WHEN COALESCE(s.state->>'weeklyWindowUtcStart','')=$3::text THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END)+t.points,'weeklyWindowUtcStart',$3::text,'wheelExtraSpins',COALESCE((s.state->>'wheelExtraSpins')::bigint,0)+t.spins,'bonusDuels',COALESCE((s.state->>'bonusDuels')::bigint,0)+t.duels),updated_at=now() FROM totals t WHERE s.game_user_id=$1 AND EXISTS(SELECT 1 FROM claimed) RETURNING (s.state->>'points')::bigint AS points,(s.state->>'weeklyPoints')::bigint AS weekly_points,(s.state->>'wheelExtraSpins')::bigint AS wheel_extra_spins,(s.state->>'bonusDuels')::bigint AS bonus_duels) SELECT t.points AS points_added,t.spins AS spins_added,t.duels AS duels_added,u.points,u.weekly_points,u.wheel_extra_spins,u.bonus_duels FROM totals t JOIN updated u ON true",[id,itemKey,weekStartUtc]);
    if(claimed.length){
@@ -636,13 +634,18 @@ async function game(request,env,ctx){
    return json({ok:true,available:true,pending:!gift.claimed_at,claimed:!!gift.claimed_at,seen:!!gift.seen_at,xp:Number(gift.xp),points:Number(gift.points)||0});
   }
   if(b.action==="claimChristmasGift"){
-   await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM dragon.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
+
    const weekStartUtc=utcWeekStartKey();
    const claimed=await sql(env).query("WITH gift AS (UPDATE dragon.dragon_gifts SET claimed_at=now() WHERE gift_key='navidad-2026' AND game_user_id=$1 AND claimed_at IS NULL RETURNING game_user_id,xp), updated AS (UPDATE dragon.dragon_game_states s SET state=COALESCE(s.state,'{}'::jsonb)||jsonb_build_object('points',COALESCE((s.state->>'points')::bigint,0)+g.xp,'weeklyPoints',(CASE WHEN COALESCE(s.state->>'weeklyWindowUtcStart','')=$2::text THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END)+g.xp,'weeklyWindowUtcStart',$2::text),updated_at=now() FROM gift g WHERE s.game_user_id=g.game_user_id RETURNING (s.state->>'points')::bigint AS points,(s.state->>'weeklyPoints')::bigint AS weekly_points) SELECT points,weekly_points FROM updated",[id,weekStartUtc]);
-   if(claimed.length)return json({ok:true,claimed:true,xp:1000,points:Number(claimed[0].points)||0,weeklyPoints:Number(claimed[0].weekly_points)||0});
+   if(claimed.length){
+    const synced=await dragonMutateState(env,id,crypto.randomUUID(),state=>({state}));
+    const current=synced.ok?synced.state:(await sql(env).query("SELECT state FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]))[0]?.state||null;
+    return json({ok:true,claimed:true,xp:1000,points:Number(claimed[0].points)||0,weeklyPoints:Number(claimed[0].weekly_points)||0,state:current,newAchievements:synced.newAchievements||[]});
+   }
    const rows=await sql(env).query("SELECT g.xp,g.claimed_at,g.seen_at,COALESCE((s.state->>'points')::bigint,0) AS points FROM dragon.dragon_gifts g LEFT JOIN dragon.dragon_game_states s USING(game_user_id) WHERE g.gift_key='navidad-2026' AND g.game_user_id=$1 LIMIT 1",[id]);
    const gift=rows[0];if(!gift)return json({ok:false,error:"gift_not_available"},404);
-   return json({ok:true,claimed:false,alreadyClaimed:!!gift.claimed_at,xp:Number(gift.xp),points:Number(gift.points)||0,seen:!!gift.seen_at});
+   const current=await sql(env).query("SELECT state FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+   return json({ok:true,claimed:false,alreadyClaimed:!!gift.claimed_at,xp:Number(gift.xp),points:Number(gift.points)||0,seen:!!gift.seen_at,state:current[0]?.state||null});
   }
   if(b.action==="ackChristmasGift"){
    const rows=await sql(env).query("UPDATE dragon.dragon_gifts SET seen_at=COALESCE(seen_at,now()) WHERE gift_key='navidad-2026' AND game_user_id=$1 AND claimed_at IS NOT NULL RETURNING game_user_id",[id]);

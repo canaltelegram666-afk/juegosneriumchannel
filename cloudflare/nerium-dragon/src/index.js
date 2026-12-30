@@ -761,6 +761,7 @@ async function game(request,env,ctx){
    const definition=definitions[actionName];
    if(!definition)return json({ok:false,error:"invalid_daily_action"},400);
    const result=await dragonMutateState(env,id,b.eventId,(state,{todayUtc,weekStartUtc})=>{
+    if(b.operationDay&&b.operationDay!==todayUtc)return {ok:false,error:"operation_expired",state};
     const actions=state.dailyActions&&typeof state.dailyActions==="object"?state.dailyActions:{};
     if(String(actions[actionName]||"")===todayUtc)return {ok:false,error:"already_claimed",state};
     const weeklyBase=String(state.weeklyWindowUtcStart||"")===weekStartUtc?Number(state.weeklyPoints||0):0;
@@ -792,6 +793,7 @@ async function game(request,env,ctx){
    const baseXp={quiz:22,food:24,memory:26,reflex:24};
    if(!Object.prototype.hasOwnProperty.call(baseXp,minigame)||!["daily","arcade"].includes(mode)||!Number.isInteger(bonusXp)||bonusXp<0||bonusXp>40||!Number.isInteger(elapsedMs)||elapsedMs<1||elapsedMs>600000)return json({ok:false,error:"invalid_minigame_result"},400);
    const result=await dragonMutateState(env,id,b.eventId,(state,{todayUtc,weekStartUtc})=>{
+    if(b.operationDay&&b.operationDay!==todayUtc)return {ok:false,error:"operation_expired",state};
     const stored=state.minigames&&typeof state.minigames==="object"?state.minigames:{};
     const old=stored[minigame]&&typeof stored[minigame]==="object"?stored[minigame]:{dailyLevel:1,dailyWindowUtcDay:todayUtc,fastestMs:null,dailyCompletedUtcDay:null};
     const progress=String(old.dailyWindowUtcDay||"")===todayUtc?old:{...old,dailyLevel:1,dailyWindowUtcDay:todayUtc,fastestMs:null,dailyCompletedUtcDay:null};

@@ -69,6 +69,8 @@ async function equipForm(formId){
  equippedForm=data.equippedDragonForm||'';
  lastFetch=Date.now();
 }
+window.addEventListener('nerium:state-refresh',()=>{lastFetch=0;loadForms(true).catch(()=>{})});
+window.addEventListener('nerium:state-updated',event=>{const state=event.detail;if(!state||typeof state!=='object')return;cachedForms=Array.isArray(state.unlockedDragonForms)?state.unlockedDragonForms.filter(id=>STAGES.some(stage=>stage.id===id)):cachedForms;equippedForm=state.equippedDragonForm||'';lastFetch=Date.now()});
 function profileDialog(){
  return Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).find(d=>Array.from(d.querySelectorAll('h3')).some(h=>h.textContent.trim()==='8 iconos predeterminados'))||null;
 }

@@ -451,6 +451,44 @@ function dragonDefaultState(todayUtc=new Date().toISOString().slice(0,10),weekSt
  const progress=()=>({dailyLevel:1,dailyWindowUtcDay:todayUtc,dailyCompletedUtcDay:null,fastestMs:null});
  return {points:120,weeklyPoints:120,weeklyWindowUtcStart:weekStartUtc,seasonStartUtc:weekStartUtc,groupBonusTotal:0,streak:1,streakCycleDay:1,lastActiveDate:todayUtc,streakRewardClaimedDate:null,streakRewardAppliedDate:null,feeds:0,combo:0,bestCombo:0,fury:30,duelsWon:0,duelsPlayed:0,duelBalance:0,selectedAura:"crimson",selectedFrame:"iron",selectedTitle:"Aprendiz del Nido",unlockedAchievements:[],unlockedRankFrames:[],dailyActions:{checkin:null,gift:null,feed:null,train:null,pet:null},lastWheelDate:null,wheelExtraSpins:0,wheelNextMultiplier:1,slotVersion:0,bonusDuelDate:null,bonusDuels:0,dailyMissions:{date:todayUtc,minigamesWonToday:0,duelsWonToday:0,duelsPlayedToday:0,actionsDoneToday:0,maxComboToday:0,claimedIds:[],rewardedIds:[]},minigames:{quiz:progress(),food:progress(),memory:progress(),reflex:progress()},recentSyncEvents:[],dragonTapRemainder:0,milestoneStats:{},milestoneCycleStartUtc:dragonMilestoneCycleStartUtc()};
 }
+function normalizeDragonStateShape(state,todayUtc=new Date().toISOString().slice(0,10),weekStartUtc=utcWeekStartKey()) {
+ const current=state&&typeof state==="object"&&!Array.isArray(state)?state:{};
+ const base=dragonDefaultState(todayUtc,weekStartUtc);
+ const hasPoints=Object.prototype.hasOwnProperty.call(current,"points");
+ const normalized={
+  ...base,...current,
+  points:hasPoints?Number(current.points)||0:120,
+  weeklyPoints:Object.prototype.hasOwnProperty.call(current,"weeklyPoints")?Number(current.weeklyPoints)||0:(hasPoints?0:120),
+  weeklyWindowUtcStart:String(current.weeklyWindowUtcStart||weekStartUtc),
+  fury:Object.prototype.hasOwnProperty.call(current,"fury")?Math.max(0,Math.min(100,Number(current.fury)||0)):30,
+  dailyActions:{...base.dailyActions,...(current.dailyActions&&typeof current.dailyActions==="object"?current.dailyActions:{})},
+  dailyMissions:{...base.dailyMissions,...(current.dailyMissions&&typeof current.dailyMissions==="object"?current.dailyMissions:{})},
+  minigames:{...base.minigames,...(current.minigames&&typeof current.minigames==="object"?current.minigames:{})},
+  unlockedAchievements:Array.isArray(current.unlockedAchievements)?current.unlockedAchievements:[],
+  unlockedRankFrames:Array.isArray(current.unlockedRankFrames)?current.unlockedRankFrames:[],
+  wheelExtraSpins:Math.max(0,Math.floor(Number(current.wheelExtraSpins)||0)),
+  wheelNextMultiplier:Number(current.wheelNextMultiplier)===2?2:1,
+  slotVersion:Math.max(0,Math.floor(Number(current.slotVersion)||0))
+ };
+ if(!Object.prototype.hasOwnProperty.call(current,"seasonStartUtc"))delete normalized.seasonStartUtc;
+ return normalized;
+}
+async function ensureDragonGameState(env,id) {
+ const todayUtc=new Date().toISOString().slice(0,10),weekStartUtc=utcWeekStartKey();
+ const initial=dragonDefaultState(todayUtc,weekStartUtc);
+ await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) SELECT $1,$2::jsonb,now() WHERE EXISTS(SELECT 1 FROM dragon.dragon_accounts WHERE game_user_id=$1) ON CONFLICT(game_user_id) DO NOTHING",[id,JSON.stringify(initial)]);
+ for(let attempt=0;attempt<5;attempt++){
+  const rows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+  if(!rows.length)throw new Error("Dragon game state not found for authenticated account");
+  const current=rows[0].state||{};
+  const normalized=normalizeDragonStateShape(current,todayUtc,weekStartUtc);
+  if(JSON.stringify(normalized)===JSON.stringify(current))return normalized;
+  const updated=await sql(env).query("UPDATE dragon.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING state",[id,JSON.stringify(normalized),rows[0].updated_at]);
+  if(updated.length)return updated[0].state;
+  await new Promise(resolve=>setTimeout(resolve,Math.min(200,20*(2**attempt))));
+ }
+ throw new Error("Unable to initialize Dragon game state without overwriting a concurrent update");
+}
 function dragonAwardAchievements(state,weekStartUtc=utcWeekStartKey()) {
  const checks=[["first_spark",Number(state.points||0)>=600,40],["combo_5",Number(state.bestCombo||0)>=5,70],["duel_victor",Number(state.duelsWon||0)>=1,90],["silver_ascension",Number(state.points||0)>=5000,80],["gold_ascension",Number(state.points||0)>=13000,130],["streak_master",Number(state.duelsWon||0)>=5,160]];
  const unlocked=new Set(Array.isArray(state.unlockedAchievements)?state.unlockedAchievements:[]);
@@ -517,7 +555,7 @@ async function game(request,env,ctx){
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));return await dragonLeaderboard(env,offset);}
   const auth=await resolveUser(b,env.ACCOUNT_SESSION_SECRET,"dragon"),u=auth?.user,isAccount=auth?.account===true;
   if(!u?.id||!isAccount)return json({ok:false,error:"account_session_required"},401);
-  const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401);
+  const id=Number(u.id);if(!Number.isSafeInteger(id)||id>=0)return json({ok:false,error:"account_session_required"},401); await ensureDragonGameState(env,id);
   // Merge persistent messages and reward claims into the player notification inbox.
   if(b.action==="equipDragonForm"){
    const formId=String(b.formId||"").trim();

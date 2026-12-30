@@ -697,7 +697,7 @@ async function game(request,env,ctx){
     const current=state.dailyMissions&&state.dailyMissions.date===todayUtc?state.dailyMissions:{date:todayUtc,minigamesWonToday:0,duelsWonToday:0,duelsPlayedToday:0,actionsDoneToday:0,maxComboToday:0,claimedIds:[],rewardedIds:[]};
     const playedToday=Number.isFinite(Number(settlement.playerDuelsPlayedToday))?Number(settlement.playerDuelsPlayedToday):Number(current.duelsPlayedToday||0)+1;
     const wonToday=Number.isFinite(Number(settlement.playerDuelsWonToday))?Number(settlement.playerDuelsWonToday):Number(current.duelsWonToday||0)+(b.playerWon?1:0);
-    return {state:{...state,dailyMissions:{...current,duelsPlayedToday:Math.max(Number(current.duelsPlayedToday||0),playedToday),duelsWonToday:Math.max(Number(current.duelsWonToday||0),wonToday)}}};
+    return {state:{...state,dailyMissions:{...current,duelsPlayedToday:playedToday,duelsWonToday:wonToday}}};
    });
    return json({...settlement,...(synced.ok?{state:synced.state,newAchievements:synced.newAchievements||[]}:{})});
   }

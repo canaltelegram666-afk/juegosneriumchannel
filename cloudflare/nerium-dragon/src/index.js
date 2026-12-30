@@ -422,6 +422,53 @@ async function dragonLeaderboard(env,offset) {
  const totalWeeklyPoints=Number(aggregateRows[0]?.total_weekly_points||0);
  return json({ok:true,leaderboard,offset,total,total_points:totalPoints,total_weekly_points:totalWeeklyPoints,week_start_utc:weekStartUtc,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});
 }
+function dragonDefaultState(todayUtc=new Date().toISOString().slice(0,10),weekStartUtc=utcWeekStartKey()) {
+ const progress=()=>({dailyLevel:1,dailyWindowUtcDay:todayUtc,dailyCompletedUtcDay:null,fastestMs:null});
+ return {points:0,weeklyPoints:0,weeklyWindowUtcStart:weekStartUtc,groupBonusTotal:0,streak:1,streakCycleDay:1,lastActiveDate:todayUtc,streakRewardClaimedDate:null,streakRewardAppliedDate:null,feeds:0,combo:0,bestCombo:0,fury:30,duelsWon:0,duelsPlayed:0,duelBalance:0,selectedAura:"crimson",selectedFrame:"iron",selectedTitle:"Aprendiz del Nido",unlockedAchievements:[],unlockedRankFrames:[],dailyActions:{checkin:null,gift:null,feed:null,train:null,pet:null},lastWheelDate:null,wheelExtraSpins:0,wheelNextMultiplier:1,slotVersion:0,bonusDuelDate:null,bonusDuels:0,dailyMissions:{date:todayUtc,minigamesWonToday:0,duelsWonToday:0,duelsPlayedToday:0,actionsDoneToday:0,maxComboToday:0,claimedIds:[],rewardedIds:[]},minigames:{quiz:progress(),food:progress(),memory:progress(),reflex:progress()},recentSyncEvents:[],dragonTapRemainder:0,milestoneStats:{},milestoneCycleStartUtc:dragonMilestoneCycleStartUtc()};
+}
+function dragonAwardAchievements(state,weekStartUtc=utcWeekStartKey()) {
+ const checks=[["first_spark",Number(state.points||0)>=600,40],["combo_5",Number(state.bestCombo||0)>=5,70],["duel_victor",Number(state.duelsWon||0)>=1,90],["silver_ascension",Number(state.points||0)>=5000,80],["gold_ascension",Number(state.points||0)>=13000,130],["streak_master",Number(state.duelsWon||0)>=5,160]];
+ const unlocked=new Set(Array.isArray(state.unlockedAchievements)?state.unlockedAchievements:[]);
+ const added=[];
+ for(const [key,eligible,xp] of checks)if(eligible&&!unlocked.has(key)){unlocked.add(key);added.push({id:key,xp});}
+ if(!added.length)return {state,added:[]};
+ const total=added.reduce((sum,item)=>sum+item.xp,0);
+ const weeklyBase=String(state.weeklyWindowUtcStart||"")===weekStartUtc?Number(state.weeklyPoints||0):(String(state.weeklyWindowUtcStart||"")?0:Number(state.weeklyPoints||0));
+ return {state:{...state,points:Number(state.points||0)+total,weeklyPoints:weeklyBase+total,weeklyWindowUtcStart:weekStartUtc,unlockedAchievements:[...unlocked]},added};
+}
+async function dragonMutateState(env,id,eventId,mutator) {
+ const event=String(eventId||"");
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(event))return {ok:false,error:"invalid_event_id"};
+ const todayUtc=new Date().toISOString().slice(0,10),weekStartUtc=utcWeekStartKey();
+ for(let attempt=0;attempt<8;attempt++){
+  const rows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+  if(!rows.length){
+   const initial=dragonDefaultState(todayUtc,weekStartUtc);
+   await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) VALUES($1,$2::jsonb,now()) ON CONFLICT(game_user_id) DO NOTHING",[id,JSON.stringify(initial)]);
+   continue;
+  }
+  let state=rows[0].state||dragonDefaultState(todayUtc,weekStartUtc);
+  const recent=Array.isArray(state.recentSyncEvents)?state.recentSyncEvents:[];
+  if(recent.includes(event))return {ok:true,duplicate:true,state};
+  if(String(state.weeklyWindowUtcStart||"")!==weekStartUtc)state={...state,weeklyPoints:String(state.weeklyWindowUtcStart||"")?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
+  state=advanceDragonStreak(state,todayUtc);
+  const spinRepair=reconcileDragonDailySpinClaims(state,todayUtc);
+  state=spinRepair.state;
+  const result=await mutator(state,{todayUtc,weekStartUtc});
+  if(!result||result.ok===false)return {...result,state:result?.state||state};
+  let next=result.state||state;
+  const achievements=dragonAwardAchievements(next,weekStartUtc);
+  next=achievements.state;
+  next={...next,recentSyncEvents:[...recent.filter(x=>x!==event),event].slice(-128)};
+  const saved=await sql(env).query("UPDATE dragon.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING state,updated_at::text AS updated_at",[id,JSON.stringify(next),rows[0].updated_at]);
+  if(saved.length){
+   await awardDragonMilestones(env,id);
+   return {ok:true,duplicate:false,state:saved[0].state,updatedAt:saved[0].updated_at,result:result.meta||{},newAchievements:achievements.added,spinRepair:spinRepair.spinsAdded||0};
+  }
+  await new Promise(resolve=>setTimeout(resolve,Math.min(300,25*(2**attempt))));
+ }
+ return {ok:false,error:"state_conflict"};
+}
 function settleDragonSlots(state,day,index,chest) {
  const rewards=[75,15,0,-10,35,0,25,chest,-5,45,0,20];
  const extra=Math.max(0,Math.floor(Number(state.wheelExtraSpins)||0));

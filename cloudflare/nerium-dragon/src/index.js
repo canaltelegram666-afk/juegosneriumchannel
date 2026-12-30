@@ -396,7 +396,8 @@ function reconcileDragonDailySpinClaims(state,todayUtc) {
   const ageDays=Math.round((Date.parse(todayUtc+"T00:00:00.000Z")-Date.parse(streakClaimDate+"T00:00:00.000Z"))/86400000);
   if(ageDays>=0&&ageDays<=1){
    const currentDay=Math.max(1,Math.min(7,Math.floor(Number(state.streakCycleDay)||1)));
-   const rewardDay=ageDays===1?(currentDay===1?7:currentDay-1):currentDay;
+   const alreadyAdvancedToday=String(state.lastActiveDate||"")===todayUtc;
+   const rewardDay=ageDays===1&&alreadyAdvancedToday?(currentDay===1?7:currentDay-1):currentDay;
    spinsAdded+=([0,0,1,0,0,1,1][rewardDay-1]||0);
    next={...next,streakRewardAppliedDate:streakClaimDate};
    changed=true;

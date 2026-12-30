@@ -925,7 +925,7 @@ async function game(request,env,ctx){
    }
    await awardDragonMilestones(env,id);
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
-   return json({ok:true,user,account:publicAccount(account),state,updatedAt});
+   return json({ok:true,user,account:publicAccount(account),state,updatedAt,newAchievements:achievementSync.added||[]});
   }
   if(b.action==="save_state"){
    const input=b.state;

@@ -624,7 +624,8 @@ async function game(request,env,ctx){
     const status=settlement?.error==="rival_not_found"?404:400;
     return json(settlement||{ok:false,error:"duel_record_failed"},status);
    }
-   return json(settlement);
+   const synced=await dragonMutateState(env,id,crypto.randomUUID(),state=>({state}));
+   return json({...settlement,...(synced.ok?{state:synced.state,newAchievements:synced.newAchievements||[]}:{})});
   }
   if(b.action==="shareAchievements"){
    if(!env.DRAGON_ACHIEVEMENT_SECRET)return json({ok:false,error:"share_service_not_configured"},503);

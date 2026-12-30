@@ -60,7 +60,7 @@ function render(data,message=''){
    const btn=el('button','nerium-gift-primary','Reclamar recompensa');
    btn.addEventListener('click',async()=>{
     btn.disabled=true;btn.textContent='Reclamando…';
-    try{await call('claimInboxReward',{itemKey:item.item_key});const fresh=await call('inbox');render(fresh,'Recompensa añadida a tu cuenta. Pulsa «Actualizar juego» para sincronizar las tiradas disponibles.');}
+    try{await call('claimInboxReward',{itemKey:item.item_key});window.dispatchEvent(new Event('nerium:state-refresh'));const fresh=await call('inbox');render(fresh,'Recompensa añadida. Tu progreso y tus tiradas se sincronizarán automáticamente.');}
     catch(e){btn.disabled=false;btn.textContent='Reclamar recompensa';alert(e instanceof Error?e.message:'No se pudo reclamar.');}
    });
    article.append(btn);

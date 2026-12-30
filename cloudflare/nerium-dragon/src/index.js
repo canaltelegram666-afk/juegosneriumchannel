@@ -370,6 +370,11 @@ function advanceDragonStreak(state,todayUtc) {
  }
  return {...state,streak:nextStreak,streakCycleDay:nextCycle,lastActiveDate:todayUtc};
 }
+function dragonDailyMissionsForDay(state,todayUtc) {
+ const current=state?.dailyMissions&&typeof state.dailyMissions==="object"&&!Array.isArray(state.dailyMissions)?state.dailyMissions:{};
+ if(String(current.date||"")===todayUtc)return state;
+ return {...state,dailyMissions:{date:todayUtc,minigamesWonToday:0,duelsWonToday:0,duelsPlayedToday:0,actionsDoneToday:0,maxComboToday:0,claimedIds:[],rewardedIds:[]}};
+}
 function reconcileDragonDailySpinClaims(state,todayUtc) {
  if(!state||typeof state!=="object")return {state,changed:false,spinsAdded:0};
  let next=state,changed=false,spinsAdded=0;
@@ -454,6 +459,7 @@ async function dragonMutateState(env,id,eventId,mutator) {
   if(previousEvent)return {ok:true,duplicate:true,state,result:typeof previousEvent==="object"?previousEvent.result||{}:{}};
   if(String(state.weeklyWindowUtcStart||"")!==weekStartUtc)state={...state,weeklyPoints:String(state.weeklyWindowUtcStart||"")?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
   state=advanceDragonStreak(state,todayUtc);
+  state=dragonDailyMissionsForDay(state,todayUtc);
   const spinRepair=reconcileDragonDailySpinClaims(state,todayUtc);
   state=spinRepair.state;
   const result=await mutator(state,{todayUtc,weekStartUtc});
@@ -757,7 +763,7 @@ async function game(request,env,ctx){
     const rows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
     if(!rows.length)return json({ok:false,error:"game_state_missing"},404);
     const current=rows[0].state||{};
-    let state=advanceDragonStreak(current,todayUtc);
+    let state=dragonDailyMissionsForDay(advanceDragonStreak(current,todayUtc),todayUtc);
     const reconciled=reconcileDragonDailySpinClaims(state,todayUtc);
     state=reconciled.state;
     const alreadyClaimed=String(state.streakRewardClaimedDate||"")===todayUtc;
@@ -789,7 +795,7 @@ async function game(request,env,ctx){
     const rows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
     if(!rows.length)return json({ok:false,error:"game_state_missing"},404);
     const current=rows[0].state||{};
-    let state=advanceDragonStreak(current,todayUtc);
+    let state=dragonDailyMissionsForDay(advanceDragonStreak(current,todayUtc),todayUtc);
     const reconciled=reconcileDragonDailySpinClaims(state,todayUtc);
     state=reconciled.state;
     if(state!==current){
@@ -831,6 +837,8 @@ async function game(request,env,ctx){
    }
    const advancedState=advanceDragonStreak(state,todayUtc);
    if(advancedState!==state){state=advancedState;stateChanged=true;}
+   const dailyState=dragonDailyMissionsForDay(state,todayUtc);
+   if(dailyState!==state){state=dailyState;stateChanged=true;}
    const spinReconciliation=reconcileDragonDailySpinClaims(state,todayUtc);
    if(spinReconciliation.changed){state=spinReconciliation.state;stateChanged=true;}
    const achievementSync=dragonAwardAchievements(state,weekStartUtc);

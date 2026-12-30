@@ -805,37 +805,34 @@ async function game(request,env,ctx){
   if(b.action==="profile"||b.action==="load_state"){
    const accountRowsResult=await accountRows(env,"dragon",id),account=accountRowsResult[0];
    if(!account)return json({ok:false,error:"account_not_found"},401);
+   const todayUtc=new Date().toISOString().slice(0,10),weekStartUtc=utcWeekStartKey();
+   const initial=dragonDefaultState(todayUtc,weekStartUtc);
+   await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) VALUES($1,$2::jsonb,now()) ON CONFLICT(game_user_id) DO NOTHING",[id,JSON.stringify(initial)]);
    await awardDragonForms(env,id);
    const saved=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
-   let state=saved[0]?.state||null;
-   if(state){
-    let stateChanged=false;
-    const weekStartUtc=utcWeekStartKey();
-    const storedWeek=String(state.weeklyWindowUtcStart||"");
-    if(storedWeek!==weekStartUtc){
-     state={...state,weeklyPoints:storedWeek?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
-     stateChanged=true;
-    }
-    const todayUtc=new Date().toISOString().slice(0,10);
-    const advancedState=advanceDragonStreak(state,todayUtc);
-    if(advancedState!==state){
-     state=advancedState;
-     stateChanged=true;
-    }
-    const spinReconciliation=reconcileDragonDailySpinClaims(state,todayUtc);
-    if(spinReconciliation.changed){
-     state=spinReconciliation.state;
-     stateChanged=true;
-    }
-    if(stateChanged){
-     const persisted=await sql(env).query("UPDATE dragon.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND coalesce(state->>'duelsPlayed','0')=coalesce($2::jsonb->>'duelsPlayed','0') AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc') AND updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING state",[id,JSON.stringify(state),saved[0]?.updated_at??null]);
-     if(persisted.length)state=persisted[0].state;
-     else{const refreshed=await sql(env).query("SELECT state FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);if(refreshed.length)state=refreshed[0].state;}
-    }
-    await awardDragonMilestones(env,id);
+   let state=saved[0]?.state||initial,updatedAt=saved[0]?.updated_at||null,stateChanged=!saved.length;
+   const storedWeek=String(state.weeklyWindowUtcStart||"");
+   if(storedWeek!==weekStartUtc){
+    state={...state,weeklyPoints:storedWeek?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
+    stateChanged=true;
    }
+   const advancedState=advanceDragonStreak(state,todayUtc);
+   if(advancedState!==state){state=advancedState;stateChanged=true;}
+   const spinReconciliation=reconcileDragonDailySpinClaims(state,todayUtc);
+   if(spinReconciliation.changed){state=spinReconciliation.state;stateChanged=true;}
+   const achievementSync=dragonAwardAchievements(state,weekStartUtc);
+   if(achievementSync.added.length){state=achievementSync.state;stateChanged=true;}
+   if(stateChanged){
+    const persisted=await sql(env).query("UPDATE dragon.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING state,updated_at::text AS updated_at",[id,JSON.stringify(state),updatedAt]);
+    if(persisted.length){state=persisted[0].state;updatedAt=persisted[0].updated_at;}
+    else{
+     const refreshed=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+     if(refreshed.length){state=refreshed[0].state;updatedAt=refreshed[0].updated_at;}
+    }
+   }
+   await awardDragonMilestones(env,id);
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
-   return json({ok:true,user,account:publicAccount(account),state,updatedAt:saved[0]?.updated_at||null});
+   return json({ok:true,user,account:publicAccount(account),state,updatedAt});
   }
   if(b.action==="save_state"){
    const input=b.state;

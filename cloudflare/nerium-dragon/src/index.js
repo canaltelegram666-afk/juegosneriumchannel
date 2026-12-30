@@ -424,7 +424,7 @@ async function dragonLeaderboard(env,offset) {
 }
 function dragonDefaultState(todayUtc=new Date().toISOString().slice(0,10),weekStartUtc=utcWeekStartKey()) {
  const progress=()=>({dailyLevel:1,dailyWindowUtcDay:todayUtc,dailyCompletedUtcDay:null,fastestMs:null});
- return {points:0,weeklyPoints:0,weeklyWindowUtcStart:weekStartUtc,groupBonusTotal:0,streak:1,streakCycleDay:1,lastActiveDate:todayUtc,streakRewardClaimedDate:null,streakRewardAppliedDate:null,feeds:0,combo:0,bestCombo:0,fury:30,duelsWon:0,duelsPlayed:0,duelBalance:0,selectedAura:"crimson",selectedFrame:"iron",selectedTitle:"Aprendiz del Nido",unlockedAchievements:[],unlockedRankFrames:[],dailyActions:{checkin:null,gift:null,feed:null,train:null,pet:null},lastWheelDate:null,wheelExtraSpins:0,wheelNextMultiplier:1,slotVersion:0,bonusDuelDate:null,bonusDuels:0,dailyMissions:{date:todayUtc,minigamesWonToday:0,duelsWonToday:0,duelsPlayedToday:0,actionsDoneToday:0,maxComboToday:0,claimedIds:[],rewardedIds:[]},minigames:{quiz:progress(),food:progress(),memory:progress(),reflex:progress()},recentSyncEvents:[],dragonTapRemainder:0,milestoneStats:{},milestoneCycleStartUtc:dragonMilestoneCycleStartUtc()};
+ return {points:120,weeklyPoints:120,weeklyWindowUtcStart:weekStartUtc,seasonStartUtc:weekStartUtc,groupBonusTotal:0,streak:1,streakCycleDay:1,lastActiveDate:todayUtc,streakRewardClaimedDate:null,streakRewardAppliedDate:null,feeds:0,combo:0,bestCombo:0,fury:30,duelsWon:0,duelsPlayed:0,duelBalance:0,selectedAura:"crimson",selectedFrame:"iron",selectedTitle:"Aprendiz del Nido",unlockedAchievements:[],unlockedRankFrames:[],dailyActions:{checkin:null,gift:null,feed:null,train:null,pet:null},lastWheelDate:null,wheelExtraSpins:0,wheelNextMultiplier:1,slotVersion:0,bonusDuelDate:null,bonusDuels:0,dailyMissions:{date:todayUtc,minigamesWonToday:0,duelsWonToday:0,duelsPlayedToday:0,actionsDoneToday:0,maxComboToday:0,claimedIds:[],rewardedIds:[]},minigames:{quiz:progress(),food:progress(),memory:progress(),reflex:progress()},recentSyncEvents:[],dragonTapRemainder:0,milestoneStats:{},milestoneCycleStartUtc:dragonMilestoneCycleStartUtc()};
 }
 function dragonAwardAchievements(state,weekStartUtc=utcWeekStartKey()) {
  const checks=[["first_spark",Number(state.points||0)>=600,40],["combo_5",Number(state.bestCombo||0)>=5,70],["duel_victor",Number(state.duelsWon||0)>=1,90],["silver_ascension",Number(state.points||0)>=5000,80],["gold_ascension",Number(state.points||0)>=13000,130],["streak_master",Number(state.duelsWon||0)>=5,160]];
@@ -449,7 +449,8 @@ async function dragonMutateState(env,id,eventId,mutator) {
   }
   let state=rows[0].state||dragonDefaultState(todayUtc,weekStartUtc);
   const recent=Array.isArray(state.recentSyncEvents)?state.recentSyncEvents:[];
-  if(recent.includes(event))return {ok:true,duplicate:true,state};
+  const previousEvent=recent.find(item=>(typeof item==="string"?item:item?.id)===event);
+  if(previousEvent)return {ok:true,duplicate:true,state,result:typeof previousEvent==="object"?previousEvent.result||{}:{}};
   if(String(state.weeklyWindowUtcStart||"")!==weekStartUtc)state={...state,weeklyPoints:String(state.weeklyWindowUtcStart||"")?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
   state=advanceDragonStreak(state,todayUtc);
   const spinRepair=reconcileDragonDailySpinClaims(state,todayUtc);
@@ -459,7 +460,7 @@ async function dragonMutateState(env,id,eventId,mutator) {
   let next=result.state||state;
   const achievements=dragonAwardAchievements(next,weekStartUtc);
   next=achievements.state;
-  next={...next,recentSyncEvents:[...recent.filter(x=>x!==event),event].slice(-128)};
+  next={...next,recentSyncEvents:[...recent.filter(item=>(typeof item==="string"?item:item?.id)!==event),{id:event,result:result.meta||{}}].slice(-128)};
   const saved=await sql(env).query("UPDATE dragon.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING state,updated_at::text AS updated_at",[id,JSON.stringify(next),rows[0].updated_at]);
   if(saved.length){
    await awardDragonMilestones(env,id);

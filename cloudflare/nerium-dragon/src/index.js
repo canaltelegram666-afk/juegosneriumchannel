@@ -370,6 +370,35 @@ function advanceDragonStreak(state,todayUtc) {
  }
  return {...state,streak:nextStreak,streakCycleDay:nextCycle,lastActiveDate:todayUtc};
 }
+function reconcileDragonDailySpinClaims(state,todayUtc) {
+ if(!state||typeof state!=="object")return {state,changed:false,spinsAdded:0};
+ let next=state,changed=false,spinsAdded=0;
+ if(String(state.streakRewardClaimedDate||"")===todayUtc&&String(state.streakRewardAppliedDate||"")!==todayUtc){
+  const day=Math.max(1,Math.min(7,Math.floor(Number(state.streakCycleDay)||1)));
+  spinsAdded+=([0,0,1,0,0,1,1][day-1]||0);
+  next={...next,streakRewardAppliedDate:todayUtc};
+  changed=true;
+ }
+ const missions=state.dailyMissions&&typeof state.dailyMissions==="object"&&!Array.isArray(state.dailyMissions)?state.dailyMissions:{};
+ if(String(missions.date||"")===todayUtc){
+  const claimed=new Set(Array.isArray(missions.claimedIds)?missions.claimedIds:[]);
+  const rewarded=new Set(Array.isArray(missions.rewardedIds)?missions.rewardedIds:[]);
+  const checks=[["daily_3_wins","minigamesWonToday",3,1],["daily_combo_3","maxComboToday",3,1],["daily_duel_1","duelsWonToday",1,1],["daily_care_3","actionsDoneToday",3,0]];
+  for(const [missionId,metric,target,spins] of checks){
+   if(claimed.has(missionId)&&!rewarded.has(missionId)&&Number(missions[metric]||0)>=target){
+    rewarded.add(missionId);
+    spinsAdded+=spins;
+    changed=true;
+   }
+  }
+  if(changed)next={...next,dailyMissions:{...missions,rewardedIds:[...rewarded]}};
+ }
+ if(spinsAdded>0)next={...next,wheelExtraSpins:Math.max(0,Math.floor(Number(next.wheelExtraSpins)||0))+spinsAdded};
+ return {state:next,changed,spinsAdded};
+}
+async function persistDragonGameState(env,id,state,updatedAt) {
+ return sql(env).query("UPDATE dragon.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING state",[id,JSON.stringify(state),updatedAt]);
+}
 async function resetDragonSeason(env,weekStartUtc) {
  return sql(env).query(`WITH gate AS MATERIALIZED (SELECT 1 WHERE $1::text::date=date_trunc('week',now() AT TIME ZONE 'UTC')::date AND NOT EXISTS (SELECT 1 FROM dragon.dragon_game_states WHERE state->>'seasonStartUtc'=$1::text)),
 cleared AS (DELETE FROM dragon.dragon_duel_history WHERE week_start_utc <= $1::text::date AND EXISTS(SELECT FROM gate) RETURNING 1),
@@ -515,7 +544,7 @@ async function game(request,env,ctx){
    if(!row||Number(row.state.slotVersion||0)!==b.version||b.day!==day)return json({ok:false,error:"refresh_slots"},409);
    const index=Math.floor(Math.random()*12),chest=30+Math.floor(Math.random()*61);
    const patch=settleDragonSlots(row.state,day,index,chest);
-   if(!patch)return json({ok:false,error:"no_spins"},409);
+   if(!patch)return json({ok:false,error:"no_spins",state:row.state},409);
    const updated=await sql(env).query("UPDATE dragon.dragon_game_states SET state=state||$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND state=$3::jsonb RETURNING game_user_id",[id,JSON.stringify(patch),JSON.stringify(row.state)]);
    if(!updated.length)return json({ok:false,error:"refresh_slots"},409);
    return json({ok:true,index,patch,chest});
@@ -592,6 +621,71 @@ async function game(request,env,ctx){
    }
    return json({ok:true,messageId:result.message_id||null});
   }
+  if(b.action==="claimStreakReward"){
+   const todayUtc=new Date().toISOString().slice(0,10),weekStartUtc=utcWeekStartKey();
+   const rewards=[{xp:25,spins:0,fury:15},{xp:35,spins:0,fury:25},{xp:20,spins:1,fury:20},{xp:50,spins:0,fury:35},{xp:40,spins:0,fury:100},{xp:60,spins:1,fury:40},{xp:140,spins:1,fury:100}];
+   for(let attempt=0;attempt<6;attempt++){
+    const rows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+    if(!rows.length)return json({ok:false,error:"game_state_missing"},404);
+    const current=rows[0].state||{};
+    let state=advanceDragonStreak(current,todayUtc);
+    const reconciled=reconcileDragonDailySpinClaims(state,todayUtc);
+    state=reconciled.state;
+    const alreadyClaimed=String(state.streakRewardClaimedDate||"")===todayUtc;
+    if(alreadyClaimed){
+     if(state!==current){
+      const savedState=await persistDragonGameState(env,id,state,rows[0].updated_at);
+      if(savedState.length){await awardDragonMilestones(env,id);return json({ok:true,claimed:false,alreadyClaimed:true,repairedSpins:reconciled.spinsAdded||0,state:savedState[0].state});}
+      continue;
+     }
+     return json({ok:true,claimed:false,alreadyClaimed:true,state});
+    }
+    const day=Math.max(1,Math.min(7,Math.floor(Number(state.streakCycleDay)||1)));
+    const reward=rewards[day-1]||rewards[0];
+    const storedWeek=String(state.weeklyWindowUtcStart||"");
+    const weeklyBase=storedWeek===weekStartUtc?Number(state.weeklyPoints||0):(storedWeek?0:Number(state.weeklyPoints||0));
+    const nextState={...state,points:Number(state.points||0)+reward.xp,weeklyPoints:weeklyBase+reward.xp,weeklyWindowUtcStart:weekStartUtc,wheelExtraSpins:Math.max(0,Math.floor(Number(state.wheelExtraSpins)||0))+reward.spins,fury:Math.min(100,Number(state.fury||0)+reward.fury),streakRewardClaimedDate:todayUtc,streakRewardAppliedDate:todayUtc};
+    const savedState=await persistDragonGameState(env,id,nextState,rows[0].updated_at);
+    if(savedState.length){await awardDragonMilestones(env,id);return json({ok:true,claimed:true,reward:{day,xp:reward.xp,spins:reward.spins,fury:reward.fury},state:savedState[0].state});}
+   }
+   return json({ok:false,error:"state_conflict"},409);
+  }
+  if(b.action==="claimDailyMission"){
+   const missionId=String(b.missionId||"");
+   const definitions={daily_3_wins:{metric:"minigamesWonToday",target:3,xp:45,spins:1},daily_combo_3:{metric:"maxComboToday",target:3,xp:40,spins:1},daily_duel_1:{metric:"duelsWonToday",target:1,xp:60,spins:1},daily_care_3:{metric:"actionsDoneToday",target:3,xp:35,spins:0}};
+   const definition=definitions[missionId];
+   if(!definition)return json({ok:false,error:"invalid_mission"},400);
+   const todayUtc=new Date().toISOString().slice(0,10),weekStartUtc=utcWeekStartKey();
+   for(let attempt=0;attempt<6;attempt++){
+    const rows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+    if(!rows.length)return json({ok:false,error:"game_state_missing"},404);
+    const current=rows[0].state||{};
+    let state=advanceDragonStreak(current,todayUtc);
+    const reconciled=reconcileDragonDailySpinClaims(state,todayUtc);
+    state=reconciled.state;
+    if(state!==current){
+     const savedState=await persistDragonGameState(env,id,state,rows[0].updated_at);
+     if(!savedState.length)continue;
+     state=savedState[0].state;
+     const syncedMissions=state.dailyMissions||{};
+     if((Array.isArray(syncedMissions.rewardedIds)?syncedMissions.rewardedIds:[]).includes(missionId))return json({ok:true,claimed:false,alreadyClaimed:true,repairedSpins:reconciled.spinsAdded||0,state});
+     continue;
+    }
+    const missions=state.dailyMissions&&typeof state.dailyMissions==="object"&&!Array.isArray(state.dailyMissions)?state.dailyMissions:{};
+    if(String(missions.date||"")!==todayUtc)return json({ok:false,error:"mission_not_ready",state},409);
+    const claimedIds=Array.isArray(missions.claimedIds)?missions.claimedIds:[];
+    const rewardedIds=Array.isArray(missions.rewardedIds)?missions.rewardedIds:[];
+    if(rewardedIds.includes(missionId)||claimedIds.includes(missionId))return json({ok:true,claimed:false,alreadyClaimed:true,state});
+    if(Number(missions[definition.metric]||0)<definition.target)return json({ok:false,error:"mission_not_complete",state},409);
+    const storedWeek=String(state.weeklyWindowUtcStart||"");
+    const weeklyBase=storedWeek===weekStartUtc?Number(state.weeklyPoints||0):(storedWeek?0:Number(state.weeklyPoints||0));
+    const nextMissions={...missions,claimedIds:[...new Set([...claimedIds,missionId])],rewardedIds:[...new Set([...rewardedIds,missionId])]};
+    const nextState={...state,points:Number(state.points||0)+definition.xp,weeklyPoints:weeklyBase+definition.xp,weeklyWindowUtcStart:weekStartUtc,wheelExtraSpins:Math.max(0,Math.floor(Number(state.wheelExtraSpins)||0))+definition.spins,dailyMissions:nextMissions};
+    const savedState=await persistDragonGameState(env,id,nextState,rows[0].updated_at);
+    if(savedState.length){await awardDragonMilestones(env,id);return json({ok:true,claimed:true,reward:{missionId,xp:definition.xp,spins:definition.spins},state:savedState[0].state});}
+   }
+   return json({ok:false,error:"state_conflict"},409);
+  }
   if(b.action==="profile"||b.action==="load_state"){
    const accountRowsResult=await accountRows(env,"dragon",id),account=accountRowsResult[0];
    if(!account)return json({ok:false,error:"account_not_found"},401);
@@ -612,7 +706,16 @@ async function game(request,env,ctx){
      state=advancedState;
      stateChanged=true;
     }
-    if(stateChanged)await sql(env).query("UPDATE dragon.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND coalesce(state->>'duelsPlayed','0')=coalesce($2::jsonb->>'duelsPlayed','0') AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc') AND updated_at IS NOT DISTINCT FROM $3::timestamptz",[id,JSON.stringify(state),saved[0]?.updated_at??null]);
+    const spinReconciliation=reconcileDragonDailySpinClaims(state,todayUtc);
+    if(spinReconciliation.changed){
+     state=spinReconciliation.state;
+     stateChanged=true;
+    }
+    if(stateChanged){
+     const persisted=await sql(env).query("UPDATE dragon.dragon_game_states SET state=($2::jsonb-'duelsPaused')||jsonb_build_object('duelsPaused',COALESCE(state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE game_user_id=$1 AND coalesce(state->>'duelsPlayed','0')=coalesce($2::jsonb->>'duelsPlayed','0') AND (state->>'seasonStartUtc') IS NOT DISTINCT FROM ($2::jsonb->>'seasonStartUtc') AND updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING state",[id,JSON.stringify(state),saved[0]?.updated_at??null]);
+     if(persisted.length)state=persisted[0].state;
+     else{const refreshed=await sql(env).query("SELECT state FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);if(refreshed.length)state=refreshed[0].state;}
+    }
     await awardDragonMilestones(env,id);
    }
    const user={username:account.username,first_name:account.display_name,points:Number(state?.points||0),feeds:Number(state?.feeds||0),streak:Number(state?.streak||1),photo_url:account.avatar_data_url||"",is_account:true};
@@ -647,6 +750,7 @@ async function game(request,env,ctx){
     clean.dailyMissions={
      ...incomingMissions,
      claimedIds:[...new Set([...(Array.isArray(previousMissions.claimedIds)?previousMissions.claimedIds:[]),...(Array.isArray(incomingMissions.claimedIds)?incomingMissions.claimedIds:[])])],
+     rewardedIds:Array.isArray(previousMissions.rewardedIds)?previousMissions.rewardedIds:[],
      minigamesWonToday:Math.max(Number(previousMissions.minigamesWonToday||0),Number(incomingMissions.minigamesWonToday||0)),
      duelsWonToday:Math.max(Number(previousMissions.duelsWonToday||0),Number(incomingMissions.duelsWonToday||0)),
      duelsPlayedToday:Math.max(Number(previousMissions.duelsPlayedToday||0),Number(incomingMissions.duelsPlayedToday||0)),
@@ -682,7 +786,7 @@ async function game(request,env,ctx){
    // Slot version is server-owned; preserve the stored value below instead of rejecting unrelated saves.
    const activeMilestoneCycle=dragonMilestoneCycleStartUtc();
    if(previousState.milestoneCycleStartUtc&&previousState.milestoneCycleStartUtc!==activeMilestoneCycle)await awardDragonMilestones(env,id,previousState.milestoneCycleStartUtc);
-   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","wheelExtraSpins","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels","unlockedDragonForms","equippedDragonForm"])clean[k]=previousState[k];
+   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","wheelExtraSpins","streakRewardClaimedDate","streakRewardAppliedDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels","unlockedDragonForms","equippedDragonForm"])clean[k]=previousState[k];
    const milestoneCycle=dragonMilestoneCycleStartUtc();
    const priorMilestones=String(previousState.milestoneCycleStartUtc||"")===milestoneCycle?(previousState.milestoneStats||{}):{};
    clean.milestoneCycleStartUtc=milestoneCycle;

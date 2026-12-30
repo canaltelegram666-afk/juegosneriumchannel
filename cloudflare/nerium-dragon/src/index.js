@@ -404,7 +404,9 @@ function reconcileDragonDailySpinClaims(state,todayUtc) {
   }
  }
  const missions=state.dailyMissions&&typeof state.dailyMissions==="object"&&!Array.isArray(state.dailyMissions)?state.dailyMissions:{};
- if(isUtcDateKey(String(missions.date||""))&&String(missions.date)<=todayUtc){
+ const missionDate=String(missions.date||"");
+ const missionAge=isUtcDateKey(missionDate)?Math.round((Date.parse(todayUtc+"T00:00:00.000Z")-Date.parse(missionDate+"T00:00:00.000Z"))/86400000):-1;
+ if(missionAge>=0&&missionAge<=1){
   const claimed=new Set(Array.isArray(missions.claimedIds)?missions.claimedIds:[]);
   const rewarded=new Set(Array.isArray(missions.rewardedIds)?missions.rewardedIds:[]);
   const checks=[["daily_3_wins","minigamesWonToday",3,1],["daily_combo_3","maxComboToday",3,1],["daily_duel_1","duelsWonToday",1,1],["daily_care_3","actionsDoneToday",3,0]];
@@ -690,7 +692,13 @@ async function game(request,env,ctx){
     const status=settlement?.error==="rival_not_found"?404:400;
     return json(settlement||{ok:false,error:"duel_record_failed"},status);
    }
-   const synced=await dragonMutateState(env,id,crypto.randomUUID(),state=>({state}));
+   const todayUtc=new Date().toISOString().slice(0,10);
+   const synced=await dragonMutateState(env,id,crypto.randomUUID(),state=>{
+    const current=state.dailyMissions&&state.dailyMissions.date===todayUtc?state.dailyMissions:{date:todayUtc,minigamesWonToday:0,duelsWonToday:0,duelsPlayedToday:0,actionsDoneToday:0,maxComboToday:0,claimedIds:[],rewardedIds:[]};
+    const playedToday=Number.isFinite(Number(settlement.playerDuelsPlayedToday))?Number(settlement.playerDuelsPlayedToday):Number(current.duelsPlayedToday||0)+1;
+    const wonToday=Number.isFinite(Number(settlement.playerDuelsWonToday))?Number(settlement.playerDuelsWonToday):Number(current.duelsWonToday||0)+(b.playerWon?1:0);
+    return {state:{...state,dailyMissions:{...current,duelsPlayedToday:Math.max(Number(current.duelsPlayedToday||0),playedToday),duelsWonToday:Math.max(Number(current.duelsWonToday||0),wonToday)}}};
+   });
    return json({...settlement,...(synced.ok?{state:synced.state,newAchievements:synced.newAchievements||[]}:{})});
   }
   if(b.action==="shareAchievements"){

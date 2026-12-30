@@ -515,7 +515,10 @@ async function game(request,env,ctx){
    if(!/^[A-Za-z0-9._:-]{1,100}$/.test(itemKey))return json({ok:false,error:"invalid_inbox_item"},400);
    const rows=await sql(env).query("SELECT kind,reward_xp,claimed_at,metadata FROM dragon.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
    const item=rows[0];if(!item)return json({ok:false,error:"inbox_item_not_found"},404);
-   if(item.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
+   if(item.claimed_at){
+    const current=await sql(env).query("SELECT state FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+    return json({ok:true,claimed:false,alreadyClaimed:true,state:current[0]?.state||null});
+   }
    let metadata=item.metadata||{};if(typeof metadata==="string"){try{metadata=JSON.parse(metadata)}catch{metadata={}}}
    const frame=metadata.source==="ranking"?String(metadata.frame||""):"";
    if(item.kind==="reward"&&["gold","silver","bronze"].includes(frame)&&Number(item.reward_xp||0)<=0){
@@ -547,7 +550,11 @@ async function game(request,env,ctx){
    await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) SELECT $1,'{}'::jsonb,now() FROM dragon.dragon_accounts WHERE game_user_id=$1 ON CONFLICT(game_user_id) DO NOTHING",[id]);
    const weekStartUtc=utcWeekStartKey();
    const claimed=await sql(env).query("WITH claimed AS (UPDATE dragon.dragon_inbox_items SET claimed_at=now(),read_at=COALESCE(read_at,now()) WHERE game_user_id=$1 AND item_key=$2 AND kind='reward' AND claimed_at IS NULL AND (reward_xp>0 OR jsonb_typeof(metadata->'rewards')='array') RETURNING reward_xp,metadata), totals AS (SELECT COALESCE((SELECT SUM(reward_xp) FROM claimed),0)+COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type' IN ('points','xp')),0) AS points,COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type'='wheel_spins'),0) AS spins,COALESCE((SELECT SUM((r->>'amount')::bigint) FROM claimed c CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.metadata->'rewards')='array' THEN c.metadata->'rewards' ELSE '[]'::jsonb END) r WHERE r->>'type'='extra_duels'),0) AS duels), updated AS (UPDATE dragon.dragon_game_states s SET state=COALESCE(s.state,'{}'::jsonb)||jsonb_build_object('points',COALESCE((s.state->>'points')::bigint,0)+t.points,'weeklyPoints',(CASE WHEN COALESCE(s.state->>'weeklyWindowUtcStart','')=$3::text THEN COALESCE((s.state->>'weeklyPoints')::bigint,0) ELSE 0 END)+t.points,'weeklyWindowUtcStart',$3::text,'wheelExtraSpins',COALESCE((s.state->>'wheelExtraSpins')::bigint,0)+t.spins,'bonusDuels',COALESCE((s.state->>'bonusDuels')::bigint,0)+t.duels),updated_at=now() FROM totals t WHERE s.game_user_id=$1 AND EXISTS(SELECT 1 FROM claimed) RETURNING (s.state->>'points')::bigint AS points,(s.state->>'weeklyPoints')::bigint AS weekly_points,(s.state->>'wheelExtraSpins')::bigint AS wheel_extra_spins,(s.state->>'bonusDuels')::bigint AS bonus_duels) SELECT t.points AS points_added,t.spins AS spins_added,t.duels AS duels_added,u.points,u.weekly_points,u.wheel_extra_spins,u.bonus_duels FROM totals t JOIN updated u ON true",[id,itemKey,weekStartUtc]);
-   if(claimed.length)return json({ok:true,claimed:true,pointsAdded:Number(claimed[0].points_added)||0,spinsAdded:Number(claimed[0].spins_added)||0,duelsAdded:Number(claimed[0].duels_added)||0,points:Number(claimed[0].points)||0,weeklyPoints:Number(claimed[0].weekly_points)||0,wheelExtraSpins:Number(claimed[0].wheel_extra_spins)||0,bonusDuels:Number(claimed[0].bonus_duels)||0});
+   if(claimed.length){
+    const synced=await dragonMutateState(env,id,crypto.randomUUID(),state=>({state}));
+    const current=synced.ok?synced.state:(await sql(env).query("SELECT state FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]))[0]?.state||null;
+    return json({ok:true,claimed:true,pointsAdded:Number(claimed[0].points_added)||0,spinsAdded:Number(claimed[0].spins_added)||0,duelsAdded:Number(claimed[0].duels_added)||0,points:Number(claimed[0].points)||0,weeklyPoints:Number(claimed[0].weekly_points)||0,wheelExtraSpins:Number(claimed[0].wheel_extra_spins)||0,bonusDuels:Number(claimed[0].bonus_duels)||0,state:current,newAchievements:synced.newAchievements||[]});
+   }
    const check=await sql(env).query("SELECT claimed_at FROM dragon.dragon_inbox_items WHERE game_user_id=$1 AND item_key=$2 LIMIT 1",[id,itemKey]);
    if(check[0]?.claimed_at)return json({ok:true,claimed:false,alreadyClaimed:true});
    return json({ok:false,error:"reward_not_claimable"},409);

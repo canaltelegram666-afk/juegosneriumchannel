@@ -397,7 +397,8 @@ function reconcileDragonDailySpinClaims(state,todayUtc) {
  return {state:next,changed,spinsAdded};
 }
 async function persistDragonGameState(env,id,state,updatedAt) {
- return sql(env).query("UPDATE dragon.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING state",[id,JSON.stringify(state),updatedAt]);
+ const awarded=typeof dragonAwardAchievements==="function"?dragonAwardAchievements(state):{state};
+ return sql(env).query("UPDATE dragon.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING state",[id,JSON.stringify(awarded.state),updatedAt]);
 }
 async function resetDragonSeason(env,weekStartUtc) {
  return sql(env).query(`WITH gate AS MATERIALIZED (SELECT 1 WHERE $1::text::date=date_trunc('week',now() AT TIME ZONE 'UTC')::date AND NOT EXISTS (SELECT 1 FROM dragon.dragon_game_states WHERE state->>'seasonStartUtc'=$1::text)),

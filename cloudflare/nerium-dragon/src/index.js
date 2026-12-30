@@ -668,6 +668,75 @@ async function game(request,env,ctx){
    }
    return json({ok:true,messageId:result.message_id||null});
   }
+  if(b.action==="claimDailyAction"){
+   const actionName=String(b.dailyAction||"");
+   const definitions={checkin:{xp:25},gift:{xp:30},feed:{xp:20},train:{xp:25},pet:{xp:15}};
+   const definition=definitions[actionName];
+   if(!definition)return json({ok:false,error:"invalid_daily_action"},400);
+   const result=await dragonMutateState(env,id,b.eventId,(state,{todayUtc,weekStartUtc})=>{
+    const actions=state.dailyActions&&typeof state.dailyActions==="object"?state.dailyActions:{};
+    if(String(actions[actionName]||"")===todayUtc)return {ok:false,error:"already_claimed",state};
+    const weeklyBase=String(state.weeklyWindowUtcStart||"")===weekStartUtc?Number(state.weeklyPoints||0):0;
+    const points=Number(state.points||0);
+    const league=points>=76000?2:points>=46000?1.65:points>=26000?1.45:points>=13000?1.3:points>=5000?1.15:1;
+    const xp=Math.round(definition.xp*league);
+    const missions=state.dailyMissions&&state.dailyMissions.date===todayUtc?state.dailyMissions:{date:todayUtc,minigamesWonToday:0,duelsWonToday:0,duelsPlayedToday:0,actionsDoneToday:0,maxComboToday:0,claimedIds:[],rewardedIds:[]};
+    const next={...state,points:points+xp,weeklyPoints:weeklyBase+xp,weeklyWindowUtcStart:weekStartUtc,fury:Math.min(100,Number(state.fury||0)+15),feeds:actionName==="feed"?Number(state.feeds||0)+1:Number(state.feeds||0),dailyActions:{...actions,[actionName]:todayUtc},dailyMissions:{...missions,actionsDoneToday:Number(missions.actionsDoneToday||0)+1}};
+    return {state:next,meta:{dailyAction:actionName,xp,leagueMultiplier:league,furyAdded:Math.min(15,100-Number(state.fury||0))}};
+   });
+   if(!result.ok)return json({ok:false,error:result.error,state:result.state},result.error==="invalid_event_id"?400:409);
+   return json({ok:true,claimed:!result.duplicate,alreadyClaimed:!!result.duplicate,state:result.state,updatedAt:result.updatedAt,reward:result.result,newAchievements:result.newAchievements||[]});
+  }
+  if(b.action==="recordDragonTaps"){
+   const taps=Number(b.taps);
+   if(!Number.isInteger(taps)||taps<1||taps>40)return json({ok:false,error:"invalid_tap_batch"},400);
+   const result=await dragonMutateState(env,id,b.eventId,(state,{weekStartUtc})=>{
+    const previous=Math.max(0,Math.min(7,Math.floor(Number(state.dragonTapRemainder)||0)));
+    const total=previous+taps,earned=Math.floor(total/8)*2;
+    const weeklyBase=String(state.weeklyWindowUtcStart||"")===weekStartUtc?Number(state.weeklyPoints||0):0;
+    const next={...state,dragonTapRemainder:total%8,fury:Math.min(100,Number(state.fury||0)+taps*6),points:Number(state.points||0)+earned,weeklyPoints:weeklyBase+earned,weeklyWindowUtcStart:weekStartUtc};
+    return {state:next,meta:{taps,earnedXp:earned,furyAdded:Math.min(taps*6,100-Number(state.fury||0)),tapRemainder:total%8}};
+   });
+   if(!result.ok)return json({ok:false,error:result.error},result.error==="invalid_event_id"?400:409);
+   return json({ok:true,duplicate:!!result.duplicate,state:result.state,updatedAt:result.updatedAt,result:result.result,newAchievements:result.newAchievements||[]});
+  }
+  if(b.action==="recordMinigameResult"){
+   const minigame=String(b.minigame||""),mode=String(b.mode||"daily"),bonusXp=Number(b.bonusXp),elapsedMs=Number(b.elapsedMs);
+   const baseXp={quiz:22,food:24,memory:26,reflex:24};
+   if(!Object.prototype.hasOwnProperty.call(baseXp,minigame)||!["daily","arcade"].includes(mode)||!Number.isInteger(bonusXp)||bonusXp<0||bonusXp>40||!Number.isInteger(elapsedMs)||elapsedMs<250||elapsedMs>600000)return json({ok:false,error:"invalid_minigame_result"},400);
+   const result=await dragonMutateState(env,id,b.eventId,(state,{todayUtc,weekStartUtc})=>{
+    const stored=state.minigames&&typeof state.minigames==="object"?state.minigames:{};
+    const old=stored[minigame]&&typeof stored[minigame]==="object"?stored[minigame]:{dailyLevel:1,dailyWindowUtcDay:todayUtc,fastestMs:null,dailyCompletedUtcDay:null};
+    const progress=String(old.dailyWindowUtcDay||"")===todayUtc?old:{...old,dailyLevel:1,dailyWindowUtcDay:todayUtc,fastestMs:null,dailyCompletedUtcDay:null};
+    const level=Math.max(1,Math.min(7,Math.floor(Number(progress.dailyLevel)||1)));
+    if(mode==="daily"&&(Number(progress.dailyLevel)>=8||progress.dailyCompletedUtcDay===todayUtc))return {ok:false,error:"daily_campaign_complete",state};
+    const combo=Math.max(0,Math.floor(Number(state.combo)||0));
+    const comboMultiplier=1+Math.min(combo,6)*0.25;
+    const points=Number(state.points||0);
+    const league=points>=76000?2:points>=46000?1.65:points>=26000?1.45:points>=13000?1.3:points>=5000?1.15:1;
+    const weekday=new Date(todayUtc+"T00:00:00.000Z").getUTCDay();
+    const dayBonus=({0:{quiz:1.35},1:{memory:1.15},2:{reflex:1.2},3:{memory:1.15},4:{quiz:1.2},5:{reflex:1.25},6:{memory:1.4}})[weekday]||{};
+    const eventMultiplier=dayBonus[minigame]||1;
+    const baseAward=Math.round((baseXp[minigame]+bonusXp)*comboMultiplier*league*eventMultiplier);
+    const critical=Number(state.fury||0)>=100;
+    const xp=critical?baseAward*2:baseAward;
+    const nextLevel=mode==="daily"?Math.min(8,level+1):level;
+    const fastest=Number(progress.fastestMs);
+    const nextProgress={...progress,dailyLevel:nextLevel,dailyCompletedUtcDay:mode==="daily"&&level>=7?todayUtc:(progress.dailyCompletedUtcDay||null),dailyWindowUtcDay:todayUtc,fastestMs:Number.isFinite(fastest)&&fastest>0?Math.min(fastest,elapsedMs):elapsedMs};
+    const missions=state.dailyMissions&&state.dailyMissions.date===todayUtc?state.dailyMissions:{date:todayUtc,minigamesWonToday:0,duelsWonToday:0,duelsPlayedToday:0,actionsDoneToday:0,maxComboToday:0,claimedIds:[],rewardedIds:[]};
+    const nextCombo=combo+1;
+    const weeklyBase=String(state.weeklyWindowUtcStart||"")===weekStartUtc?Number(state.weeklyPoints||0):0;
+    const next={...state,points:points+xp,weeklyPoints:weeklyBase+xp,weeklyWindowUtcStart:weekStartUtc,fury:critical?0:Math.min(100,Number(state.fury||0)+(bonusXp>0?28:18)),feeds:minigame==="food"?Number(state.feeds||0)+1:Number(state.feeds||0),combo:nextCombo,bestCombo:Math.max(Number(state.bestCombo||0),nextCombo),dailyMissions:{...missions,minigamesWonToday:Number(missions.minigamesWonToday||0)+1,maxComboToday:Math.max(Number(missions.maxComboToday||0),nextCombo)},minigames:{...stored,[minigame]:nextProgress}};
+    return {state:next,meta:{minigame,mode,xp,baseXp:baseXp[minigame],bonusXp,critical,combo:nextCombo,level:nextLevel,fastestMs:nextProgress.fastestMs}};
+   });
+   if(!result.ok)return json({ok:false,error:result.error,state:result.state},result.error==="invalid_event_id"?400:409);
+   return json({ok:true,duplicate:!!result.duplicate,state:result.state,updatedAt:result.updatedAt,result:result.result,newAchievements:result.newAchievements||[]});
+  }
+  if(b.action==="recordMinigameFailure"){
+   const result=await dragonMutateState(env,id,b.eventId,(state)=>({state:{...state,combo:0},meta:{combo:0}}));
+   if(!result.ok)return json({ok:false,error:result.error},result.error==="invalid_event_id"?400:409);
+   return json({ok:true,duplicate:!!result.duplicate,state:result.state,updatedAt:result.updatedAt});
+  }
   if(b.action==="claimStreakReward"){
    const todayUtc=new Date().toISOString().slice(0,10),weekStartUtc=utcWeekStartKey();
    const rewards=[{xp:25,spins:0,fury:15},{xp:35,spins:0,fury:25},{xp:20,spins:1,fury:20},{xp:50,spins:0,fury:35},{xp:40,spins:0,fury:100},{xp:60,spins:1,fury:40},{xp:140,spins:1,fury:100}];

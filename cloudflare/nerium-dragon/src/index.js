@@ -840,143 +840,31 @@ async function game(request,env,ctx){
   if(b.action==="save_state"){
    const input=b.state;
    if(!input||typeof input!=="object"||Array.isArray(input))return json({ok:false,error:"invalid_state"},400);
+   const allowedAuras=new Set(["crimson","solar","abyss","arcane"]);
    let savedState=[];
-   for(let saveAttempt=0;saveAttempt<8;saveAttempt++){
-   const clean={...input}; delete clean.duelsPaused;
-   const previousRows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
-   const previousState=previousRows[0]?.state||{};
-   // Never reject an unrelated save because the browser has an older duel counter.
-   // Server-confirmed duel counters and balances are restored from previousState below.
-   if(previousState.seasonStartUtc && clean.seasonStartUtc!==previousState.seasonStartUtc) return json({ok:false,error:"season_changed",message:"Nueva temporada. Vuelve a abrir el juego."},409);
-   // Merge monotonic progress from the current database state before saving a full client snapshot.
-   // Points, weekly points and fury are merged monotonically; server-owned duel progress is
-   // restored from previousState below so stale browser snapshots cannot roll it back.
-   clean.points=Math.max(Number(clean.points||0),Number(previousState.points||0));
-   clean.fury=Math.max(Number(clean.fury||0),Number(previousState.fury||0));
-   const activeWeek=utcWeekStartKey();
-   if(String(previousState.weeklyWindowUtcStart||"")===activeWeek){
-    clean.weeklyWindowUtcStart=activeWeek;
-    clean.weeklyPoints=Math.max(Number(clean.weeklyPoints||0),Number(previousState.weeklyPoints||0));
-   }
-   const previousMissions=previousState.dailyMissions&&typeof previousState.dailyMissions==="object"?previousState.dailyMissions:{};
-   const incomingMissions=clean.dailyMissions&&typeof clean.dailyMissions==="object"?clean.dailyMissions:{};
-   if(String(previousMissions.date||"")>String(incomingMissions.date||"")){
-    clean.dailyMissions=previousMissions;
-   }else if(previousMissions.date&&previousMissions.date===incomingMissions.date){
-    clean.dailyMissions={
-     ...incomingMissions,
-     claimedIds:[...new Set([...(Array.isArray(previousMissions.claimedIds)?previousMissions.claimedIds:[]),...(Array.isArray(incomingMissions.claimedIds)?incomingMissions.claimedIds:[])])],
-     rewardedIds:Array.isArray(previousMissions.rewardedIds)?previousMissions.rewardedIds:[],
-     minigamesWonToday:Math.max(Number(previousMissions.minigamesWonToday||0),Number(incomingMissions.minigamesWonToday||0)),
-     duelsWonToday:Math.max(Number(previousMissions.duelsWonToday||0),Number(incomingMissions.duelsWonToday||0)),
-     duelsPlayedToday:Math.max(Number(previousMissions.duelsPlayedToday||0),Number(incomingMissions.duelsPlayedToday||0)),
-     actionsDoneToday:Math.max(Number(previousMissions.actionsDoneToday||0),Number(incomingMissions.actionsDoneToday||0)),
-     maxComboToday:Math.max(Number(previousMissions.maxComboToday||0),Number(incomingMissions.maxComboToday||0))
-    };
-   }
-   const priorGames=previousState.minigames&&typeof previousState.minigames==="object"?previousState.minigames:{};
-   const nextGames=clean.minigames&&typeof clean.minigames==="object"?{...clean.minigames}:{};
-   for(const gameKey of ["quiz","food","memory","reflex"]){
-    const prior=priorGames[gameKey]&&typeof priorGames[gameKey]==="object"?priorGames[gameKey]:{};
-    const next=nextGames[gameKey]&&typeof nextGames[gameKey]==="object"?nextGames[gameKey]:{};
-    const priorDay=String(prior.dailyWindowUtcDay||"");
-    const nextDay=String(next.dailyWindowUtcDay||"");
-    if(priorDay>nextDay)nextGames[gameKey]=prior;
-    else if(priorDay&&priorDay===nextDay){
-     const priorBest=Number(prior.fastestMs),nextBest=Number(next.fastestMs);
-     nextGames[gameKey]={
-      ...next,
-      dailyLevel:Math.max(Number(prior.dailyLevel||1),Number(next.dailyLevel||1)),
-      fastestMs:Number.isFinite(priorBest)&&priorBest>0&&Number.isFinite(nextBest)&&nextBest>0?Math.min(priorBest,nextBest):Number.isFinite(priorBest)&&priorBest>0?prior.fastestMs:next.fastestMs
-     };
+   for(let attempt=0;attempt<8;attempt++){
+    let rows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+    if(!rows.length){
+     const initial=dragonDefaultState();
+     await sql(env).query("INSERT INTO dragon.dragon_game_states(game_user_id,state,updated_at) VALUES($1,$2::jsonb,now()) ON CONFLICT(game_user_id) DO NOTHING",[id,JSON.stringify(initial)]);
+     continue;
     }
-   }
-   if(Object.keys(nextGames).length)clean.minigames=nextGames;
-   const priorActions=previousState.dailyActions&&typeof previousState.dailyActions==="object"?previousState.dailyActions:{};
-   const nextActions=clean.dailyActions&&typeof clean.dailyActions==="object"?clean.dailyActions:{};
-   clean.dailyActions={...nextActions};
-   for(const actionKey of ["checkin","gift","feed","train","pet"]){
-    if(String(priorActions[actionKey]||"")>String(nextActions[actionKey]||""))clean.dailyActions[actionKey]=priorActions[actionKey];
-   }
-   if(!previousState.seasonStartUtc) delete clean.seasonStartUtc;
-   // Slot version is server-owned; preserve the stored value below instead of rejecting unrelated saves.
-   const activeMilestoneCycle=dragonMilestoneCycleStartUtc();
-   if(previousState.milestoneCycleStartUtc&&previousState.milestoneCycleStartUtc!==activeMilestoneCycle)await awardDragonMilestones(env,id,previousState.milestoneCycleStartUtc);
-   for(const k of ["slotVersion","bonusDuels","bonusDuelDate","lastWheelDate","wheelExtraSpins","streakRewardClaimedDate","streakRewardAppliedDate","dailyPushDate","milestoneStats","milestoneCycleStartUtc","milestoneProcessedDuels","unlockedDragonForms","equippedDragonForm"])clean[k]=previousState[k];
-   const milestoneCycle=dragonMilestoneCycleStartUtc();
-   const priorMilestones=String(previousState.milestoneCycleStartUtc||"")===milestoneCycle?(previousState.milestoneStats||{}):{};
-   clean.milestoneCycleStartUtc=milestoneCycle;
-   clean.milestoneStats={
-    duelsPlayed:Number(priorMilestones.duelsPlayed||0),
-    duelsWon:Number(priorMilestones.duelsWon||0),
-    consecutiveWins:Number(priorMilestones.consecutiveWins||0),
-    bestConsecutiveWins:Number(priorMilestones.bestConsecutiveWins||0),
-    pointsPeak:Math.max(Number(priorMilestones.pointsPeak||0),Number(clean.points||0)),
-    streakPeak:Math.max(Number(priorMilestones.streakPeak||0),Number(clean.streak||0))
-   };
-   if(new Date().toISOString().slice(0,10)>='2026-12-24'){
-    const balance=Number(previousState.duelBalance||0), diff=balance-Number(clean.duelBalance||0);
-    clean.duelBalance=balance;
-    clean.points=Math.max(0,Number(clean.points)+diff);
-    clean.weeklyPoints=Math.max(0,Number(clean.weeklyPoints)+diff);
-    for(const k of ['duelsPlayed','duelsWon'])clean[k]=previousState[k]||0;
-    if(clean.dailyMissions&&previousState.dailyMissions?.date===clean.dailyMissions.date)clean.dailyMissions.duelsWonToday=previousState.dailyMissions.duelsWonToday||0;
-   }
-   const previousLastActiveDate=String(previousState.lastActiveDate||"");
-   const incomingLastActiveDate=String(clean.lastActiveDate||"");
-   if(isUtcDateKey(previousLastActiveDate)){
-    if(!isUtcDateKey(incomingLastActiveDate)||incomingLastActiveDate<previousLastActiveDate){
-     for(const key of ["streak","streakCycleDay","lastActiveDate","streakRewardClaimedDate"]){
-      if(previousState[key]!==undefined)clean[key]=previousState[key];
-     }
-    }else if(incomingLastActiveDate===previousLastActiveDate){
-     clean.streak=previousState.streak??clean.streak;
-     clean.streakCycleDay=previousState.streakCycleDay??clean.streakCycleDay;
-     if(previousState.streakRewardClaimedDate&&(!clean.streakRewardClaimedDate||clean.streakRewardClaimedDate<previousState.streakRewardClaimedDate)){
-      clean.streakRewardClaimedDate=previousState.streakRewardClaimedDate;
-     }
-    }
-   }
-   const previousMinigames=previousState.minigames&&typeof previousState.minigames==="object"&&!Array.isArray(previousState.minigames)?previousState.minigames:{};
-   const incomingMinigames=clean.minigames&&typeof clean.minigames==="object"&&!Array.isArray(clean.minigames)?clean.minigames:{};
-   for(const key of ["quiz","food","memory","reflex"]){
-    const before=previousMinigames[key]||{};
-    const after=incomingMinigames[key]||{};
-    if(Number(after.arcadeWins||0)>Number(before.arcadeWins||0)||Number(after.arcadeBestScore||0)>Number(before.arcadeBestScore||0)){
-     return json({ok:false,error:"mode_removed",message:"El modo Contrarreloj ya no está disponible. Recarga el juego."},410);
-    }
-   }
-   if(clean.minigames&&typeof clean.minigames==="object"&&!Array.isArray(clean.minigames)){
-    const cleanedMinigames={...clean.minigames};
-    for(const [key,value] of Object.entries(cleanedMinigames)){
-     if(value&&typeof value==="object"&&!Array.isArray(value)){
-      const progress={...value};
-      delete progress.arcadeWins;
-      delete progress.arcadeBestScore;
-      cleanedMinigames[key]=progress;
-     }
-    }
-    clean.minigames=cleanedMinigames;
-   }
-   const weekStartUtc=utcWeekStartKey();
-   const storedWeek=String(clean.weeklyWindowUtcStart||"");
-   if(storedWeek&&storedWeek!==weekStartUtc)clean.weeklyPoints=0;
-   clean.weeklyWindowUtcStart=weekStartUtc;
-   for(const key of ["passwordHash","rivals","playerName","username","avatarIcon","avatarPhotoDataUrl","avatarPhotoSizeKb","neriumUsername","neriumConnected","accountCreated"])delete clean[key];
-   const points=Number(clean.points),weekly=Number(clean.weeklyPoints);
-   if(!Number.isFinite(points)||points<0||points>1000000000||!Number.isFinite(weekly)||weekly<0||weekly>1000000000)return json({ok:false,error:"invalid_score"},400);
-   const serialized=JSON.stringify(clean);
-   if(serialized.length>60000)return json({ok:false,error:"state_too_large"},413);
-   savedState=await sql(env).query("INSERT INTO dragon.dragon_game_states (game_user_id,state,updated_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (game_user_id) DO UPDATE SET state=EXCLUDED.state||jsonb_build_object('duelsPaused',COALESCE(dragon_game_states.state->'duelsPaused','false'::jsonb)),updated_at=now() WHERE dragon_game_states.updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING updated_at",[id,serialized,previousRows[0]?.updated_at??null]);
-   if(savedState.length)break;
-   if(saveAttempt===7){
-    console.warn("[DRAGON SAVE] optimistic lock exhausted",{gameUserId:id,attempts:8});
-    return json({ok:false,error:"state_conflict",message:"El servidor ha conservado el progreso más reciente. Vuelve a intentarlo."},409);
-   }
-   await new Promise(resolve=>setTimeout(resolve,Math.min(400,35*(2**saveAttempt))));
+    const previous=rows[0].state||dragonDefaultState();
+    const clean={...previous};
+    for(const key of ["soundOn","musicOn","tutorialCompleted"])if(typeof input[key]==="boolean")clean[key]=input[key];
+    if(typeof input.selectedAura==="string"&&allowedAuras.has(input.selectedAura))clean.selectedAura=input.selectedAura;
+    if(typeof input.selectedFrame==="string"&&input.selectedFrame.length<=40)clean.selectedFrame=input.selectedFrame;
+    if(typeof input.selectedTitle==="string"&&input.selectedTitle.trim().length>=1&&input.selectedTitle.length<=60)clean.selectedTitle=input.selectedTitle.trim();
+    const serialized=JSON.stringify(clean);
+    const saved=await sql(env).query("UPDATE dragon.dragon_game_states SET state=$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND updated_at IS NOT DISTINCT FROM $3::timestamptz RETURNING state,updated_at::text AS updated_at",[id,serialized,rows[0].updated_at]);
+    if(saved.length){savedState=saved;break;}
+    if(attempt===7)return json({ok:false,error:"state_conflict",message:"El servidor ha conservado el progreso más reciente. Vuelve a sincronizar."},409);
+    await new Promise(resolve=>setTimeout(resolve,Math.min(300,25*(2**attempt))));
    }
    await awardDragonMilestones(env,id);
-   return json({ok:true,updatedAt:savedState[0].updated_at});
+   const latest=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
+   const canonical=latest[0]||savedState[0];
+   return json({ok:true,state:canonical.state,updatedAt:canonical.updated_at});
   }
   if(b.action==="leaderboard"){const offset=Math.max(0,Math.min(1e5,Math.floor(Number(b.offset)||0)));const [leaderboard,leaderboardCount]=await Promise.all([get(env,"pet_users?points=gt.0&select=first_name,username,points&order=points.desc,telegram_id.asc&limit=5&offset="+offset),sql(env).query("SELECT count(*)::int AS total FROM community.pet_users WHERE points > 0")]);const total=Number(leaderboardCount[0]?.total||0);return json({ok:true,leaderboard,offset,total,hasPrevious:offset>0,hasNext:offset+leaderboard.length<total});}
   if(b.action==="checkin")return json(await rpc(env,"do_checkin",{p_telegram_id:id}));

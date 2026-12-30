@@ -588,14 +588,17 @@ async function game(request,env,ctx){
   }
   if(b.action==="spin_slots"){
    const day=new Date().toISOString().slice(0,10);
-   const [row]=await sql(env).query("SELECT state FROM dragon.dragon_game_states WHERE game_user_id=$1",[id]);
-   if(!row||Number(row.state.slotVersion||0)!==b.version||b.day!==day)return json({ok:false,error:"refresh_slots"},409);
+   if(b.day!==day||!Number.isInteger(Number(b.version)))return json({ok:false,error:"refresh_slots"},409);
    const index=Math.floor(Math.random()*12),chest=30+Math.floor(Math.random()*61);
-   const patch=settleDragonSlots(row.state,day,index,chest);
-   if(!patch)return json({ok:false,error:"no_spins",state:row.state},409);
-   const updated=await sql(env).query("UPDATE dragon.dragon_game_states SET state=state||$2::jsonb,updated_at=now() WHERE game_user_id=$1 AND state=$3::jsonb RETURNING game_user_id",[id,JSON.stringify(patch),JSON.stringify(row.state)]);
-   if(!updated.length)return json({ok:false,error:"refresh_slots"},409);
-   return json({ok:true,index,patch,chest});
+   const result=await dragonMutateState(env,id,b.eventId,(state)=>{
+    if(Number(state.slotVersion||0)!==Number(b.version))return {ok:false,error:"refresh_slots",state};
+    const patch=settleDragonSlots(state,day,index,chest);
+    if(!patch)return {ok:false,error:"no_spins",state};
+    return {state:{...state,...patch},meta:{index,chest,patch}};
+   });
+   if(!result.ok)return json({ok:false,error:result.error,state:result.state},result.error==="invalid_event_id"?400:409);
+   const meta=result.result||{};
+   return json({ok:true,duplicate:!!result.duplicate,index:meta.index??index,chest:meta.chest??chest,patch:meta.patch||{},state:result.state,updatedAt:result.updatedAt,newAchievements:result.newAchievements||[]});
   }
   if(b.action==="set_duels_paused"){
    if(typeof b.paused!=="boolean")return json({ok:false,error:"invalid_preference"},400);

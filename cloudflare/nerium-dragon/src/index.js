@@ -822,7 +822,7 @@ async function game(request,env,ctx){
    return json({ok:true,duplicate:!!result.duplicate,state:result.state,updatedAt:result.updatedAt,result:result.result,newAchievements:result.newAchievements||[]});
   }
   if(b.action==="recordMinigameFailure"){
-   const result=await dragonMutateState(env,id,b.eventId,(state)=>({state:{...state,combo:0},meta:{combo:0}}));
+   const result=await dragonMutateState(env,id,b.eventId,(state,{todayUtc})=>b.operationDay&&b.operationDay!==todayUtc?({ok:false,error:"operation_expired",state}):({state:{...state,combo:0},meta:{combo:0}}));
    if(!result.ok)return json({ok:false,error:result.error},result.error==="invalid_event_id"?400:409);
    return json({ok:true,duplicate:!!result.duplicate,state:result.state,updatedAt:result.updatedAt});
   }

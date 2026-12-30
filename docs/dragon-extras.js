@@ -68,6 +68,7 @@ async function equipForm(formId){
  cachedForms=Array.isArray(data.unlockedDragonForms)?data.unlockedDragonForms:cachedForms;
  equippedForm=data.equippedDragonForm||'';
  lastFetch=Date.now();
+ if(data.state)window.dispatchEvent(new CustomEvent('nerium:state-updated',{detail:data.state}));else window.dispatchEvent(new Event('nerium:state-refresh'));
 }
 window.addEventListener('nerium:state-refresh',()=>{lastFetch=0;loadForms(true).catch(()=>{})});
 window.addEventListener('nerium:state-updated',event=>{const state=event.detail;if(!state||typeof state!=='object')return;cachedForms=Array.isArray(state.unlockedDragonForms)?state.unlockedDragonForms.filter(id=>STAGES.some(stage=>stage.id===id)):cachedForms;equippedForm=state.equippedDragonForm||'';lastFetch=Date.now()});

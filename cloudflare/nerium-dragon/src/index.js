@@ -370,6 +370,19 @@ function advanceDragonStreak(state,todayUtc) {
  }
  return {...state,streak:nextStreak,streakCycleDay:nextCycle,lastActiveDate:todayUtc};
 }
+function dragonMinigamesForDay(state,todayUtc) {
+ const current=state?.minigames&&typeof state.minigames==="object"&&!Array.isArray(state.minigames)?state.minigames:{};
+ let changed=false;
+ const next={...current};
+ for(const key of ["quiz","food","memory","reflex"]){
+  const progress=current[key]&&typeof current[key]==="object"?current[key]:{};
+  if(String(progress.dailyWindowUtcDay||"")!==todayUtc){
+   next[key]={...progress,dailyLevel:1,dailyWindowUtcDay:todayUtc};
+   changed=true;
+  }
+ }
+ return changed?{...state,minigames:next}:state;
+}
 function dragonDailyMissionsForDay(state,todayUtc) {
  const current=state?.dailyMissions&&typeof state.dailyMissions==="object"&&!Array.isArray(state.dailyMissions)?state.dailyMissions:{};
  if(String(current.date||"")===todayUtc)return state;
@@ -378,11 +391,16 @@ function dragonDailyMissionsForDay(state,todayUtc) {
 function reconcileDragonDailySpinClaims(state,todayUtc) {
  if(!state||typeof state!=="object")return {state,changed:false,spinsAdded:0};
  let next=state,changed=false,spinsAdded=0;
- if(String(state.streakRewardClaimedDate||"")===todayUtc&&String(state.streakRewardAppliedDate||"")!==todayUtc){
-  const day=Math.max(1,Math.min(7,Math.floor(Number(state.streakCycleDay)||1)));
-  spinsAdded+=([0,0,1,0,0,1,1][day-1]||0);
-  next={...next,streakRewardAppliedDate:todayUtc};
-  changed=true;
+ const streakClaimDate=String(state.streakRewardClaimedDate||"");
+ if(isUtcDateKey(streakClaimDate)&&String(state.streakRewardAppliedDate||"")!==streakClaimDate){
+  const ageDays=Math.round((Date.parse(todayUtc+"T00:00:00.000Z")-Date.parse(streakClaimDate+"T00:00:00.000Z"))/86400000);
+  if(ageDays>=0&&ageDays<=1){
+   const currentDay=Math.max(1,Math.min(7,Math.floor(Number(state.streakCycleDay)||1)));
+   const rewardDay=ageDays===1?(currentDay===1?7:currentDay-1):currentDay;
+   spinsAdded+=([0,0,1,0,0,1,1][rewardDay-1]||0);
+   next={...next,streakRewardAppliedDate:streakClaimDate};
+   changed=true;
+  }
  }
  const missions=state.dailyMissions&&typeof state.dailyMissions==="object"&&!Array.isArray(state.dailyMissions)?state.dailyMissions:{};
  if(isUtcDateKey(String(missions.date||""))&&String(missions.date)<=todayUtc){
@@ -458,9 +476,10 @@ async function dragonMutateState(env,id,eventId,mutator) {
   const previousEvent=recent.find(item=>(typeof item==="string"?item:item?.id)===event);
   if(previousEvent)return {ok:true,duplicate:true,state,result:typeof previousEvent==="object"?previousEvent.result||{}:{}};
   if(String(state.weeklyWindowUtcStart||"")!==weekStartUtc)state={...state,weeklyPoints:String(state.weeklyWindowUtcStart||"")?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
-  state=advanceDragonStreak(state,todayUtc);
   const spinRepair=reconcileDragonDailySpinClaims(state,todayUtc);
-  state=dragonDailyMissionsForDay(spinRepair.state,todayUtc);
+  state=advanceDragonStreak(spinRepair.state,todayUtc);
+  state=dragonDailyMissionsForDay(state,todayUtc);
+  state=dragonMinigamesForDay(state,todayUtc);
   const result=await mutator(state,{todayUtc,weekStartUtc});
   if(!result||result.ok===false)return {...result,state:result?.state||state};
   let next=result.state||state;
@@ -762,9 +781,10 @@ async function game(request,env,ctx){
     const rows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
     if(!rows.length)return json({ok:false,error:"game_state_missing"},404);
     const current=rows[0].state||{};
-    let state=advanceDragonStreak(current,todayUtc);
-    const reconciled=reconcileDragonDailySpinClaims(state,todayUtc);
-    state=dragonDailyMissionsForDay(reconciled.state,todayUtc);
+    const reconciled=reconcileDragonDailySpinClaims(current,todayUtc);
+    let state=advanceDragonStreak(reconciled.state,todayUtc);
+    state=dragonDailyMissionsForDay(state,todayUtc);
+    state=dragonMinigamesForDay(state,todayUtc);
     const alreadyClaimed=String(state.streakRewardClaimedDate||"")===todayUtc;
     if(alreadyClaimed){
      if(state!==current){
@@ -794,9 +814,10 @@ async function game(request,env,ctx){
     const rows=await sql(env).query("SELECT state,updated_at::text AS updated_at FROM dragon.dragon_game_states WHERE game_user_id=$1 LIMIT 1",[id]);
     if(!rows.length)return json({ok:false,error:"game_state_missing"},404);
     const current=rows[0].state||{};
-    let state=advanceDragonStreak(current,todayUtc);
-    const reconciled=reconcileDragonDailySpinClaims(state,todayUtc);
-    state=dragonDailyMissionsForDay(reconciled.state,todayUtc);
+    const reconciled=reconcileDragonDailySpinClaims(current,todayUtc);
+    let state=advanceDragonStreak(reconciled.state,todayUtc);
+    state=dragonDailyMissionsForDay(state,todayUtc);
+    state=dragonMinigamesForDay(state,todayUtc);
     if(state!==current){
      const savedState=await persistDragonGameState(env,id,state,rows[0].updated_at);
      if(!savedState.length)continue;
@@ -834,12 +855,14 @@ async function game(request,env,ctx){
     state={...state,weeklyPoints:storedWeek?0:Number(state.weeklyPoints||0),weeklyWindowUtcStart:weekStartUtc};
     stateChanged=true;
    }
-   const advancedState=advanceDragonStreak(state,todayUtc);
-   if(advancedState!==state){state=advancedState;stateChanged=true;}
    const spinReconciliation=reconcileDragonDailySpinClaims(state,todayUtc);
    if(spinReconciliation.changed){state=spinReconciliation.state;stateChanged=true;}
+   const advancedState=advanceDragonStreak(state,todayUtc);
+   if(advancedState!==state){state=advancedState;stateChanged=true;}
    const dailyState=dragonDailyMissionsForDay(state,todayUtc);
    if(dailyState!==state){state=dailyState;stateChanged=true;}
+   const minigameState=dragonMinigamesForDay(state,todayUtc);
+   if(minigameState!==state){state=minigameState;stateChanged=true;}
    const achievementSync=dragonAwardAchievements(state,weekStartUtc);
    if(achievementSync.added.length){state=achievementSync.state;stateChanged=true;}
    if(stateChanged){

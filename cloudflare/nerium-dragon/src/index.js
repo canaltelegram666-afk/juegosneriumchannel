@@ -691,7 +691,7 @@ async function game(request,env,ctx){
     if(String(actions[actionName]||"")===todayUtc)return {ok:false,error:"already_claimed",state};
     const weeklyBase=String(state.weeklyWindowUtcStart||"")===weekStartUtc?Number(state.weeklyPoints||0):0;
     const points=Number(state.points||0);
-    const league=points>=76000?2:points>=46000?1.65:points>=26000?1.45:points>=13000?1.3:points>=5000?1.15:1;
+    const league=Number(state.weeklyPoints||0)>=76000?2:Number(state.weeklyPoints||0)>=46000?1.65:Number(state.weeklyPoints||0)>=26000?1.45:Number(state.weeklyPoints||0)>=13000?1.3:Number(state.weeklyPoints||0)>=5000?1.15:1;
     const xp=Math.round(definition.xp*league);
     const missions=state.dailyMissions&&state.dailyMissions.date===todayUtc?state.dailyMissions:{date:todayUtc,minigamesWonToday:0,duelsWonToday:0,duelsPlayedToday:0,actionsDoneToday:0,maxComboToday:0,claimedIds:[],rewardedIds:[]};
     const next={...state,points:points+xp,weeklyPoints:weeklyBase+xp,weeklyWindowUtcStart:weekStartUtc,fury:Math.min(100,Number(state.fury||0)+15),feeds:actionName==="feed"?Number(state.feeds||0)+1:Number(state.feeds||0),dailyActions:{...actions,[actionName]:todayUtc},dailyMissions:{...missions,actionsDoneToday:Number(missions.actionsDoneToday||0)+1}};
@@ -726,7 +726,7 @@ async function game(request,env,ctx){
     const combo=Math.max(0,Math.floor(Number(state.combo)||0));
     const comboMultiplier=1+Math.min(combo,6)*0.25;
     const points=Number(state.points||0);
-    const league=points>=76000?2:points>=46000?1.65:points>=26000?1.45:points>=13000?1.3:points>=5000?1.15:1;
+    const league=Number(state.weeklyPoints||0)>=76000?2:Number(state.weeklyPoints||0)>=46000?1.65:Number(state.weeklyPoints||0)>=26000?1.45:Number(state.weeklyPoints||0)>=13000?1.3:Number(state.weeklyPoints||0)>=5000?1.15:1;
     const weekday=new Date(todayUtc+"T00:00:00.000Z").getUTCDay();
     const dayBonus=({0:{quiz:1.35},1:{memory:1.15},2:{reflex:1.2},3:{memory:1.15},4:{quiz:1.2},5:{reflex:1.25},6:{memory:1.4}})[weekday]||{};
     const eventMultiplier=dayBonus[minigame]||1;

@@ -779,7 +779,7 @@ async function game(request,env,ctx){
   if(b.action==="recordMinigameResult"){
    const minigame=String(b.minigame||""),mode=String(b.mode||"daily"),bonusXp=Number(b.bonusXp),elapsedMs=Number(b.elapsedMs);
    const baseXp={quiz:22,food:24,memory:26,reflex:24};
-   if(!Object.prototype.hasOwnProperty.call(baseXp,minigame)||!["daily","arcade"].includes(mode)||!Number.isInteger(bonusXp)||bonusXp<0||bonusXp>40||!Number.isInteger(elapsedMs)||elapsedMs<250||elapsedMs>600000)return json({ok:false,error:"invalid_minigame_result"},400);
+   if(!Object.prototype.hasOwnProperty.call(baseXp,minigame)||!["daily","arcade"].includes(mode)||!Number.isInteger(bonusXp)||bonusXp<0||bonusXp>40||!Number.isInteger(elapsedMs)||elapsedMs<1||elapsedMs>600000)return json({ok:false,error:"invalid_minigame_result"},400);
    const result=await dragonMutateState(env,id,b.eventId,(state,{todayUtc,weekStartUtc})=>{
     const stored=state.minigames&&typeof state.minigames==="object"?state.minigames:{};
     const old=stored[minigame]&&typeof stored[minigame]==="object"?stored[minigame]:{dailyLevel:1,dailyWindowUtcDay:todayUtc,fastestMs:null,dailyCompletedUtcDay:null};

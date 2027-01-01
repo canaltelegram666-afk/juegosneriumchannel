@@ -10,3 +10,17 @@ html.nerium-tab-hidden .dragon-orbit,html.nerium-tab-hidden .dragon-ripple,html.
 .dragon-lair:after{display:none!important;animation:none!important;opacity:0!important;filter:none!important}
 html.nerium-tab-hidden .dragon-lair,html.nerium-tab-hidden .dragon-sky,html.nerium-tab-hidden .dragon-ground,html.nerium-tab-hidden .dragon-radiance,html.nerium-tab-hidden .dragon-orbit,html.nerium-tab-hidden .dragon-body img{animation:none!important;transition:none!important;filter:none!important}
 html.nerium-tab-hidden .dragon-radiance,html.nerium-tab-hidden .dragon-sky{opacity:0!important}
+
+/* NERIUM elemental aura: continuous, low-intensity motion without flash resets */
+.dragon-radiance{transform-origin:50% 56%;animation:nerium-aura-breathe 7s ease-in-out infinite;will-change:transform,filter}
+.dragon-sky:after{content:"";position:absolute;left:16%;top:5%;width:68%;aspect-ratio:1;border:1px solid currentColor;border-radius:50%;pointer-events:none;opacity:.22;box-shadow:0 0 18px currentColor,inset 0 0 16px currentColor;animation:nerium-aura-ring 24s linear infinite}
+.dragon-sky.aura-crimson:after{border-style:solid;box-shadow:0 0 15px currentColor,inset 0 0 18px currentColor}
+.dragon-sky.aura-solar:after{border:2px double currentColor;opacity:.28;box-shadow:0 0 24px currentColor,inset 0 0 24px currentColor}
+.dragon-sky.aura-abyss:after{border-style:dashed;opacity:.3;box-shadow:0 0 24px currentColor,inset 0 0 28px currentColor;animation-duration:32s}
+.dragon-sky.aura-arcane:after{border-style:dotted;border-width:2px;opacity:.32;box-shadow:0 0 22px currentColor,inset 0 0 22px currentColor;animation-duration:18s}
+.dragon-radiance.aura-solar{filter:blur(2px) brightness(1.12)}
+.dragon-radiance.aura-abyss{filter:blur(5px) saturate(1.15)}
+.dragon-radiance.aura-arcane{filter:blur(3px) brightness(1.18)}
+@keyframes nerium-aura-breathe{0%,100%{transform:scale(.94);filter:brightness(.92)}50%{transform:scale(1.045);filter:brightness(1.12)}}
+@keyframes nerium-aura-ring{from{transform:rotate(0deg) scale(.96)}50%{transform:rotate(180deg) scale(1.035)}to{transform:rotate(360deg) scale(.96)}}
+@media(prefers-reduced-motion:reduce){.dragon-radiance,.dragon-sky:after{animation:none!important}}
